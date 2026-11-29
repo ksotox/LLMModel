@@ -1,0 +1,30 @@
+# Fetches the Sanctuary revamp's CC0 source models (scripts/fetch-sanctuary-sources.mjs) from Poly Haven
+# and attaches them to the "sanctuary-sources" pre-release, so the asset build can use them without
+# putting large raw files in the repository. GitHub's runners can reach Poly Haven; the dev sandbox can't.
+
+name: Sanctuary sources
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: [scripts/fetch-sanctuary-sources.mjs]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/fetch-sanctuary-sources.mjs out
+      - name: Attach to the sanctuary-sources pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view sanctuary-sources >/dev/null 2>&1 || gh release create sanctuary-sources --prerelease --target "$GITHUB_SHA" --title "Sanctuary source models (CC0, Poly Haven)" --notes "Raw glTF sources for the Sanctuary asset build. Fetched by the Sanctuary sources workflow; not used by the app directly."
+          gh release upload sanctuary-sources out/*.zip out/manifest.json --clobber
