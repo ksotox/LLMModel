@@ -30,6 +30,15 @@ for (const id of IDS) {
   const g = files.gltf[res].gltf;
   const dir = path.join(OUT, id);
   const all = [{ url: g.url, name: `${id}.gltf` }, ...Object.entries(g.include ?? {}).map(([rel, f]) => ({ url: f.url, name: rel }))];
+  // The glTF's leaf and needle colours are JPEGs (no alpha): the cut-out masks are separate maps.
+  for (const [key, byRes] of Object.entries(files)) {
+    if (!/alpha|opac|mask/i.test(key)) continue;
+    const pick = byRes?.['2k'] ?? byRes?.['1k'];
+    const f = pick?.png ?? pick?.jpg;
+    if (f) all.push({ url: f.url, name: `textures/${path.basename(new URL(f.url).pathname)}` });
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'files.json'), JSON.stringify(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, Object.keys(v ?? {})])), null, 1));
   let bytes = 0;
   for (const f of all) {
     const buf = Buffer.from(await (await get(f.url)).arrayBuffer());
