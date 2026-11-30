@@ -134,6 +134,7 @@ export function buildHabitats(scene, plan, kit) {
   };
   const shade = (o) => { o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return o; };
   const r = rngFrom(97);
+  const treeSwaps = []; // the habitats' trees, which the stylized nature can stand in for (nature.js)
 
   // Shared materials.
   const stoneTex = keep(kit.noiseTexture({ base: dark ? '#6f7072' : '#9c9b96', seed: 61, size: 256, blotches: 300, specks: 3000, tones: ['rgba(120,120,118,ALPHA)', 'rgba(160,158,150,ALPHA)', 'rgba(90,90,92,ALPHA)'] }));
@@ -221,12 +222,14 @@ export function buildHabitats(scene, plan, kit) {
         const t = kit.tree(400 + Math.round(p.x * 13 + p.z * 7), dark, leaves, 'broadleaf');
         t.position.copy(at(p, -0.05));
         add(shade(t), p, 1.6 * p.size);
+        treeSwaps.push({ object: t, x: p.x, z: p.z, kind: 'tree', size: p.size ?? 1 });
         break;
       }
       case 'pine': {
         const t = kit.tree(500 + Math.round(p.x * 11 + p.z * 5), true, null, 'pine');
         t.position.copy(at(p, -0.05));
         add(shade(t), p, 1.4);
+        treeSwaps.push({ object: t, x: p.x, z: p.z, kind: 'pine', size: p.size ?? 1 });
         break;
       }
       case 'fern': add(fern(p), p); break;
@@ -452,6 +455,7 @@ export function buildHabitats(scene, plan, kit) {
   for (const map of kit.addSurfaceDepth(group)) keep(map);
   return {
     group,
+    treeSwaps,
     update(seconds) {
       for (const f of flicker) {
         const k = 0.8 + Math.sin(seconds * 13) * 0.08 + Math.sin(seconds * 7.3) * 0.12;

@@ -1,0 +1,83 @@
+{
+  "source": "Stylized Nature MegaKit (Standard) by Quaternius, quaternius.com",
+  "licence": "CC0 1.0",
+  "built": "2026-11-30T18:18:56.134Z",
+  "roles": {
+    "tree": [
+      "CommonTree_1",
+      "CommonTree_2",
+      "CommonTree_3",
+      "CommonTree_5"
+    ],
+    "pine": [
+      "Pine_1",
+      "Pine_2",
+      "Pine_3"
+    ],
+    "twisted": [
+      "TwistedTree_1"
+    ],
+    "dead": [
+      "DeadTree_1"
+    ],
+    "bush": [
+      "Bush_Common",
+      "Bush_Common_Flowers"
+    ],
+    "grass": [
+      "Grass_Common_Short",
+      "Grass_Common_Tall",
+      "Grass_Wispy_Tall"
+    ],
+    "flower": [
+      "Flower_3_Group",
+      "Flower_4_Group",
+      "Clover_1"
+    ],
+    "fern": [
+      "Fern_1"
+    ],
+    "plant": [
+      "Plant_1_Big"
+    ],
+    "mushroom": [
+      "Mushroom_Common"
+    ],
+    "rock": [
+      "Rock_Medium_1",
+      "Rock_Medium_2"
+    ],
+    "stone": [
+      "RockPath_Round_Wide",
+      "Pebble_Round_1"
+    ]
+  },
+  "file": "nature.glb",
+  "bytes": 2950752,
+  "triangles": {
+    "CommonTree_1": 6265,
+    "CommonTree_2": 5648,
+    "CommonTree_3": 3505,
+    "CommonTree_5": 3182,
+    "Pine_1": 3947,
+    "Pine_2": 3648,
+    "Pine_3": 4964,
+    "TwistedTree_1": 9564,
+    "DeadTree_1": 6169,
+    "Bush_Common": 900,
+    "Bush_Common_Flowers": 1368,
+    "Grass_Common_Short": 155,
+    "Grass_Common_Tall": 326,
+    "Grass_Wispy_Tall": 622,
+    "Flower_3_Group": 755,
+    "Flower_4_Group": 1690,
+    "Clover_1": 379,
+    "Fern_1": 288,
+    "Plant_1_Big": 360,
+    "Mushroom_Common": 880,
+    "Rock_Medium_1": 342,
+    "Rock_Medium_2": 244,
+    "RockPath_Round_Wide": 3500,
+    "Pebble_Round_1": 136
+  }
+}

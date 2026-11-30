@@ -90,6 +90,7 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   `server/battle.js` serves card rules. `server/models3d.js` caches GLBs under `data/models3d`.
   Models may be committed (owner, 2026-11-26); built-in trainers: `public/assets/trainers`.
 - **Sanctuary** (`#/sanctuary`, `js/sanctuary/`): meadow (`buildWorld` `sanctuary`); `player.js`, `zoo.js` pure; `sanctuaryUI.js`;
+  Stylized nature (Quaternius CC0, `assets/sanctuary-nature`): `natureLayout.js` (pure), `nature.js` (far cards).
   `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop
   (`stepSkydive`); hands: `rigDriver` IK (`reachArm`); `creature/armSwing.js`. ⚙ `game/settings.js` (pure) +
   `settingsMenu.js` (`pokedex.gameSettings`): keys (`actionFor`/`held`), mouse look (lock on 1st key/click; drag opt.),
@@ -101,11 +102,10 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   drawn once per form/id, data/popout). A copy's **diorama** wins: `server/cardDioramas.js` (27 in `assets/card-effects`,
   matched by id + name/card id; new cards: free in-browser `dioramaMaker.js`). No paid image API (owner's choice).
 - **Pre-grading (experimental):** `server/grading/` (`card_grading_reports`, photos in `data/uploads/grading/`)
-  → optional Python `services/grading/app.py` (127.0.0.1:8765, MIT Viridian in gitignored `third_party/viridian`,
-  pinned by `scripts/grading-setup.*`); `gradingReport.js` shows it. Label every result "Experimental CV estimate —
-  not professional grading."; no probabilities, accuracy claims or "worth grading" advice. Back centering needs
-  `third_party/viridian/data/refs/card_back.jpg` (not shipped). The launcher starts it if set up.
-- Open gaps: `docs/ROADMAP.md`; design: `docs/GAME_ARCHITECTURE.md`.
+  → optional Python `services/grading/app.py` (127.0.0.1:8765, MIT Viridian, `scripts/grading-setup.*`). Label every
+  result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
+  advice. Back centering needs `third_party/viridian/data/refs/card_back.jpg` (not shipped).
+- Gaps: `docs/ROADMAP.md`; design: `docs/GAME_ARCHITECTURE.md`.
 - Pull-rate tables: SV and Mega Evolution eras only.
 - Forgotten owner password: no reset (delete `users`/`sessions` rows to rerun setup).
 
