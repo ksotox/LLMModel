@@ -1,0 +1,134 @@
+{
+  "atlas": {
+    "cols": 8,
+    "rows": 4,
+    "tile": 128,
+    "elevations": [
+      0,
+      25,
+      50,
+      75
+    ]
+  },
+  "trees": {
+    "CommonTree_1": {
+      "file": "CommonTree_1.webp",
+      "height": 7.265,
+      "frame": 8.758,
+      "centre": 3.39,
+      "bytes": 41394
+    },
+    "CommonTree_2": {
+      "file": "CommonTree_2.webp",
+      "height": 7.643,
+      "frame": 9.028,
+      "centre": 3.579,
+      "bytes": 42154
+    },
+    "CommonTree_3": {
+      "file": "CommonTree_3.webp",
+      "height": 9.425,
+      "frame": 10.542,
+      "centre": 4.47,
+      "bytes": 42606
+    },
+    "CommonTree_5": {
+      "file": "CommonTree_5.webp",
+      "height": 7.006,
+      "frame": 8.342,
+      "centre": 3.26,
+      "bytes": 43168
+    },
+    "CommonTree_1_Autumn": {
+      "file": "CommonTree_1_Autumn.webp",
+      "height": 7.265,
+      "frame": 8.758,
+      "centre": 3.39,
+      "bytes": 48986
+    },
+    "CommonTree_2_Autumn": {
+      "file": "CommonTree_2_Autumn.webp",
+      "height": 7.643,
+      "frame": 9.028,
+      "centre": 3.579,
+      "bytes": 48516
+    },
+    "CommonTree_3_Autumn": {
+      "file": "CommonTree_3_Autumn.webp",
+      "height": 9.425,
+      "frame": 10.542,
+      "centre": 4.47,
+      "bytes": 49238
+    },
+    "CommonTree_5_Autumn": {
+      "file": "CommonTree_5_Autumn.webp",
+      "height": 7.006,
+      "frame": 8.342,
+      "centre": 3.26,
+      "bytes": 49878
+    },
+    "CommonTree_1_Lilac": {
+      "file": "CommonTree_1_Lilac.webp",
+      "height": 7.265,
+      "frame": 8.758,
+      "centre": 3.39,
+      "bytes": 44334
+    },
+    "CommonTree_2_Lilac": {
+      "file": "CommonTree_2_Lilac.webp",
+      "height": 7.643,
+      "frame": 9.028,
+      "centre": 3.579,
+      "bytes": 44746
+    },
+    "CommonTree_3_Lilac": {
+      "file": "CommonTree_3_Lilac.webp",
+      "height": 9.425,
+      "frame": 10.542,
+      "centre": 4.47,
+      "bytes": 45328
+    },
+    "CommonTree_5_Lilac": {
+      "file": "CommonTree_5_Lilac.webp",
+      "height": 7.006,
+      "frame": 8.342,
+      "centre": 3.26,
+      "bytes": 45446
+    },
+    "Pine_1": {
+      "file": "Pine_1.webp",
+      "height": 7.317,
+      "frame": 9.007,
+      "centre": 3.423,
+      "bytes": 35590
+    },
+    "Pine_2": {
+      "file": "Pine_2.webp",
+      "height": 7.376,
+      "frame": 9.526,
+      "centre": 3.453,
+      "bytes": 34062
+    },
+    "Pine_3": {
+      "file": "Pine_3.webp",
+      "height": 7.392,
+      "frame": 8.571,
+      "centre": 3.461,
+      "bytes": 36286
+    },
+    "TwistedTree_1": {
+      "file": "TwistedTree_1.webp",
+      "height": 16.725,
+      "frame": 21.934,
+      "centre": 8.161,
+      "bytes": 59874
+    },
+    "DeadTree_1": {
+      "file": "DeadTree_1.webp",
+      "height": 9.495,
+      "frame": 11.539,
+      "centre": 4.412,
+      "bytes": 55432
+    }
+  }
+}

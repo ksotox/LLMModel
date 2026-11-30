@@ -1019,3 +1019,23 @@ check the real services with `npm run check:live`.
 - Tests: `tests/sky.test.js` covers the freefall, the power dive, the poses, IK within 1 cm (with and without hand
   bones) and the arm overlay. The e2e does a sky drop.
 
+## Phase 60: A stylized, immersive Sanctuary: forests, grass everywhere (Quaternius nature pack)
+- The owner wanted grass covering everything, trees filling the map like a forest, and a cleaned-up video-game
+  look. They supplied Quaternius' Stylized Nature MegaKit (Standard, CC0) and approved a mock-up rendered in the
+  real game before the build.
+- `scripts/build-sanctuary-nature.mjs` packs the 24 models used into one GLB (2.8 MB: shared textures once,
+  quantized vertices, WebP textures; the see-through texels take the leaf colour so far crowns don't frost).
+  `scripts/bake-sanctuary-nature.mjs` bakes each tree from 8 directions × 4 elevations into a far-view atlas.
+- `sanctuary/natureLayout.js` (pure, tested): ~3,200 trees in clumps over most of the land (meadows between,
+  pines up the slopes, the odd twisted or dead tree), bushes, ferns, plants and mushrooms under them, rocks,
+  stepping-stone paths from the plaza, and grass clumps worked out per 16 m cell. Nothing on the plaza, lake
+  shore, lift line or pads, or the habitats' middles.
+- `sanctuary/nature.js`: trees within 90 m (55 m on Standard) are the models, beyond that baked cards; plants
+  within 120 m; grass clumps within 60 m, filled as you go (every 6 m). Leaves and grass sway. One draw per model
+  part. The trainer walks round trunks and big rocks (`world.natureSolid`). The habitats' old trees are drawn as
+  pack trees (same spots and collision). Basic, or missing files, keep the procedural woods.
+- Colour: the owner asked for the orange and purple trees in Quaternius' previews (those are in the paid PRO
+  edition). Since the pack is CC0, the build recolours the leafy trees' leaves into autumn-orange and lilac
+  variants (`CommonTree_N_Autumn`, `_Lilac`; +60 KB). `groveAt` places them in groves (about 15% and 9% of the
+  leafy trees). The owner chose this over a photo-real Poly Haven forest after side-by-side renders.
+

@@ -189,13 +189,19 @@ function start3d(root, cards, world3d) {
     ...(() => { const m = stadiumKit.palmMaterials({ time: sway, keep: (o) => o }); return { palmTrunk: m.trunkMat, palmFrond: m.frondMat, palmFrondDepth: m.frondDepth }; })(),
     contactShadows: surfaceKit.contactShadows, contactTexture: surfaceKit.contactTexture, addSurfaceDepth: surfaceKit.addSurfaceDepth,
   });
+  // With the stylized nature showing, the habitats' trees are drawn as its trees (same spots, same collision).
+  world.natureAddTrees(habitats.treeSwaps.map((t, i) => ({
+    model: t.kind === 'pine' ? ['Pine_1', 'Pine_2', 'Pine_3'][i % 3] : ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_5'][i % 4],
+    x: t.x, y: terrainHeight(t.x, t.z) - 0.2, z: t.z, scale: (t.kind === 'pine' ? 1.6 : 1.3) * Math.max(0.8, Math.min(1.3, t.size)), turn: i * 2.4,
+  })));
+  let natureShown = null;
   // The ski lift up the mountain to the east, and the paraglider to fly back down (skiLift.js, paraglider.js).
   const lift = buildSkiLift(THREE, worldKit.LIFT, { heightAt: terrainHeight, planks: worldKit.plankTexture('weathered'), dark });
   scene.add(lift.group);
   const wing = buildParaglider(THREE);
   scene.add(wing.group);
   const liftSolids = lift.solids;
-  ground.solid = (x, z) => solidAt(walkingPlan, x, z) || liftSolids.some((s) => Math.hypot(x - s.x, z - s.z) < s.r + 0.3);
+  ground.solid = (x, z) => solidAt(walkingPlan, x, z) || liftSolids.some((s) => Math.hypot(x - s.x, z - s.z) < s.r + 0.3) || world.natureSolid?.(x, z, 0.3);
   ground.airRadius = 300; // the paraglider (and a flying Pokémon) go anywhere within this
   // A warm updraft over the warm rocks: circle in it to climb.
   const warm = HABITATS.find((hab) => hab.id === 'rocks');
@@ -897,6 +903,10 @@ function start3d(root, cards, world3d) {
     const nearName = near?.card.name ?? '';
     if (el.dataset.near !== nearName) el.dataset.near = nearName;
     habitats.update(t);
+    if (world.natureShown !== natureShown) {
+      natureShown = world.natureShown;
+      for (const sw of habitats.treeSwaps) sw.object.visible = !natureShown;
+    }
     world.update(t);
     if (meter.timingGpu) gpuTimer.begin();
     world.render();

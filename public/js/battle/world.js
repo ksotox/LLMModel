@@ -19,6 +19,9 @@ export { plankTexture } from './wood.js';
 import { buildWeather, WEATHER_LOOK } from './weatherFx.js';
 import { addCaustics, buildReef } from '../reef/reef.js';
 import { createEffects, MIRROR_GLSL, planarMirror } from './postfx.js';
+import { buildNature } from '../sanctuary/nature.js';
+import { planNature } from '../sanctuary/natureLayout.js';
+import { HABITATS } from '../sanctuary/zoo.js';
 import { addGroundLayers, hdScenery } from './hdScenery.js';
 
 const QUALITY_KEY = 'pokedex.battleGraphics';
@@ -1171,6 +1174,8 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   let flowers = null;
   let air = null;
   let woods = null;
+  let nature = null; // the Sanctuary's stylized nature (sanctuary/nature.js)
+  let natureReady = false;
   let trees = null;
   let mistBanks = null;
   let water = null;
@@ -1292,6 +1297,24 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   woods = forest(1400, { minR: 40, maxR: 190, dark, leaves, clear: mode === 'sanctuary' ? (x, z) => liftLineDistance(x, z) < 9 : null });
   scene.add(woods);
   bigSurfaces.push(woods);
+  // The Sanctuary's forest, plants, rocks and grass clumps (Quaternius' Stylized Nature MegaKit, CC0;
+  // sanctuary/nature.js). It takes over from the procedural woods on High and Standard once its files have
+  // loaded; Basic, or missing files, keep the woods.
+  if (mode === 'sanctuary') {
+    const pads = [LIFT.base, LIFT.top];
+    const clear = (x, z, r) => Math.hypot(x, z) < fieldR + 13 + r
+      || lakeDistance(x, z) < SHORE_SAND + r
+      || liftLineDistance(x, z) < 8.5 + r
+      || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 9 + r)
+      || HABITATS.some((h) => h.id !== 'meadow' && Math.hypot(x - h.x, z - h.z) < h.r * (h.id === 'woods' ? 0.55 : 0.85) + r);
+    // (Grass grows right up to the plaza's edge and round the habitats; only the water and the lift pads stay bare.)
+    const grassClear = (x, z, r) => Math.hypot(x, z) < fieldR + 0.6 + r || lakeDistance(x, z) < LAKE.r * 1.35 + r
+      || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r);
+    nature = buildNature(planNature({ heightAt: terrainHeight, clear }), { renderer, heightAt: terrainHeight, clear: grassClear, dark });
+    nature.group.visible = false;
+    scene.add(nature.group);
+    nature.ready.then((ok) => { natureReady = ok; if (ok && current) setQuality(current); });
+  }
   mistBanks = mist(dark, track(cloudPuffTexture()), view);
   scene.add(mistBanks);
   water = lake({ colors, sunDir, mirror });
@@ -1398,6 +1421,13 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     air.points.visible = !basic;
     air.points.geometry.setDrawRange(0, high ? 600 : 250);
     flowers.count = high ? 3000 : basic ? 0 : 1000;
+    if (nature) {
+      const dressed = natureReady && !basic;
+      nature.group.visible = dressed;
+      woods.visible = !dressed;
+      trees.visible = !dressed; // (the few procedural trees round the plaza too)
+      if (dressed) nature.setLevel(high ? 'high' : 'standard', { grass: options.grass });
+    }
     for (const kind of woods.children) {
       kind.userData.max ??= kind.count;
       kind.count = high ? kind.userData.max : Math.round(kind.userData.max * (basic ? 0.25 : 0.5));
@@ -1422,6 +1452,12 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   return {
     sun,
     setOptions,
+    /** A tree trunk or big rock of the Sanctuary's nature near (x, z) (only while it is shown). */
+    natureSolid: (x, z, pad = 0) => Boolean(nature?.group.visible && nature.solid(x, z, pad)),
+    /** Whether the stylized nature is showing (High or Standard, files loaded). */
+    get natureShown() { return Boolean(nature?.group.visible); },
+    /** Draw stylized trees at these spots too ([{ model, x, y, z, scale, turn }]). */
+    natureAddTrees: (items) => nature?.addTrees(items),
     /** Keep the sharp shadows round (x, y, z), moving the shadow camera in whole texels (no shimmer). */
     followSun(x, y, z) {
       const texel = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;
@@ -1455,6 +1491,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
       stars?.position.copy(camera.position);
       stadium?.update(seconds);
       weatherFx?.update(seconds, dt);
+      nature?.update(camera, seconds);
       if (!grass) return;
       grass.uniforms.uTime.value = seconds;
       if (grass.follow) grass.uniforms.uCentre.value.set(camera.position.x, camera.position.z);
@@ -1486,6 +1523,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     dispose() {
       effects.dispose();
       hd.dispose();
+      nature?.dispose();
       for (const d of disposables) d.dispose?.();
       stadium?.dispose();
       weatherFx?.dispose();
