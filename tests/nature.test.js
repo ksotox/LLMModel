@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { describe, test } from 'node:test';
-import { forestAt, grassCell, GRASS_CELL, NATURE, planNature, solidIndex, TRUNK } from '../public/js/sanctuary/natureLayout.js';
+import { forestAt, grassCell, GRASS_CELL, LEAF_COLOURS, NATURE, planNature, solidIndex, TRUNK } from '../public/js/sanctuary/natureLayout.js';
 import { LAKE, LIFT, liftLineDistance, terrainHeight } from '../public/js/battle/world.js';
 import { HABITATS } from '../public/js/sanctuary/zoo.js';
 
@@ -74,6 +74,20 @@ describe('Sanctuary nature', () => {
     for (const it of [...plan.trees, ...plan.plants, ...plan.rocks, ...plan.stones]) assert.ok(manifest.triangles[it.model], it.model);
     for (const t of new Set(plan.trees.map((x) => x.model))) assert.ok(far.trees[t], `far view of ${t}`);
     assert.equal(manifest.licence, 'CC0 1.0');
+  });
+
+  test('groves of autumn orange and lilac among the green, each a built model with a far view', () => {
+    const leafy = plan.trees.filter((t) => t.model.startsWith('CommonTree'));
+    for (const colour of Object.keys(LEAF_COLOURS)) {
+      const grove = leafy.filter((t) => t.model.endsWith(`_${colour}`));
+      const share = grove.length / leafy.length;
+      assert.ok(share > 0.04 && share < 0.25, `${colour}: ${Math.round(share * 100)}% of the leafy trees`);
+      assert.deepEqual(manifest.roles[colour.toLowerCase()], manifest.roles.tree.map((n) => `${n}_${colour}`));
+      // In groves, not scattered: most have a same-coloured tree within 12 m.
+      const near = grove.filter((t) => grove.some((o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < 12));
+      assert.ok(near.length / grove.length > 0.8, `${colour} trees stand together`);
+      for (const t of grove) assert.ok(TRUNK[t.model] && far.trees[t.model]);
+    }
   });
 
   test('you walk round trunks and big rocks, not through them; open ground is free', () => {

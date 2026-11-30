@@ -39,6 +39,62 @@
       "centre": 3.26,
       "bytes": 43168
     },
+    "CommonTree_1_Autumn": {
+      "file": "CommonTree_1_Autumn.webp",
+      "height": 7.265,
+      "frame": 8.758,
+      "centre": 3.39,
+      "bytes": 48986
+    },
+    "CommonTree_2_Autumn": {
+      "file": "CommonTree_2_Autumn.webp",
+      "height": 7.643,
+      "frame": 9.028,
+      "centre": 3.579,
+      "bytes": 48516
+    },
+    "CommonTree_3_Autumn": {
+      "file": "CommonTree_3_Autumn.webp",
+      "height": 9.425,
+      "frame": 10.542,
+      "centre": 4.47,
+      "bytes": 49238
+    },
+    "CommonTree_5_Autumn": {
+      "file": "CommonTree_5_Autumn.webp",
+      "height": 7.006,
+      "frame": 8.342,
+      "centre": 3.26,
+      "bytes": 49878
+    },
+    "CommonTree_1_Lilac": {
+      "file": "CommonTree_1_Lilac.webp",
+      "height": 7.265,
+      "frame": 8.758,
+      "centre": 3.39,
+      "bytes": 44334
+    },
+    "CommonTree_2_Lilac": {
+      "file": "CommonTree_2_Lilac.webp",
+      "height": 7.643,
+      "frame": 9.028,
+      "centre": 3.579,
+      "bytes": 44746
+    },
+    "CommonTree_3_Lilac": {
+      "file": "CommonTree_3_Lilac.webp",
+      "height": 9.425,
+      "frame": 10.542,
+      "centre": 4.47,
+      "bytes": 45328
+    },
+    "CommonTree_5_Lilac": {
+      "file": "CommonTree_5_Lilac.webp",
+      "height": 7.006,
+      "frame": 8.342,
+      "centre": 3.26,
+      "bytes": 45446
+    },
     "Pine_1": {
       "file": "Pine_1.webp",
       "height": 7.317,

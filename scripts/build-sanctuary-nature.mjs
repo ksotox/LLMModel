@@ -11,6 +11,7 @@ import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, mergeDocuments, prune, quantize, textureCompress, unpartition, weld } from '@gltf-transform/functions';
 import sharp from 'sharp';
+import { LEAF_COLOURS } from '../public/js/sanctuary/natureLayout.js';
 
 const SRC = path.resolve(process.argv[2] ?? 'nature-pack');
 const OUT = path.resolve(process.argv[3] ?? 'public/assets/sanctuary-nature');
@@ -95,6 +96,41 @@ for (const tex of target.getRoot().listTextures()) {
   }
   tex.setImage(await sharp(data, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 82, alphaQuality: 95 }).toBuffer()).setMimeType('image/webp');
 }
+// Colour variants of the leafy trees (CommonTree_1_Autumn, …): the same geometry and bark, a recoloured
+// leaf texture (each leaf pixel's brightness, relative to the pack's leaf green, times the new colour).
+const leaves = target.getRoot().listMaterials().find((m) => m.getName() === 'Leaves_NormalTree');
+const { data: leafPx, info: leafInfo } = await sharp(leaves.getBaseColorTexture().getImage()).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+const LEAF_BRIGHTNESS = 107; // the pack's leaf green (88, 122, 0), as luminance
+const copyNode = (src, swap) => {
+  const node = target.createNode(src.getName()).setTranslation(src.getTranslation()).setRotation(src.getRotation()).setScale(src.getScale());
+  const mesh = src.getMesh();
+  if (mesh) {
+    const copy = target.createMesh(mesh.getName());
+    for (const p of mesh.listPrimitives()) copy.addPrimitive(p.clone().setMaterial(p.getMaterial() === leaves ? swap : p.getMaterial()));
+    node.setMesh(copy);
+  }
+  for (const child of src.listChildren()) node.addChild(copyNode(child, swap));
+  return node;
+};
+const variants = {};
+for (const [colour, [r, g, b]] of Object.entries(LEAF_COLOURS)) {
+  const px = Buffer.from(leafPx);
+  for (let i = 0; i < px.length; i += 4) {
+    const k = (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) / LEAF_BRIGHTNESS;
+    px[i] = Math.min(255, r * k); px[i + 1] = Math.min(255, g * k); px[i + 2] = Math.min(255, b * k);
+  }
+  const image = await sharp(px, { raw: { width: leafInfo.width, height: leafInfo.height, channels: 4 } }).webp({ quality: 82, alphaQuality: 95 }).toBuffer();
+  const material = leaves.clone().setName(`Leaves_NormalTree_${colour}`)
+    .setBaseColorTexture(target.createTexture(`Leaves_NormalTree_${colour}`).setImage(image).setMimeType('image/webp'));
+  variants[colour.toLowerCase()] = [];
+  for (const name of MODELS.tree) {
+    const holder = copyNode(scene.listChildren().find((n) => n.getName() === name), material).setName(`${name}_${colour}`);
+    scene.addChild(holder);
+    counts[holder.getName()] = counts[name];
+    variants[colour.toLowerCase()].push(holder.getName());
+  }
+}
+manifest.roles = { ...MODELS, ...variants };
 await io.write(path.join(OUT, 'nature.glb'), target);
 const bytes = fs.statSync(path.join(OUT, 'nature.glb')).size;
 Object.assign(manifest, { file: 'nature.glb', bytes, triangles: counts });

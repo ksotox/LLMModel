@@ -1,7 +1,7 @@
 {
   "source": "Stylized Nature MegaKit (Standard) by Quaternius, quaternius.com",
   "licence": "CC0 1.0",
-  "built": "2026-11-30T18:18:56.134Z",
+  "built": "2026-11-30T20:16:51.282Z",
   "roles": {
     "tree": [
       "CommonTree_1",
@@ -50,10 +50,22 @@
     "stone": [
       "RockPath_Round_Wide",
       "Pebble_Round_1"
+    ],
+    "autumn": [
+      "CommonTree_1_Autumn",
+      "CommonTree_2_Autumn",
+      "CommonTree_3_Autumn",
+      "CommonTree_5_Autumn"
+    ],
+    "lilac": [
+      "CommonTree_1_Lilac",
+      "CommonTree_2_Lilac",
+      "CommonTree_3_Lilac",
+      "CommonTree_5_Lilac"
     ]
   },
   "file": "nature.glb",
-  "bytes": 2950752,
+  "bytes": 3009716,
   "triangles": {
     "CommonTree_1": 6265,
     "CommonTree_2": 5648,
@@ -78,6 +90,14 @@
     "Rock_Medium_1": 342,
     "Rock_Medium_2": 244,
     "RockPath_Round_Wide": 3500,
-    "Pebble_Round_1": 136
+    "Pebble_Round_1": 136,
+    "CommonTree_1_Autumn": 6265,
+    "CommonTree_2_Autumn": 5648,
+    "CommonTree_3_Autumn": 3505,
+    "CommonTree_5_Autumn": 3182,
+    "CommonTree_1_Lilac": 6265,
+    "CommonTree_2_Lilac": 5648,
+    "CommonTree_3_Lilac": 3505,
+    "CommonTree_5_Lilac": 3182
   }
 }

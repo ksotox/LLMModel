@@ -17,7 +17,7 @@ const DIR = path.join(ROOT, 'public/assets/sanctuary-nature');
 const OUT = path.join(DIR, 'far');
 const ATLAS = { cols: 8, rows: 4, tile: 128, elevations: [0, 25, 50, 75] };
 const manifest = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8'));
-const TREES = [...manifest.roles.tree, ...manifest.roles.pine, ...manifest.roles.twisted, ...manifest.roles.dead];
+const TREES = ['tree', 'autumn', 'lilac', 'pine', 'twisted', 'dead'].flatMap((role) => manifest.roles[role] ?? []);
 
 const three = path.join(ROOT, 'node_modules/three');
 const PAGE = `<!doctype html><meta charset="utf-8"><body style="margin:0">

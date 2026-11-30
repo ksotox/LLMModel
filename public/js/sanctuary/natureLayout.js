@@ -1,6 +1,6 @@
 // Where the Sanctuary's stylized nature stands (sanctuary/nature.js draws it): a forest over most of the
 // land in clumps, with meadows, clearings and corridors between; bushes, ferns, flowers and mushrooms
-// under the trees; rocks; stepping-stone paths from the plaza; and grass clumps everywhere, worked out
+// under the trees, with groves of autumn orange and lilac among the green; rocks; stepping-stone paths from the plaza; and grass clumps everywhere, worked out
 // cell by cell as you go. Pure and seeded (no three.js): every graphics level and every visit show the
 // same world, and it is tested in Node.
 //
@@ -22,11 +22,18 @@ export const NATURE = {
 export const GRASS_CELL = NATURE.grassCell;
 
 const TREES = ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_5'];
+/**
+ * Leaf colours for groves among the green (the pack is CC0, so scripts/build-sanctuary-nature.mjs recolours
+ * its leaves): each leafy tree also comes as `CommonTree_N_Autumn` and `CommonTree_N_Lilac`. RGB is the leaf
+ * texture's colour at the pack's leaf brightness.
+ */
+export const LEAF_COLOURS = { Autumn: [214, 104, 16], Lilac: [150, 112, 205] };
 const PINES = ['Pine_1', 'Pine_2', 'Pine_3'];
 const GRASS = ['Grass_Common_Short', 'Grass_Common_Short', 'Grass_Common_Tall', 'Grass_Wispy_Tall'];
 
 /** Trunk radius (m) at scale 1, for walking round trees and rocks. */
 export const TRUNK = { CommonTree_1: 0.32, CommonTree_2: 0.32, CommonTree_3: 0.3, CommonTree_5: 0.3, Pine_1: 0.3, Pine_2: 0.3, Pine_3: 0.28, TwistedTree_1: 0.75, DeadTree_1: 0.35, Rock_Medium_1: 1.3, Rock_Medium_2: 1.15 };
+for (const t of TREES) for (const c of Object.keys(LEAF_COLOURS)) TRUNK[`${t}_${c}`] = TRUNK[t];
 
 export function rng(seed) {
   let s = seed >>> 0;
@@ -44,6 +51,16 @@ export function forestAt(x, z) {
   return (Math.sin(x * 0.045 + Math.sin(z * 0.031) * 2.1) + Math.sin(z * 0.052 + Math.cos(x * 0.027) * 1.7)) * 0.25 + 0.5
     + Math.sin(x * 0.13 + z * 0.11) * 0.06;
 }
+
+/** Groves of colour among the leafy trees: above 0.62 autumn orange, below -0.78 lilac. Pure. */
+export function groveAt(x, z) {
+  return Math.sin(x * 0.021 + 1.3) * Math.cos(z * 0.026 - 0.4) + Math.sin((x + z) * 0.05) * 0.25;
+}
+const grove = (model, x, z) => {
+  if (!TREES.includes(model)) return model;
+  const g = groveAt(x, z);
+  return g > 0.62 ? `${model}_Autumn` : g < -0.78 ? `${model}_Lilac` : model;
+};
 
 /** The plan for the whole Sanctuary. Pure: the same inputs give the same plan. */
 export function planNature({ heightAt, clear = () => false, seed = 4242 } = {}) {
@@ -84,7 +101,7 @@ export function planNature({ heightAt, clear = () => false, seed = 4242 } = {}) 
     const model = y > 14 || (thick > 0.62 && c < 0.6) ? pick(PINES)
       : c < 0.03 ? 'DeadTree_1' : c < 0.07 ? 'TwistedTree_1' : pick(TREES);
     const scale = model === 'TwistedTree_1' ? 0.75 + r() * 0.2 : model === 'DeadTree_1' ? 1.1 : 1.45 + r() * 0.6;
-    trees.push(at(model, x, z, scale, 0.2));
+    trees.push(at(grove(model, x, z), x, z, scale, 0.2));
   }
   // ---- under and around the trees ----
   for (const t of trees) {

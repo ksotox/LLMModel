@@ -1034,4 +1034,8 @@ check the real services with `npm run check:live`.
   within 120 m; grass clumps within 60 m, filled as you go (every 6 m). Leaves and grass sway. One draw per model
   part. The trainer walks round trunks and big rocks (`world.natureSolid`). The habitats' old trees are drawn as
   pack trees (same spots and collision). Basic, or missing files, keep the procedural woods.
+- Colour: the owner asked for the orange and purple trees in Quaternius' previews (those are in the paid PRO
+  edition). Since the pack is CC0, the build recolours the leafy trees' leaves into autumn-orange and lilac
+  variants (`CommonTree_N_Autumn`, `_Lilac`; +60 KB). `groveAt` places them in groves (about 15% and 9% of the
+  leafy trees). The owner chose this over a photo-real Poly Haven forest after side-by-side renders.
 

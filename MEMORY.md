@@ -90,7 +90,7 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   `server/battle.js` serves card rules. `server/models3d.js` caches GLBs under `data/models3d`.
   Models may be committed (owner, 2026-11-26); built-in trainers: `public/assets/trainers`.
 - **Sanctuary** (`#/sanctuary`, `js/sanctuary/`): meadow (`buildWorld` `sanctuary`); `player.js`, `zoo.js` pure; `sanctuaryUI.js`;
-  Stylized nature (Quaternius CC0, `assets/sanctuary-nature`): `natureLayout.js` (pure), `nature.js` (far cards).
+  Stylized nature (Quaternius CC0 + autumn/lilac recolours): `natureLayout.js` (pure), `nature.js` (far cards).
   `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop
   (`stepSkydive`); hands: `rigDriver` IK (`reachArm`); `creature/armSwing.js`. ⚙ `game/settings.js` (pure) +
   `settingsMenu.js` (`pokedex.gameSettings`): keys (`actionFor`/`held`), mouse look (lock on 1st key/click; drag opt.),
