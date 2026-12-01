@@ -13,14 +13,14 @@ const GROUND_OFF = 'pokedex.hdGroundOff.v2';
 const groundRefused = () => { try { return localStorage.getItem(GROUND_OFF) === '1'; } catch { return false; } };
 
 /** Per-vertex ground layers (soil, sand, rock, snow) as the `aLayers` attribute. */
-export function addGroundLayers(geo, { inLake, noise }) {
+export function addGroundLayers(geo, { inLake, noise, path = null }) {
   const pos = geo.attributes.position;
   const nor = geo.attributes.normal;
   const out = new Float32Array(pos.count * 4);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    const w = groundWeights({ y: pos.getY(i), ny: nor.getY(i), lake: inLake(x, z), n1: noise(x * 0.02 + 40, z * 0.02), n2: noise(x * 0.03, z * 0.03) });
+    const w = groundWeights({ y: pos.getY(i), ny: nor.getY(i), lake: inLake(x, z), n1: noise(x * 0.02 + 40, z * 0.02), n2: noise(x * 0.03, z * 0.03), path: path ? path(x, z) : 0 });
     out.set([w.soil, w.sand, w.rock, w.snow], i * 4);
   }
   geo.setAttribute('aLayers', new THREE.BufferAttribute(out, 4));
@@ -125,6 +125,7 @@ export function hdScenery({ renderer, scene, ground, stoneMat, boulders = [], tr
   let unguard = null;
   const extraRocks = [];
   const woodMats = new Set(); // plank materials to dress in the photo planks (the Sanctuary's dock)
+  const soilMats = new Set(); // materials to dress in the photo soil (the Sanctuary's dirt paths)
   const tint = new THREE.Color(dark ? 0x9a9ab8 : 0xffffff);
 
   const wear = (mat, maps, { repeat = null } = {}) => {
@@ -173,8 +174,9 @@ export function hdScenery({ renderer, scene, ground, stoneMat, boulders = [], tr
       envSlot ? skyLight(renderer, envSlot) : null, boulders.length ? modelSet('rocks') : null, surface('planks'),
     ]);
     const all = grass && soil && sandS && rock && snow;
-    const result = { env, ground: false, planks };
+    const result = { env, ground: false, planks, soil };
     for (const m of woodMats) wear(m, planks, { repeat: [1, 1] });
+    for (const m of soilMats) if (soil) wear(m, soil, { repeat: [1, 1] });
     if (ground && all && ground.normalMap) {
       const maps = { grass, soil, sand: sandS, rock, snow };
       const before = ground.onBeforeCompile;
@@ -225,6 +227,11 @@ export function hdScenery({ renderer, scene, ground, stoneMat, boulders = [], tr
     wood(mat) {
       woodMats.add(mat);
       if (loaded?.planks) { wear(mat, loaded.planks, { repeat: [1, 1] }); apply(); }
+    },
+    /** Dress a material in the photo soil too (the paths; its UVs in soil tiles). */
+    soil(mat) {
+      soilMats.add(mat);
+      if (loaded?.soil) { wear(mat, loaded.soil, { repeat: [1, 1] }); apply(); }
     },
     dispose() { unguard?.(); for (const r of extraRocks) r.alt.removeFromParent(); },
   };

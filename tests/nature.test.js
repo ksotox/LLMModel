@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { describe, test } from 'node:test';
 import { forestAt, grassCell, GRASS_CELL, LEAF_COLOURS, MAX_SLOPE, NATURE, planNature, solidIndex, TRUNK } from '../public/js/sanctuary/natureLayout.js';
-import { LAKE, LIFT, liftLineDistance, terrainHeight } from '../public/js/battle/world.js';
+import { LAKE, LIFT, liftLineDistance, PATH_WIDTH, pathDistance, PATHS, terrainHeight } from '../public/js/battle/world.js';
 import { HABITATS } from '../public/js/sanctuary/zoo.js';
 
 // The world's reservations, as world.js passes them.
@@ -12,8 +12,9 @@ const clear = (x, z, r) => Math.hypot(x, z) < 6.2 + 13 + r
   || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r * 1.75 + r
   || liftLineDistance(x, z) < 8.5 + r
   || [LIFT.base, LIFT.top].some((p) => Math.hypot(x - p.x, z - p.z) < 9 + r)
-  || HABITATS.some((h) => h.id !== 'meadow' && Math.hypot(x - h.x, z - h.z) < h.r * (h.id === 'woods' ? 0.55 : 0.85) + r);
-const plan = planNature({ heightAt: terrainHeight, clear });
+  || HABITATS.some((h) => h.id !== 'meadow' && Math.hypot(x - h.x, z - h.z) < h.r * (h.id === 'woods' ? 0.55 : 0.85) + r)
+  || pathDistance(x, z) < PATH_WIDTH + 1 + r;
+const plan = planNature({ heightAt: terrainHeight, clear, paths: PATHS.lines });
 const manifest = JSON.parse(fs.readFileSync(new URL('../public/assets/sanctuary-nature/manifest.json', import.meta.url)));
 const far = JSON.parse(fs.readFileSync(new URL('../public/assets/sanctuary-nature/far/far.json', import.meta.url)));
 

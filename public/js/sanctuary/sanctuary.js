@@ -200,7 +200,7 @@ function start3d(root, cards, world3d) {
   };
   // Each habitat's own scenery (habitats.js); you walk round its trees, rocks and ruins.
   const lake = { x: LAKE.x, z: LAKE.z, level: LAKE.level, shore: worldKit.shoreRadius() };
-  const plan = planHabitats({ inWater, lake });
+  const plan = planHabitats({ inWater, lake, onPath: (x, z, room) => worldKit.pathDistance(x, z) < worldKit.PATH_WIDTH + room }); // (the dirt paths stay open)
   ground.ledge = addTraversalLedge(plan, terrainHeight);
   const walkingPlan = plan.filter((p) => !p.ledge);
   const sway = { value: 0 };

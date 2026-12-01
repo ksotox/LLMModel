@@ -39,10 +39,10 @@ const SOLID = { tree: 0.45, log: 0.5, redRock: 0.9, slab: 0.8, firePit: 0.9, pos
  * the plaza and apart from each other. `lake`: { x, z, shore } (the water's edge from its middle).
  * The same every time.
  */
-export function planHabitats({ inWater, lake, plaza = 9, seed = 23 }) {
+export function planHabitats({ inWater, lake, plaza = 9, seed = 23, onPath = () => false }) {
   const r = rngFrom(seed);
   const out = [];
-  const clear = (x, z, room) => !inWater(x, z) && Math.hypot(x, z) > plaza && out.every((o) => Math.hypot(o.x - x, o.z - z) > room + (o.solid || 0.3));
+  const clear = (x, z, room) => !inWater(x, z) && Math.hypot(x, z) > plaza && !onPath(x, z, room) && out.every((o) => Math.hypot(o.x - x, o.z - z) > room + (o.solid || 0.3));
   for (const habitat of HABITATS) {
     const recipe = RECIPES[habitat.id];
     if (!recipe) continue;
