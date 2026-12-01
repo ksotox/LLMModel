@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { normalsFromHeights } from './surface.js';
+import { appleGpu } from './shaderGuard.js';
+
+let plainModels = false; // set per device by shaderChecks: Pokémon keep their own materials on Apple GPUs
 
 /** A glTF loader with the Draco decoder (served locally, no CDN). Call `dispose()` when done. */
 export function createModelLoader() {
@@ -34,7 +37,8 @@ export async function loadModel(loader, url, height, { shadows = true, realistic
           if (m.map) m.map.anisotropy = 8;
           if ('envMapIntensity' in m) m.envMapIntensity = 1;
         }
-        if (realistic) o.material = Array.isArray(o.material) ? o.material.map((m) => realisticMaterial(m, types)) : realisticMaterial(o.material, types);
+        // (Apple GPUs drew some converted models black: there they keep their own glTF materials.)
+        if (realistic && !plainModels) o.material = Array.isArray(o.material) ? o.material.map((m) => realisticMaterial(m, types)) : realisticMaterial(o.material, types);
         else for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial || m.isMeshBasicMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) vividColour(m);
         o.frustumCulled = false;
         o.castShadow = shadows;
@@ -143,6 +147,7 @@ export function precompile(renderer, root, camera, scene = root) {
  * (and "?debug" in the address) keep it.
  */
 export function shaderChecks(renderer) {
+  plainModels = appleGpu(renderer);
   let debug = false;
   try { debug = Boolean(navigator.webdriver) || /[?&]debug\b/.test(location.search + location.hash); } catch { /* no browser */ }
   renderer.debug.checkShaderErrors = debug;

@@ -119,6 +119,10 @@ describe('Sanctuary nature: sitting on the ground as drawn', () => {
     }
   });
 
+  test('no rocks up on the snowy peaks (they read as floating specks against the snow)', () => {
+    for (const r of plan.rocks) assert.ok(terrainHeight(r.x, r.z) <= NATURE.snowline, `${r.model} at ${r.x.toFixed(0)}, ${r.z.toFixed(0)}`);
+  });
+
   test('grass clumps close enough together to cover the meadow', () => {
     let n = 0;
     for (let i = 0; i < 6; i++) n += grassCell(i + 2, i - 3, { heightAt: terrainHeight }).length;

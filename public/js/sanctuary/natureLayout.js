@@ -128,7 +128,7 @@ export function planNature({ heightAt, clear = () => false, seed = 4242 } = {}) 
     const z = Math.sin(a) * d;
     const big = r() < 0.18;
     const scale = big ? 1 + r() * 1.2 : 0.4 + r() * 0.6;
-    if (clear(x, z, 1.5 * scale) || steep(x, z)) continue;
+    if (clear(x, z, 1.5 * scale) || steep(x, z) || heightAt(x, z) > NATURE.snowline) continue; // none up on the snowy peaks
     rocks.push(at(r() < 0.5 ? 'Rock_Medium_1' : 'Rock_Medium_2', x, z, scale, 0.4 * scale));
   }
   // ---- stepping-stone paths from the plaza: towards the woods, the lift and the lake ----

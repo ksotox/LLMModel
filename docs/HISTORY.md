@@ -1054,3 +1054,15 @@ check the real services with `npm run check:live`.
   phones it is up to 7 m off the exact height on crags), not on slopes over ~40°, rocks a little deeper.
 - Grass: clumps 25% denser and a quarter wider, drawn to 45 m on Standard (60 m on High, as before); the ground under
   them is mostly the meadow's green. The Sanctuary's shadows reach 16 m round you (10 m before).
+
+## Phase 62: iPhone follow-up: no tracers, the whole map to walk, no rocks on the peaks, no black Pokémon
+- A second iPhone recording (on High) showed coloured streaks ("tracers") across the sky and the snowy
+  mountains, Hop's Zacian ex as a black silhouette, and grey specks on the peaks; the owner also wanted to
+  walk the whole map.
+- Apple GPUs (`shaderGuard.appleGpu`, a pure `isAppleRenderer` test) now skip High's extra passes
+  (occlusion, bloom, mirror water: their half-float buffers came out garbled; 8-bit ones drew black in
+  testing) and keep each Pokémon's own glTF materials instead of the converted realistic ones (Zacian:
+  metallic, vertex-coloured; the converted material drew black there). Everything else on High stays.
+- On foot you can go 290 m out (was 78): the whole forest and the foothills; the Pokémon still live within 78 m.
+- No rocks above the snowline (they read as specks floating against the snow).
+
