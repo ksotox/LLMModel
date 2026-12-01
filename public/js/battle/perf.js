@@ -56,6 +56,9 @@ export function createPerf(renderer, top, effects = null, { dynamic = () => true
   let roomy = 0; // seconds in a row with room for more pixels
   let calm = 4; // seconds since the resolution last changed (the first judgement may act at once)
   let long = 0; // long frames in a row
+  let tight = 0; // judgements in a row that want fewer pixels
+  let tick = 0; // judgements so far (one a second)
+  const changes = []; // the judgements at which the resolution changed (at most 3 a minute)
   return {
     get targets() { return targets; },
     /** A new graphics level: let it settle (shaders compile in its first frames) before judging it. */
@@ -90,14 +93,21 @@ export function createPerf(renderer, top, effects = null, { dynamic = () => true
       // within 4 seconds of the last, and more pixels come back only after 5 easy seconds in a row. The
       // resolution settles instead of see-sawing (each see-saw is a visible stutter).
       roomy = next > now * 1.05 ? roomy + 1 : 0;
+      tight = next < now * 0.95 ? tight + 1 : 0;
       calm++;
+      tick++;
+      while (changes.length && tick - changes[0] >= 60) changes.shift();
       // (Under 10 frames a second the page is barely usable: fewer pixels at once, no waiting between steps.)
       const crawling = average > 100;
       if (drop) { effects.drop(); calm = 0; }
-      else if ((calm >= 4 || (crawling && next < now * 0.95)) && (next < now * 0.95 || (next > now * 1.05 && roomy >= 5))) {
+      else if (crawling ? next < now * 0.95 : calm >= 4 && changes.length < 3 && ((next < now * 0.95 && tight >= 2) || (next > now * 1.05 && roomy >= 5))) {
+        // (Fewer pixels only after two slow seconds in a row: one heavy second, a view full of trees, isn't
+        // worth reallocating every buffer for.)
         renderer.setPixelRatio(next);
         roomy = 0;
+        tight = 0;
         calm = 0;
+        changes.push(tick);
       }
     },
   };

@@ -37,7 +37,11 @@ export const FLY = { slow: 2.5, cruise: 11, fast: 17, boost: 1.35, climb: 6.5, d
  */
 export const SKY = { height: 300, ceiling: 380, belly: 50, head: 72, spread: 38, track: 16, turn: 1.6, open: 45, gravity: 9.8, headPull: 0.7, drag: 0.6 };
 
-export const PARA = { drop: 6, speed: 9, fast: 12, slow: 6.2, sink: 1.1, fastSink: 2.1, slowSink: 0.75, turn: 0.95, airRadius: 300 };
+/**
+ * The paraglider. The descend key (Ctrl / C) sinks at `descend` m/s, the land key (X) at `land`; either
+ * eases back to the normal sink in the last `flare` metres, so you touch down softly.
+ */
+export const PARA = { drop: 6, speed: 9, fast: 12, slow: 6.2, sink: 1.1, fastSink: 2.1, slowSink: 0.75, turn: 0.95, airRadius: 300, descend: 5.5, land: 7, flare: 8 };
 
 export function createPlayer({ x = 0, z = 4 } = {}) {
   return { x, y: 0, z, vx: 0, vy: 0, vz: 0, facing: Math.PI, mode: 'walk', stamina: MOVE.staminaMax, exhausted: false, rest: 0, coyote: 0, buffer: 0, moving: 0, mantle: null };
@@ -251,8 +255,15 @@ export function stepParaglide(p, input, dt, ground) {
   p.mode = 'paraglide';
   p.bank = (p.bank ?? 0) + (turn - (p.bank ?? 0)) * clamp01(dt * 2.5);
   p.facing -= p.bank * PARA.turn * dt; // (right turns the heading clockwise, seen from above)
-  const speed = f >= 0 ? PARA.speed + (PARA.fast - PARA.speed) * f : PARA.speed + (PARA.slow - PARA.speed) * -f;
-  const sink = f >= 0 ? PARA.sink + (PARA.fastSink - PARA.sink) * f : PARA.sink + (PARA.slowSink - PARA.sink) * -f;
+  let speed = f >= 0 ? PARA.speed + (PARA.fast - PARA.speed) * f : PARA.speed + (PARA.slow - PARA.speed) * -f;
+  let sink = f >= 0 ? PARA.sink + (PARA.fastSink - PARA.sink) * f : PARA.sink + (PARA.slowSink - PARA.sink) * -f;
+  // Coming down on purpose: descend (a steeper glide) or land (steeper still, slower), flaring at the end.
+  if (input.land || input.down) {
+    const above = p.y - ground.heightAt(p.x, p.z);
+    const flare = clamp01(above / PARA.flare);
+    sink += ((input.land ? PARA.land : PARA.descend) - sink) * flare;
+    speed *= input.land ? 0.8 : 1.1;
+  }
   const k = clamp01(dt * 1.5);
   p.vx += (Math.sin(p.facing) * speed - p.vx) * k;
   p.vz += (Math.cos(p.facing) * speed - p.vz) * k;
@@ -283,8 +294,8 @@ export function stepParaglide(p, input, dt, ground) {
 
 /**
  * One step of riding a flying Pokémon (see FLY). `p.air`: flying (true) or walking on the ground;
- * `p.throttle` 0…1; `p.bank` −1…1. input: { steer { f, r }, jumpHeld (climb), down (dive), sprint
- * (boost) }. Pure.
+ * `p.throttle` 0…1; `p.bank` −1…1. input: { steer { f, r }, jumpHeld (climb), down (dive), land (come down and
+ * land), sprint (boost) }. Pure.
  */
 export function stepFlyer(p, input, dt, ground) {
   const steer = input.steer ?? { f: 0, r: 0 };
@@ -299,17 +310,21 @@ export function stepFlyer(p, input, dt, ground) {
     const water = ground.waterAt?.(x, z);
     return water != null ? Math.max(land, water) : land;
   };
-  if (!p.air && input.jumpHeld) { p.air = true; p.vy = Math.max(p.vy, 4); p.throttle = Math.max(p.throttle, 0.35); }
+  if (!p.air && input.jumpHeld) { p.air = true; p.vy = Math.max(p.vy, 4); p.throttle = Math.max(p.throttle, 0.35); p.landing = false; }
+  // The land key: slow down and come down to the ground under you (Space calls it off).
+  if (p.air && input.land) p.landing = true;
+  if (input.jumpHeld) p.landing = false;
   let speed;
   if (p.air) {
+    if (p.landing) p.throttle = Math.max(0, p.throttle - dt * 1.6);
     speed = FLY.slow + (FLY.fast - FLY.slow) * p.throttle;
-    if (input.sprint) speed *= FLY.boost;
+    if (input.sprint && !p.landing) speed *= FLY.boost;
     // Holding the dive key builds into a power dive: wings folded, plunging steeply and gaining speed.
     // Near the ground it pulls up by itself (the descent is held to what the height left allows).
     p.dive = (p.dive ?? 0) + ((input.down ? 1 : 0) - (p.dive ?? 0)) * clamp01(dt * (input.down ? 0.8 : 2));
     speed *= 1 + FLY.diveBoost * p.dive;
     const room = p.y - floorAt(p.x, p.z) - FLY.clearance;
-    const descent = input.down ? FLY.dive + (FLY.powerDive - FLY.dive) * p.dive : 0;
+    const descent = p.landing ? Math.min(FLY.dive, Math.max(1.5, room * 0.8)) : input.down ? FLY.dive + (FLY.powerDive - FLY.dive) * p.dive : 0;
     const vyWant = Math.max((input.jumpHeld ? FLY.climb : 0) - descent, -Math.max(1.5, room * 1.1));
     p.vy += (vyWant - p.vy) * clamp01(dt * (p.dive > 0.3 ? 4 : 2.5));
   } else {
@@ -340,8 +355,9 @@ export function stepFlyer(p, input, dt, ground) {
     if (p.y < floor + FLY.clearance) {
       // Down near the ground: slow and not climbing, it lands (not on the lake); otherwise it skims up.
       const water = ground.waterAt?.(p.x, p.z) != null;
-      if (!water && Math.hypot(p.vx, p.vz) < 4.5 && !input.jumpHeld) {
-        Object.assign(p, { air: false, y: ground.heightAt(p.x, p.z), vy: 0, throttle: 0, bank: 0 });
+      p.overWater = water && p.landing; // (landing over the lake: it hovers until you're over land)
+      if (!water && Math.hypot(p.vx, p.vz) < (p.landing ? 6 : 4.5) && !input.jumpHeld) {
+        Object.assign(p, { air: false, y: ground.heightAt(p.x, p.z), vy: 0, throttle: 0, bank: 0, landing: false, overWater: false });
       } else {
         p.y = floor + FLY.clearance;
         p.vy = Math.max(p.vy, 0);

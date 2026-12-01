@@ -66,6 +66,30 @@ const heat = (k, out) => {
  * Light up a loaded model's flames (modelLoader.loadModel's result.object). `quality`: 'high' adds a light
  * and the most embers, 'basic' a few. Returns { update(dt), dispose() }, or null when it has no fire.
  */
+// A scene's pool of fire lights (flameLights), shared by every burning Pokémon in it.
+let pool = null;
+const claimLight = () => {
+  const free = pool?.find((l) => !l.userData.taken);
+  if (free) free.userData.taken = true;
+  return free ?? null;
+};
+const releaseLight = (l) => { l.userData.taken = false; l.intensity = 0; };
+
+/**
+ * Give `scene` `n` fire lights, dark until a burning Pokémon takes one. Call before creatures load.
+ * Returns dispose().
+ */
+export function flameLights(scene, n = 2) {
+  const lights = Array.from({ length: n }, () => {
+    const l = new THREE.PointLight(0xff8a3a, 0, 6, 2);
+    l.userData.taken = false;
+    scene.add(l);
+    return l;
+  });
+  pool = lights;
+  return () => { for (const l of lights) l.removeFromParent(); if (pool === lights) pool = null; };
+}
+
 export function setupFlames(object, { dexId = null, quality = 'high' } = {}) {
   const parts = [];
   object.traverse((o) => {
@@ -155,8 +179,14 @@ export function setupFlames(object, { dexId = null, quality = 'high' } = {}) {
     object.add(s);
     sprites.push(s);
   }
-  const light = quality === 'high' ? new THREE.PointLight(0xff8a3a, 1.2, height * 3, 2) : null;
-  if (light) emitters[0].add(light);
+  // The fire's glow: a light from the scene's pool when it has one (the pool's lights are always there, so
+  // the number of lights never changes and no shader in the scene has to be rebuilt; one more light of
+  // its own would rebuild them all, a long stall); its own light otherwise (a battle, loaded up front).
+  const pooled = quality === 'high' ? claimLight() : null;
+  const light = pooled ?? (quality === 'high' && !pool ? new THREE.PointLight(0xff8a3a, 1.2, height * 3, 2) : null);
+  if (light && !pooled) emitters[0].add(light);
+  if (pooled) Object.assign(pooled, { distance: height * 3, decay: 2 });
+  const lightAt = new THREE.Vector3();
   const at = new THREE.Vector3();
   let t = 0;
   let spawn = 0;
@@ -165,6 +195,7 @@ export function setupFlames(object, { dexId = null, quality = 'high' } = {}) {
       t += dt;
       time.value = t;
       if (light) light.intensity = 1.2 * (0.8 + 0.25 * Math.sin(t * 13) * Math.sin(t * 7.1));
+      if (pooled) pooled.position.copy(emitters[0].getWorldPosition(lightAt));
       spawn += dt * sprites.length / 0.7; // the whole pool turns over in about 0.7 s
       for (const s of sprites) {
         const u = s.userData;
@@ -190,7 +221,8 @@ export function setupFlames(object, { dexId = null, quality = 'high' } = {}) {
     },
     dispose() {
       for (const s of sprites) { s.parent?.remove(s); s.material.dispose(); }
-      light?.parent?.remove(light);
+      if (pooled) releaseLight(pooled);
+      else light?.parent?.remove(light);
     },
   };
 }

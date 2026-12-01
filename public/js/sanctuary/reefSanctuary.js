@@ -20,6 +20,7 @@ import { buildTrainer } from './trainer.js';
 import { createCreature, habitatFor, nearest, reefResidents, stepDrifter } from './zoo.js';
 import { bodyPlan, sizedSpecies } from '../creature/body.js';
 import { bringToLife } from '../creature/life.js';
+import { flameLights } from '../creature/flames.js';
 
 const BATTLE_KEEP = 'pokedex.battleKeep';
 const SPAWN_KEY = 'pokedex.sanctuarySpawn';
@@ -100,6 +101,7 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
   shaderChecks(renderer);
   el.prepend(renderer.domElement);
   const scene = new THREE.Scene();
+  const dropFireLights = flameLights(scene); // (fixed lights for burning Pokémon: the light count never changes)
   const camera = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 600);
   const reef = buildReef({ scene, renderer, mode: 'sanctuary' });
   let level = markLoad(preferredQuality(renderer));
@@ -445,6 +447,7 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
     window.removeEventListener('hashchange', leave);
     document.body.classList.remove('sanctuary-mode');
     ambience.dispose();
+    dropFireLights();
     effects.dispose();
     reef.dispose();
     models.dispose();

@@ -77,7 +77,25 @@ export async function loadModel(loader, url, height, { shadows = true, realistic
  */
 export function smoothNormals(mesh) {
   const geo = mesh.geometry;
-  if (!geo?.attributes?.position || geo.attributes.normal) return false;
+  if (!geo?.attributes?.position) return false;
+  const own = geo.attributes.normal;
+  if (own) {
+    // Normals of zero length (degenerate exports) light as NaN too: fill just those from computed ones.
+    const zero = [];
+    for (let i = 0; i < own.count; i++) if (Math.abs(own.getX(i)) + Math.abs(own.getY(i)) + Math.abs(own.getZ(i)) < 1e-6) zero.push(i);
+    if (!zero.length) return false;
+    const copy = geo.clone();
+    copy.deleteAttribute('normal');
+    copy.computeVertexNormals();
+    const n = copy.attributes.normal;
+    for (const i of zero) {
+      const ok = Math.abs(n.getX(i)) + Math.abs(n.getY(i)) + Math.abs(n.getZ(i)) > 1e-6;
+      own.setXYZ(i, ok ? n.getX(i) : 0, ok ? n.getY(i) : 1, ok ? n.getZ(i) : 0);
+    }
+    own.needsUpdate = true;
+    copy.dispose();
+    return true;
+  }
   geo.computeVertexNormals();
   for (const m of [].concat(mesh.material ?? [])) if (m && 'flatShading' in m && m.flatShading) { m.flatShading = false; m.needsUpdate = true; }
   return true;
@@ -263,7 +281,7 @@ export function patchShader(material, key, patch) {
 function addRim(material) {
   patchShader(material, 'pokemon-rim', (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `{
-        float rim = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 3.0);
+        float rim = pow(clamp(1.0 - dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         outgoingLight += diffuseColor.rgb * rim * 0.26;
       }
       #include <opaque_fragment>`);

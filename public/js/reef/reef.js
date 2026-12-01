@@ -182,7 +182,7 @@ const CAUSTIC_GLSL = `
       vec2 q = p * (0.55 + float(i) * 0.37) + vec2(t * 0.21, -t * 0.17) * (1.0 + float(i));
       float a = sin(q.x + sin(q.y * 1.3 + t * 0.6));
       float b = sin(q.y + sin(q.x * 1.1 - t * 0.5));
-      c += pow(1.0 - abs(a * b), 7.0);
+      c += pow(max(1.0 - abs(a * b), 0.0), 7.0);
     }
     return c * 0.5;
   }
@@ -396,7 +396,7 @@ export function buildReef({ scene, renderer, mode = 'sanctuary', fieldR = REEF.f
     fragmentShader: `uniform float uTime; varying vec2 vUv; varying float vH;
       void main() {
         float stripes = 0.55 + 0.45 * sin(vUv.x * 40.0 + uTime * 0.6) * sin(vUv.x * 17.0 - uTime * 0.4);
-        float a = pow(vH, 1.6) * 0.16 * stripes * smoothstep(0.0, 0.08, vH);
+        float a = pow(clamp(vH, 0.0, 1.0), 1.6) * 0.16 * stripes * smoothstep(0.0, 0.08, vH); // (vH dips below 0 at the rim under MSAA: pow would give NaN, which bloom spread into black blocks)
         gl_FragColor = vec4(vec3(0.75, 0.95, 1.0) * a, a);
       }`,
   }));

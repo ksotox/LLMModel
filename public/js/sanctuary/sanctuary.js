@@ -21,9 +21,11 @@ import { initSanctuaryUI, savedTrainer, savedTrainerModel } from './sanctuaryUI.
 import { trainerState } from './rig.js';
 import { buildTrainer } from './trainer.js';
 import { createPlayer, PARA, startSkyDrop, stepFlyer, stepPlayer } from './player.js';
+import { pickSeat, strongestBone } from './seat.js';
 import { createCreature, HABITATS, layoutHabitats, nearest, stepCreature } from './zoo.js';
 import { bodyPlan, sizedSpecies } from '../creature/body.js';
 import { bringToLife } from '../creature/life.js';
+import { flameLights } from '../creature/flames.js';
 
 const MAX_MODELS = 24; // full 3D models at once; the rest stand as their cards
 const AIRBORNE = new Set(['glide', 'paraglide', 'lift', 'fall', 'ride', 'skydive']); // no model loads in these (any hitch shows)
@@ -142,6 +144,7 @@ function start3d(root, cards, world3d) {
   renderer.domElement.className = 'sanc-canvas';
   el.prepend(renderer.domElement);
   const scene = new THREE.Scene();
+  const dropFireLights = flameLights(scene); // (fixed lights for burning Pokémon: the light count never changes)
   const camera = new THREE.PerspectiveCamera(55, 16 / 9, 0.1, 4000);
   camera.position.set(0, 3, 10);
   const dark = document.documentElement.dataset.theme === 'dark'
@@ -163,15 +166,33 @@ function start3d(root, cards, world3d) {
     camera.updateProjectionMatrix();
     meter.apply(s.overlay);
     perf.settle();
+    showHelp(helpMode);
+  };
+  // The help line, for what you're doing now (walking, riding, on the wing).
+  let helpFor = null;
+  let helpMode = 'walk';
+  const showHelp = (mode) => {
+    helpMode = mode;
+    const s = settings;
     const k = (a) => keyLabel(s.bindings[a]?.[0]);
-    help.textContent = touch
-      ? 'Drag to move or look · hold Jump toward the basalt ledge to climb · tap a Pokémon’s name to interact'
-      : `${k('forward')}${k('left')}${k('back')}${k('right')} move · ${k('sprint')} sprint · ${k('jump')} jump, hold to climb or glide · ${s.mouse.look === 'lock' ? 'mouse to look (Esc frees it)' : 'drag to look'} · ${k('interact')} interact · ${k('skyDrop')} sky drop · 1–8 travel · ${k('settings')} ⚙`;
+    const kind = mode === 'ride' ? 'ride' : mode === 'paraglide' ? 'wing' : 'walk';
+    helpFor = kind;
+    if (touch) {
+      help.textContent = kind === 'ride' ? 'Stick: throttle and turn · Jump climbs · Down descends (hold: dive) · Land comes down · tap the prompt to get off'
+        : kind === 'wing' ? 'Stick: faster, slower, turn · Down descends · Land comes down softly'
+          : 'Drag to move or look · hold Jump toward the basalt ledge to climb · tap a Pokémon’s name to interact';
+      return;
+    }
+    help.textContent = kind === 'ride'
+      ? `${k('forward')}/${k('back')} throttle · ${k('left')}/${k('right')} turn · ${k('jump')} climb · ${k('dive')} descend (hold: dive) · ${k('land')} land · ${k('sprint')} boost · ${k('interact')} get off`
+      : kind === 'wing'
+        ? `${k('forward')} faster · ${k('back')} slower · ${k('left')}/${k('right')} turn · ${k('dive')} descend · ${k('land')} land · ${k('interact')} let go (low down)`
+        : `${k('forward')}${k('left')}${k('back')}${k('right')} move · ${k('sprint')} sprint · ${k('jump')} jump, hold to climb or glide · ${s.mouse.look === 'lock' ? 'mouse to look (Esc frees it)' : 'drag to look'} · ${k('interact')} interact · ${k('skyDrop')} sky drop · 1–8 travel · ${k('settings')} ⚙`;
   };
   const menu = createSettingsMenu(el, { onChange: (s) => applySettings(s), quality: { get: () => world.quality, set: setLevel } });
   topBar.prepend(menu.button);
   applySettings(settings);
-  const inWater = (x, z) => terrainHeight(x, z) < LAKE.level - 0.15;
+  const inWater = worldKit.inLakeWater; // (only the lake: a dry hollow elsewhere is land)
   const ground = {
     heightAt: (x, z) => terrainHeight(x, z),
     waterAt: (x, z) => (inWater(x, z) ? LAKE.level : null),
@@ -237,7 +258,28 @@ function start3d(root, cards, world3d) {
   // A trainer model of the owner's own (uploaded in the chooser), animated on its skeleton.
   const wearModel = (id) => trainer.load(id ? `/api/trainers/${id}.glb` : null, { loader: models.loader, loadModel, pickClips, realistic: world.quality !== 'basic', prepare: (o) => warmUp(renderer, o, camera, scene) }).catch(() => null);
   wearModel(savedTrainerModel());
+  // Card pictures: decoded off the main thread (ImageBitmapLoader) and sent to the GPU one a frame, each
+  // into a material that already had a (blank) picture, so its shader stays the same: none of it stalls
+  // a frame. (Plain loading where image bitmaps can't be flipped.)
+  const blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  blank.colorSpace = THREE.SRGBColorSpace;
+  blank.needsUpdate = true;
+  const bitmaps = typeof createImageBitmap === 'function' ? new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'flipY' }) : null;
   const textures = new THREE.TextureLoader();
+  const uploads = []; // [material, texture] waiting for their frame
+  const loadCard = (src, mat) => {
+    const ready = (t) => { t.colorSpace = THREE.SRGBColorSpace; uploads.push([mat, t]); };
+    const plain = () => textures.load(src, ready, undefined, () => {});
+    if (!bitmaps) return plain();
+    bitmaps.load(src, (bitmap) => { const t = new THREE.Texture(bitmap); t.flipY = false; t.needsUpdate = true; ready(t); }, undefined, plain);
+  };
+  const uploadOne = () => {
+    const next = uploads.shift();
+    if (!next) return;
+    const [mat, t] = next;
+    renderer.initTexture(t);
+    mat.map = t;
+  };
   const cardGeo = new THREE.PlaneGeometry(0.72, 1.0);
   cardGeo.translate(0, 0.62, 0);
   let seed = 12345;
@@ -247,9 +289,9 @@ function start3d(root, cards, world3d) {
     c.facing = rand() * Math.PI * 2;
     c.group = new THREE.Group();
     // Until (and unless) its 3D model is loaded, a creature stands as its card.
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, side: THREE.DoubleSide });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, side: THREE.DoubleSide, map: blank });
     const src = picture(spot.card);
-    if (src) textures.load(src, (t) => { t.colorSpace = THREE.SRGBColorSpace; mat.map = t; mat.needsUpdate = true; }, undefined, () => {});
+    if (src) loadCard(src, mat);
     c.stand = new THREE.Mesh(cardGeo, mat);
     c.stand.castShadow = true;
     c.group.add(c.stand);
@@ -263,6 +305,9 @@ function start3d(root, cards, world3d) {
   let loading = 0;
   let loaded = 0;
   let queued = false; // a background load is waiting for idle time
+  // Calm enough to read a model (each step takes the page a moment; in the air or sprinting, a hitch shows).
+  const calmForLoad = () => !(player.moving > 6 || player.air || mount || AIRBORNE.has(player.mode));
+  const whenCalm = async () => { while (alive && !calmForLoad()) await new Promise((r) => setTimeout(r, 250)); };
   const wantModel = async (c) => {
     c.asked = true;
     loading++;
@@ -277,6 +322,7 @@ function start3d(root, cards, world3d) {
         c.plan = bodyPlan(species, { fallbackHeight: 1 });
         if ((c.plan.mode === 'swim') !== (was === 'swim')) c.plan.mode = was === 'swim' ? 'swim' : 'walk';
       }
+      await whenCalm();
       const model = alive ? await loadModel(models.loader, form?.url, c.plan.heightM, { realistic: world.quality !== 'basic', types: entry.battle?.types ?? [], measure: c.plan.measure }) : null;
       if (model && alive) {
         // Brought to life and made ready to draw before it appears, each step in its own task, so a
@@ -286,12 +332,16 @@ function start3d(root, cards, world3d) {
         // its flames burn.
         const clips = pickClips(model.clips);
         await new Promise((r) => setTimeout(r, 0));
+        await whenCalm();
         const anim = bringToLife(model, c.plan, { dexId: species?.dexId ?? null, quality: world.quality, animate: !clips.walk });
+        await whenCalm();
         await warmUp(renderer, model.object, camera, scene);
+        await whenCalm();
         if (!alive) return;
         c.group.remove(c.stand);
         c.group.add(model.object);
         c.model = model;
+        c.rideHolds = null; // (a new model: its seat is found again)
         if (c.plan.mode === 'swim') c.sink = model.height * 0.65; // a swimmer shows its back and head above the water
         if (clips.walk) {
           c.mixer = new THREE.AnimationMixer(model.object.children[0]);
@@ -404,7 +454,7 @@ function start3d(root, cards, world3d) {
     const y = terrainHeight(c.x, c.z);
     Object.assign(player, { x: c.x, y, z: c.z, facing: c.facing, mode: 'ride', air: false, throttle: 0, bank: 0, vx: 0, vy: 0, vz: 0, moving: 0, mantle: null });
     prevP.x = player.x; prevP.y = player.y; prevP.z = player.z; prevP.facing = player.facing;
-    toast(`Riding ${c.card.name} · Space to take off`);
+    toast(`Riding ${c.card.name} · ${keyLabel(settings.bindings.jump[0])} to take off · ${keyLabel(settings.bindings.land[0])} to land`);
   };
   const endRide = () => {
     if (!mount) return;
@@ -427,27 +477,59 @@ function start3d(root, cards, world3d) {
     }
   };
   const seatAtMount = new THREE.Vector3();
-  // Where the rider sits and holds on, in the mount's own frame: found once on its body (a ray down onto
-  // its back), so the trainer sits on it and both hands rest on it, whatever its shape.
+  // Where the rider sits and holds on: found once per Pokémon on its body (rays down its back, past
+  // wings, arms, tail and head: seat.js), then pinned to the bone under it, so the rider moves with the
+  // body as it beats its wings, pitches and bobs.
   const rideRay = new THREE.Raycaster();
   rideRay.camera = camera; // (a model's flame sprites are tested too: they need it)
+  const DOWN = new THREE.Vector3();
   const mountHolds = (c) => {
+    if (c.rideHolds) return c.rideHolds;
     const hgt = c.model.height || 1;
-    const guess = { seat: new THREE.Vector3(0, hgt * 0.62, -hgt * 0.04), L: new THREE.Vector3(hgt * 0.1, hgt * 0.6, hgt * 0.12), R: new THREE.Vector3(-hgt * 0.1, hgt * 0.6, hgt * 0.12) };
+    const root = c.model.object;
+    const hits = [];
     try {
       c.group.updateMatrixWorld(true);
-      for (const key of ['seat', 'L', 'R']) {
-        const at = guess[key];
-        const from = c.group.localToWorld(new THREE.Vector3(at.x, hgt * 1.6, at.z));
-        rideRay.set(from, new THREE.Vector3(0, -1, 0).transformDirection(c.group.matrixWorld));
-        const hit = rideRay.intersectObject(c.model.object, true)[0];
-        if (!hit) continue;
-        const y = c.group.worldToLocal(hit.point.clone()).y;
-        if (Math.abs(y - at.y) < hgt * 0.3) at.y = y + (key === 'seat' ? hgt * 0.02 : 0); // (not a wing tip or the head)
-      }
-    } catch { /* the guess will do */ }
-    return guess;
+      DOWN.set(0, -1, 0).transformDirection(c.group.matrixWorld);
+      const zs = [-0.22, -0.13, -0.04, 0.04, 0.12];
+      zs.forEach((zk, ray) => {
+        rideRay.set(c.group.localToWorld(new THREE.Vector3(0, hgt * 1.6, zk * hgt)), DOWN);
+        for (const h of rideRay.intersectObject(root, true)) {
+          if (!h.object.isMesh) continue; // (flame sprites, sparkles)
+          const geo = h.object.geometry;
+          let bone = null;
+          if (h.object.isSkinnedMesh && h.face && geo.attributes.skinIndex) {
+            const i = strongestBone(geo.attributes.skinIndex, geo.attributes.skinWeight, h.face, h.barycoord);
+            bone = h.object.skeleton.bones[i] ?? null;
+          }
+          hits.push({ ray, y: c.group.worldToLocal(h.point.clone()).y, z: zk * hgt, bone: bone?.name ?? '', point: h.point.clone(), anchor: bone });
+        }
+      });
+    } catch { /* the guess below will do */ }
+    const at = pickSeat(hits, { height: hgt });
+    const hit = at >= 0 ? hits[at] : null;
+    // Pinned to the bone under the seat (or the model's animated root when it has no skeleton).
+    const anchor = hit?.anchor ?? root.children[0] ?? root;
+    const seatWorld = hit ? hit.point.clone().addScaledVector(DOWN, -hgt * 0.015) : c.group.localToWorld(new THREE.Vector3(0, hgt * 0.62, -hgt * 0.04));
+    const seatLocal = c.group.worldToLocal(seatWorld.clone());
+    const pin = (v) => anchor.worldToLocal(v.clone());
+    const hand = (side) => c.group.localToWorld(new THREE.Vector3(side * hgt * 0.1, seatLocal.y - hgt * 0.02, seatLocal.z + hgt * 0.14));
+    c.rideHolds = { anchor, seat: pin(seatWorld), L: pin(hand(1)), R: pin(hand(-1)), onBody: Boolean(hit) };
+    return c.rideHolds;
   };
+  // A ridden Pokémon's wings work with the flight: hard climbing or hovering, wide fast beats; diving or
+  // going fast, wings held out to glide. (Run before the rider is placed: the seat moves with it.)
+  const animateRidden = (c, dt) => {
+    const effort = player.air ? Math.max(0.05, Math.min(1.5, 1 + player.vy * 0.09 - Math.max(0, player.moving - 9) * 0.07 + Math.max(0, 4 - player.moving) * 0.1)) : null;
+    if (c.mixer) {
+      const want = (player.air || player.moving > 0.3 ? c.actions.walk : c.actions.idle) ?? c.actions.idle ?? c.actions.walk;
+      if (want && want !== c.playing) { want.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(0.25).play(); c.playing?.fadeOut(0.25); c.playing = want; }
+      c.mixer.update(dt);
+    }
+    // (After the clip: what it leaves still, the arms, moves on top of it.)
+    c.anim?.update(dt, { speed: player.moving / (mount?.k ?? 1), air: Boolean(player.air), effort });
+  };
+  let rideHolding = null;
   const gripL = new THREE.Vector3();
   const gripR = new THREE.Vector3();
   const handL = new THREE.Vector3();
@@ -467,6 +549,8 @@ function start3d(root, cards, world3d) {
   const interact = () => {
     if (mount) { endRide(); return; }
     if (player.mode === 'lift') { if (liftHigh()) jumpPressed = true; return; }
+    // On the wing, low down: let go and drop the last few metres.
+    if (player.mode === 'paraglide' && player.y - ground.heightAt(player.x, player.z) < PARA.drop) { Object.assign(player, { mode: 'fall', bank: 0 }); return; }
     if (atLift && !near && !paused()) { startLift(atLift); return; }
     if (atDive && !near && !paused()) { location.hash = '#/sanctuary/reef'; return; }
     if (near && !paused()) ui.openRadial(near);
@@ -549,18 +633,20 @@ function start3d(root, cards, world3d) {
   prompt.addEventListener('click', interact);
   let sprintToggle = false;
   let jumpHeldTouch = false;
-  let diveTouch = false; // riding a flying Pokémon: the Dive button
+  let diveTouch = false; // in the air: the Down button (descend, dive)
+  let landTouch = false; // in the air: the Land button
   if (touch) {
     el.append(joystick((x, y) => { stick.x = x; stick.y = y; }),
       h('div.sanc-touch',
         h('button.btn', { type: 'button', onpointerdown: (e) => { e.preventDefault(); jumpPressed = true; jumpHeldTouch = true; }, onpointerup: () => { jumpHeldTouch = false; }, onpointercancel: () => { jumpHeldTouch = false; } }, 'Jump'),
-        h('button.btn.touch-dive', { type: 'button', onpointerdown: (e) => { e.preventDefault(); diveTouch = true; }, onpointerup: () => { diveTouch = false; }, onpointercancel: () => { diveTouch = false; } }, 'Dive'),
+        h('button.btn.touch-dive', { type: 'button', onpointerdown: (e) => { e.preventDefault(); diveTouch = true; }, onpointerup: () => { diveTouch = false; }, onpointercancel: () => { diveTouch = false; } }, 'Down'),
+        h('button.btn.touch-land', { type: 'button', onpointerdown: (e) => { e.preventDefault(); landTouch = true; }, onpointerup: () => { landTouch = false; }, onpointercancel: () => { landTouch = false; } }, 'Land'),
         h('button.btn', { type: 'button', onclick: (e) => { sprintToggle = !sprintToggle; e.currentTarget.classList.toggle('primary', sprintToggle); } }, 'Sprint')));
   }
 
   // ---- gamepad: left stick walk, right stick look, A jump (hold: glide), B or RT sprint, X meet,
   // Start trainer; on the wheel the D-pad picks (up Follow, right Pet, down Card, left Battle), B closes.
-  const pad = { memory: {}, x: 0, y: 0, jumpHeld: false, sprint: false, down: false };
+  const pad = { memory: {}, x: 0, y: 0, jumpHeld: false, sprint: false, down: false, land: false };
   const wheelOrder = { 12: 'follow', 15: 'pet', 13: 'inspect', 14: 'battle' };
   const readPad = (dt) => {
     const g = readGamepad(0, pad.memory);
@@ -582,7 +668,8 @@ function start3d(root, cards, world3d) {
     pad.x = g.lx;
     pad.y = -g.ly;
     pad.jumpHeld = g.held.has(0);
-    pad.down = g.held.has(6); // LT: dive (riding)
+    pad.down = g.held.has(6); // LT: descend / dive
+    pad.land = g.held.has(4) || g.held.has(13); // LB or D-pad down: land
     pad.sprint = g.held.has(1) || g.held.has(7);
   };
 
@@ -647,7 +734,8 @@ function start3d(root, cards, world3d) {
     const yaw = look.yaw;
     const pitch = look.pitch;
     readPad(dt);
-    acc += dt;
+    // (After a slow frame, at most 3 steps catch up: 6 would make the next frame slow too, and so on.)
+    acc = Math.min(acc + dt, STEP * 3);
     while (acc >= STEP) {
       acc -= STEP;
       // Where everything was before this step, to draw in between steps (below).
@@ -665,6 +753,7 @@ function start3d(root, cards, world3d) {
           steer: { f: Math.max(-1, Math.min(1, f)), r: Math.max(-1, Math.min(1, r)) },
           jumpHeld: !paused() && (is('jump') || jumpHeldTouch || pad.jumpHeld),
           down: !paused() && (is('dive') || diveTouch || pad.down),
+          land: !paused() && (is('land') || landTouch || pad.land),
           sprint: !paused() && (is('sprint') || sprintToggle || pad.sprint),
         }, STEP, ground);
         Object.assign(mount.c, { x: player.x, y: player.y, z: player.z, facing: player.facing });
@@ -674,7 +763,8 @@ function start3d(root, cards, world3d) {
           sprint: !paused() && (is('sprint') || sprintToggle || pad.sprint),
           jump: jumpPressed && !paused(), jumpHeld: !paused() && (is('jump') || jumpHeldTouch || pad.jumpHeld),
           steer: { f: Math.max(-1, Math.min(1, f)), r: Math.max(-1, Math.min(1, r)) },
-          down: !paused() && (is('dive') || diveTouch || pad.down), // (head down, in a sky drop)
+          down: !paused() && (is('dive') || diveTouch || pad.down), // (head down in a sky drop; descend on the wing)
+          land: !paused() && (is('land') || landTouch || pad.land), // (on the wing: come down and land)
         }, STEP, ground);
       }
       jumpPressed = false;
@@ -740,12 +830,18 @@ function start3d(root, cards, world3d) {
       c.group.rotation.order = 'YXZ';
       c.group.rotation.set(pitch, P.facing, roll);
       c.group.position.set(P.x, P.y, P.z);
+      animateRidden(c, dt);
       c.group.updateMatrixWorld(true);
-      seatAtMount.copy(mount.holds.seat).applyMatrix4(c.group.matrixWorld);
-      avatar.position.set(seatAtMount.x, seatAtMount.y - SEAT_HIPS, seatAtMount.z);
+      const { anchor } = mount.holds;
+      anchor.updateMatrixWorld(true);
+      seatAtMount.copy(mount.holds.seat).applyMatrix4(anchor.matrixWorld);
+      avatar.position.set(seatAtMount.x, seatAtMount.y - trainer.seatHeight, seatAtMount.z);
       avatar.rotation.set(pitch, P.facing, roll);
       rideTop = seatAtMount.y - P.y;
-      holding = { L: gripL.copy(mount.holds.L).applyMatrix4(c.group.matrixWorld), R: gripR.copy(mount.holds.R).applyMatrix4(c.group.matrixWorld) };
+      if (!rideHolding) rideHolding = { L: gripL, R: gripR };
+      gripL.copy(mount.holds.L).applyMatrix4(anchor.matrixWorld);
+      gripR.copy(mount.holds.R).applyMatrix4(anchor.matrixWorld);
+      holding = rideHolding;
     }
     // The owner's model (if one is chosen), posed now that it's in place: its hands on what it holds.
     trainer.play(trainerAnim, player.moving, dt, t, player.bank ?? 0, holding);
@@ -802,19 +898,7 @@ function start3d(root, cards, world3d) {
       const happy = c.petted ? Math.abs(Math.sin(c.petted * 10)) * Math.min(0.35, 0.1 + c.plan.heightM * 0.2) : 0;
       // A card (before its model loads) hops along; a model stands where the creature is: on the ground,
       // in the air, or at the lake's surface, and its animator moves its body and limbs.
-      if (c.ridden) {
-        // (Placed with the trainer above.) Its wings work with the flight: hard climbing or hovering, wide
-        // fast beats; diving or going fast, wings held out to glide.
-        const effort = player.air ? Math.max(0.05, Math.min(1.5, 1 + player.vy * 0.09 - Math.max(0, player.moving - 9) * 0.07 + Math.max(0, 4 - player.moving) * 0.1)) : null;
-        if (c.mixer) {
-          const want = (player.air || player.moving > 0.3 ? c.actions.walk : c.actions.idle) ?? c.actions.idle ?? c.actions.walk;
-          if (want && want !== c.playing) { want.reset().setLoop(THREE.LoopRepeat, Infinity).fadeIn(0.25).play(); c.playing?.fadeOut(0.25); c.playing = want; }
-          c.mixer.update(dt);
-        }
-        // (After the clip: what it leaves still, the arms, moves on top of it.)
-        c.anim?.update(dt, { speed: player.moving / (mount?.k ?? 1), air: Boolean(player.air), effort });
-        continue;
-      }
+      if (c.ridden) continue; // (placed and animated with the trainer above)
       if (c.shrink) {
         const s = approach(c.group.scale.x, 1, dt, 2, 2);
         c.group.scale.setScalar(Math.abs(s - 1) < 0.005 ? 1 : s);
@@ -862,7 +946,7 @@ function start3d(root, cards, world3d) {
     // Models load in the background from the start, nearest first and one at a time, in the browser's
     // idle time, so they're ready before you get there; none starts while you sprint, ride, glide or fly
     // (reading a model still takes the page a moment, and in the air any hitch shows).
-    if (!loading && !queued && loaded < MAX_MODELS && !(player.moving > 6 || player.air || mount || AIRBORNE.has(player.mode))) {
+    if (!loading && !queued && loaded < MAX_MODELS && calmForLoad()) {
       let pick = null;
       let best = Infinity;
       for (const c of creatures) {
@@ -872,7 +956,7 @@ function start3d(root, cards, world3d) {
       }
       if (pick) {
         queued = true;
-        const start = () => { queued = false; if (alive && !pick.asked) wantModel(pick); };
+        const start = () => { queued = false; if (alive && !pick.asked && calmForLoad()) wantModel(pick); };
         if (best < MODEL_RANGE) start(); // close by: now
         else if (window.requestIdleCallback) requestIdleCallback(start, { timeout: 2000 });
         else setTimeout(start, 200);
@@ -901,7 +985,13 @@ function start3d(root, cards, world3d) {
     if (say && say !== shownPrompt) { prompt.textContent = say; shownPrompt = say; }
     ambience.update({ nearWater: Math.max(0, 1 - Math.max(0, Math.hypot(player.x - LAKE.x, player.z - LAKE.z) - LAKE.r) / 14) });
     ui.updateStamina(player.stamina, player.exhausted);
-    if (el.dataset.mode !== player.mode) el.dataset.mode = player.mode;
+    if (el.dataset.mode !== player.mode) {
+      el.dataset.mode = player.mode;
+      const kind = player.mode === 'ride' ? 'ride' : player.mode === 'paraglide' ? 'wing' : 'walk';
+      if (kind !== helpFor) showHelp(player.mode);
+    }
+    const airFlag = player.mode === 'ride' && player.air ? '1' : '0';
+    if (el.dataset.air !== airFlag) el.dataset.air = airFlag;
     const nearName = near?.card.name ?? '';
     if (el.dataset.near !== nearName) el.dataset.near = nearName;
     habitats.update(t);
@@ -909,6 +999,8 @@ function start3d(root, cards, world3d) {
       natureShown = world.natureShown;
       for (const sw of habitats.treeSwaps) sw.object.visible = !natureShown;
     }
+    uploadOne(); // (a card picture to the GPU, if one is waiting)
+    world.setFocus?.(P.x, P.z);
     world.update(t);
     if (meter.timingGpu) gpuTimer.begin();
     world.render();
@@ -931,6 +1023,7 @@ function start3d(root, cards, world3d) {
     window.removeEventListener('hashchange', leave);
     document.body.classList.remove('sanctuary-mode');
     habitats.dispose();
+    dropFireLights();
     ambience.dispose();
     world.dispose();
     models.dispose();

@@ -109,6 +109,13 @@ export function buildTrainer(THREE) {
       next.driver = rigDriver(THREE, object);
     }
     next.rigged = Boolean(next.mixer || next.driver);
+    // The hips' height above the feet (where it sits on a seat): its hips bone, else autoRig's 45%.
+    object.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(object);
+    let hipsBone = null;
+    object.traverse((o) => { if (!hipsBone && o.isBone && /hip|pelvis/i.test(o.name)) hipsBone = o; });
+    const hipsY = hipsBone ? hipsBone.getWorldPosition(new THREE.Vector3()).y - box.min.y : (box.max.y - box.min.y) * 0.45;
+    next.seat = Math.max(0.4, Math.min(1.1, hipsY - 0.06));
     await prepare?.(object); // ready to draw before it appears (modelLoader.js warmUp)
     for (const c of figure) c.visible = false;
     avatar.add(object);
@@ -159,7 +166,13 @@ export function buildTrainer(THREE) {
     }
     return true;
   };
-  return { avatar, legs, arms, glider, dress, load, play, hold, get hasModel() { return Boolean(model); }, get rigged() { return Boolean(model?.rigged); } };
+  return {
+    avatar, legs, arms, glider, dress, load, play, hold,
+    get hasModel() { return Boolean(model); },
+    get rigged() { return Boolean(model?.rigged); },
+    /** The hips above the feet, seated (for sitting on a ridden Pokémon's back). */
+    get seatHeight() { return model?.seat ?? 0.62; },
+  };
 }
 
 /**
@@ -198,6 +211,16 @@ export function rigDriver(THREE, root) {
     bone.updateMatrixWorld(true);
   };
   const about = (axis, angle) => turn.setFromAxisAngle(axis, angle);
+  // Which side of the body's middle a bone is on, in the model's own frame (+1 or −1; 0 if unsure).
+  const sides = new Map();
+  const sideOf = (bone) => {
+    if (!sides.has(bone)) {
+      root.updateMatrixWorld(true);
+      const x = root.worldToLocal(bone.getWorldPosition(new THREE.Vector3())).x;
+      sides.set(bone, Math.abs(x) > 1e-4 ? Math.sign(x) : 0);
+    }
+    return sides.get(bone);
+  };
 
   // Arms down: the turn that points each upper arm from its bind direction to down by the side.
   const armDown = {};
@@ -314,6 +337,8 @@ export function rigDriver(THREE, root) {
         const thigh = part(`thigh${side}`);
         const knee = part(`knee${side}`);
         if (thigh) apply(thigh, about(X, -(g[`thigh${side}`] ?? 0)));
+        // Out to the side (astride a Pokémon): away from the body's middle, whichever side that is.
+        if (thigh && g[`thighOut${side}`]) apply(thigh, about(Z, g[`thighOut${side}`] * (sideOf(thigh) || (side === 'L' ? 1 : -1))));
         if (knee) apply(knee, about(X, g[`knee${side}`] ?? 0));
       }
       if (reach) for (const side of ['L', 'R']) reachArm(side, reach[side]);
