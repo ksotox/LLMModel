@@ -337,11 +337,12 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
     meter.frame(now - last, { cpu: cpuMs, gpu: gpuTimer });
     // (Never below 0: the browser's frame time can be a moment before the clock read at setup, and a
     // step backwards would push everything drawn between steps far off.)
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    const frameMs = Math.max(0, now - last); // (the real time, for judging speed; dt is capped for the motion)
+    const dt = Math.min(0.1, frameMs / 1000);
     last = now;
     if (paused() && locked()) document.exitPointerLock?.();
     const t = now / 1000;
-    perf.frame(dt * 1000);
+    perf.frame(frameMs);
     readPad(dt);
     stepLook(look, dt);
     acc += dt;

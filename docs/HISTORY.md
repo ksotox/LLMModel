@@ -1065,4 +1065,9 @@ check the real services with `npm run check:live`.
   metallic, vertex-coloured; the converted material drew black there). Everything else on High stays.
 - On foot you can go 290 m out (was 78): the whole forest and the foothills; the Pokémon still live within 78 m.
 - No rocks above the snowline (they read as specks floating against the snow).
-
+- Slow devices: the frame-time governor (`perf.js`) ignored every frame over 250 ms and the Sanctuary fed it
+  times capped at 100 ms, so a device managing a few frames a second was never helped. Now one long frame
+  is still a pause, but long frames in a row count (a second each at most), and under 10 frames a second
+  the resolution comes down second by second. Far grass clumps (beyond 40% of the grass distance) are the
+  pack's lighter ones: about a quarter fewer triangles. The e2e's High step waits up to 2 minutes for the
+  select: CI's software renderer takes seconds per High frame since the forest.

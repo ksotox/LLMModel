@@ -55,12 +55,19 @@ export function createPerf(renderer, top, effects = null, { dynamic = () => true
   let targets = null;
   let roomy = 0; // seconds in a row with room for more pixels
   let calm = 4; // seconds since the resolution last changed (the first judgement may act at once)
+  let long = 0; // long frames in a row
   return {
     get targets() { return targets; },
     /** A new graphics level: let it settle (shaders compile in its first frames) before judging it. */
     settle(ms = 2000) { sum = 0; n = 0; wait = ms; roomy = 0; calm = 4; },
     frame(dtMs) {
-      if (dtMs > 250) return; // a hidden tab or a pause: not a measure
+      // One long frame is a pause (a hidden tab coming back, a stall): not a measure. Long frames one after
+      // another are a device that is truly that slow: they count (each as a second at most), or a phone
+      // managing 3 frames a second would never be helped.
+      if (dtMs > 250) {
+        if (long++ === 0) return;
+        dtMs = Math.min(dtMs, 1000);
+      } else long = 0;
       sum += dtMs;
       n++;
       wait -= dtMs;
@@ -84,8 +91,10 @@ export function createPerf(renderer, top, effects = null, { dynamic = () => true
       // resolution settles instead of see-sawing (each see-saw is a visible stutter).
       roomy = next > now * 1.05 ? roomy + 1 : 0;
       calm++;
+      // (Under 10 frames a second the page is barely usable: fewer pixels at once, no waiting between steps.)
+      const crawling = average > 100;
       if (drop) { effects.drop(); calm = 0; }
-      else if (calm >= 4 && (next < now * 0.95 || (next > now * 1.05 && roomy >= 5))) {
+      else if ((calm >= 4 || (crawling && next < now * 0.95)) && (next < now * 0.95 || (next > now * 1.05 && roomy >= 5))) {
         renderer.setPixelRatio(next);
         roomy = 0;
         calm = 0;

@@ -18,6 +18,9 @@ export const NATURE_LEVELS = {
   standard: { near: 55, plants: 75, grass: 45 },
 };
 const REFRESH = 6; // metres the camera moves before the near sets are refilled
+/** Beyond this share of the grass distance, each heavy clump is drawn as a lighter one of the pack's. */
+export const GRASS_NEAR = 0.4;
+export const FAR_GRASS = { Grass_Wispy_Tall: 'Grass_Common_Tall', Grass_Common_Tall: 'Grass_Common_Short', Flower_4_Group: 'Flower_3_Group' };
 
 // How much each material bends in the wind (by the pack's material names).
 const SWAY = [[/^Leaves_|^Leaf_/, 0.0035], [/^Grass/, 1.1], [/^Flowers/, 0.5], [/^Leaves$/, 0.35]];
@@ -144,8 +147,10 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
         const k = `${i},${j}`;
         if (!grassCache.has(k)) grassCache.set(k, grassCell(i, j, { heightAt, clear, density: grassDensity }));
         for (const it of grassCache.get(k)) {
-          if (!grass.has(it.model)) grass.set(it.model, []);
-          grass.get(it.model).push(it);
+          // Further out, the lighter clumps (they look the same that small): about a quarter fewer triangles.
+          const model = Math.hypot(it.x - cx, it.z - cz) > L.grass * GRASS_NEAR ? FAR_GRASS[it.model] ?? it.model : it.model;
+          if (!grass.has(model)) grass.set(model, []);
+          grass.get(model).push(it);
         }
       }
     }
