@@ -90,13 +90,13 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   `server/battle.js` serves card rules. `server/models3d.js` caches GLBs under `data/models3d`.
   Models may be committed (owner, 2026-11-26); built-in trainers: `public/assets/trainers`.
 - **Sanctuary** (`#/sanctuary`, `js/sanctuary/`): meadow (`buildWorld` `sanctuary`); `player.js`, `zoo.js` pure; `sanctuaryUI.js`;
-  Stylized nature (Quaternius CC0 + autumn/lilac recolours): `natureLayout.js` (pure), `nature.js` (far cards).
+  Nature (Quaternius CC0, recoloured groves): `natureLayout.js` (pure), `nature.js`.
   `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop
   (`stepSkydive`); hands: `rigDriver` IK (`reachArm`); `creature/armSwing.js`. ⚙ `game/settings.js` (pure) +
   `settingsMenu.js` (`pokedex.gameSettings`): keys (`actionFor`/`held`), mouse look (lock on 1st key/click; drag opt.),
   `world.setOptions`, FPS·CPU·GPU readout (`createGpuTimer`). e2e uses drag look before clicks.
 - `battle/perf.js`: dynamic res. (Auto only; ≥5%, ≤1 change/4 s), crash-safe start; drops `postfx.js` first. `warmUp`,
-  `precompile` (hidden too), `shaderChecks` (off for players). Sanctuary grass: `meshGroundTexture` + far ring. `hdScenery.js`. Trainers: Ash/Iris/May built in (default Ash), own .glb in data/; in battles too; `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
+  `precompile` (hidden too), `shaderChecks` (off for players), `shaderGuard.js`. Grass: `meshGroundTexture`. `hdScenery.js` (iPhone-safe ground, falls back if refused). Nature on `meshHeight`. Trainers: Ash/Iris/May built in, own .glb in data/; `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
   `#/sanctuary/reef` (`reefSanctuary.js`, `stepSwimmer`), battle arena `reef`, caustics; `ambience.js` sound.
 - **3D Pop-out** (gallery): `pokemon-popout.js` (owner's package, 4 prepared scenes) + `popoutRender.js` (model
   drawn once per form/id, data/popout). A copy's **diorama** wins: `server/cardDioramas.js` (27 in `assets/card-effects`,

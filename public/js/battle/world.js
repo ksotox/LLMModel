@@ -217,6 +217,36 @@ export function terrainHeight(x, z, flat = 16) {
   return h;
 }
 
+/** The land mesh: 800 m a side, laid 3 cm low; fewer segments on phones (about 4.4 m apart, 2.4 m on desktops). */
+export const TERRAIN_SIZE = 800;
+export function terrainSegments() {
+  try { return matchMedia('(pointer: coarse)').matches || window.innerWidth < 760 ? 180 : 340; } catch { return 340; }
+}
+
+/**
+ * The ground as its mesh draws it: terrainHeight at the mesh's points, flat across each of its triangles
+ * (the plane's own two per square). Things set on this sit on the ground you see, not above or below it
+ * where the mesh cuts across a crag. Pure.
+ */
+export function meshHeight(x, z, segments = 340) {
+  const step = TERRAIN_SIZE / segments;
+  const half = TERRAIN_SIZE / 2;
+  const fx = Math.min(Math.max((x + half) / step, 0), segments - 1e-9);
+  const fz = Math.min(Math.max((z + half) / step, 0), segments - 1e-9);
+  const i = Math.floor(fx);
+  const j = Math.floor(fz);
+  const u = fx - i;
+  const v = fz - j;
+  const at = (a, b) => terrainHeight(a * step - half, b * step - half) - 0.03;
+  // (PlaneGeometry's squares split along the diagonal from (i, j + 1) to (i + 1, j).)
+  if (u + v <= 1) {
+    const h = at(i, j);
+    return h + (at(i + 1, j) - h) * u + (at(i, j + 1) - h) * v;
+  }
+  const h = at(i + 1, j + 1);
+  return h + (at(i, j + 1) - h) * (1 - u) + (at(i + 1, j) - h) * (1 - v);
+}
+
 /**
  * Colour the land by height and slope, as in the Hi-Fi v4 reference: two meadow greens, dirt
  * patches, sand at the lake shore, rock on steep slopes and high up, snow on the peaks.
@@ -1158,7 +1188,8 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
   const sc = sun.shadow.camera;
-  sc.left = -10; sc.right = 10; sc.top = 10; sc.bottom = -10; sc.near = 1; sc.far = 80;
+  const shadowReach = mode === 'sanctuary' ? 16 : 10; // (walking about: wide enough that shadows don't stop just ahead)
+  sc.left = -shadowReach; sc.right = shadowReach; sc.top = shadowReach; sc.bottom = -shadowReach; sc.near = 1; sc.far = 80;
   scene.add(sun, sun.target);
   const skyLight = wx.strength ? Math.min(1.1, wx.light + 0.15) : 1; // the sky's own light dims less than the sun
   const hemi = look
@@ -1213,9 +1244,8 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
 
   // Ground: rolling grass land, flat around the arena.
   // One mesh from the arena out to the mountains (fewer segments on phones).
-  const phone = matchMedia('(pointer: coarse)').matches || window.innerWidth < 760;
-  const segments = phone ? 180 : 340; // (desktop: about 2.4 m between points, enough for the crags)
-  const groundGeo = new THREE.PlaneGeometry(800, 800, segments, segments);
+  const segments = terrainSegments(); // (desktop: about 2.4 m between points, enough for the crags)
+  const groundGeo = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, segments, segments);
   groundGeo.rotateX(-Math.PI / 2);
   const gp = groundGeo.attributes.position;
   for (let i = 0; i < gp.count; i++) gp.setY(i, terrainHeight(gp.getX(i), gp.getZ(i)) - 0.03);
@@ -1310,7 +1340,9 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     // (Grass grows right up to the plaza's edge and round the habitats; only the water and the lift pads stay bare.)
     const grassClear = (x, z, r) => Math.hypot(x, z) < fieldR + 0.6 + r || lakeDistance(x, z) < LAKE.r * 1.35 + r
       || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r);
-    nature = buildNature(planNature({ heightAt: terrainHeight, clear }), { renderer, heightAt: terrainHeight, clear: grassClear, dark });
+    const groundSegments = terrainSegments();
+    const groundAt = (x, z) => meshHeight(x, z, groundSegments);
+    nature = buildNature(planNature({ heightAt: groundAt, clear }), { renderer, heightAt: groundAt, clear: grassClear, dark });
     nature.group.visible = false;
     scene.add(nature.group);
     nature.ready.then((ok) => { natureReady = ok; if (ok && current) setQuality(current); });
@@ -1456,6 +1488,8 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     natureSolid: (x, z, pad = 0) => Boolean(nature?.group.visible && nature.solid(x, z, pad)),
     /** Whether the stylized nature is showing (High or Standard, files loaded). */
     get natureShown() { return Boolean(nature?.group.visible); },
+    /** The ground's height as its mesh draws it (for setting things on it). */
+    groundAt: (x, z) => meshHeight(x, z, terrainSegments()),
     /** Draw stylized trees at these spots too ([{ model, x, y, z, scale, turn }]). */
     natureAddTrees: (items) => nature?.addTrees(items),
     /** Keep the sharp shadows round (x, y, z), moving the shadow camera in whole texels (no shimmer). */

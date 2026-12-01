@@ -15,7 +15,7 @@ const BASE = '/assets/sanctuary-nature/';
 /** Distances (m) by graphics level: trees as models within `near`, plants within `plants`, grass within `grass`. */
 export const NATURE_LEVELS = {
   high: { near: 90, plants: 120, grass: 60 },
-  standard: { near: 55, plants: 75, grass: 40 },
+  standard: { near: 55, plants: 75, grass: 45 },
 };
 const REFRESH = 6; // metres the camera moves before the near sets are refilled
 

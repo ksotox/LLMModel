@@ -461,6 +461,20 @@ describe('realistic Pokémon materials', () => {
     assert.equal(surfaceKind({ types: ['Psychic'], sat: 0.7, lum: 0.6 }), 'skin', 'bright, saturated: skin');
     assert.equal(surfaceKind(), 'fur');
   });
+
+  test('a model without normals (an unlit game export) gets smooth ones, so it is never lit black', async () => {
+    const THREE = await import('three');
+    const { realisticMaterial, smoothNormals } = await import('../public/js/battle/modelLoader.js');
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ flatShading: true }));
+    assert.equal(smoothNormals(mesh), true);
+    assert.ok(geo.attributes.normal, 'normals added');
+    assert.equal(Math.hypot(...geo.attributes.normal.array.slice(0, 3)).toFixed(3), '1.000', 'unit length, not zero');
+    assert.equal(mesh.material.flatShading, false, 'shaded smoothly');
+    assert.equal(smoothNormals(mesh), false, 'only once');
+    assert.equal(realisticMaterial(new THREE.MeshLambertMaterial({ flatShading: true })).flatShading, true, 'flat stays flat when asked');
+  });
 });
 
 describe('as many frames as the screen shows', () => {
