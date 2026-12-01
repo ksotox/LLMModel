@@ -129,7 +129,7 @@ export function gait(state, phase, speed = 1, t = 0, bank = 0) {
     case 'ride': { // astride a flying Pokémon: knees gripping, leaning forward, into the turns
       const into = Math.max(-1, Math.min(1, bank));
       Object.assign(pose, {
-        lean: 0.35 + Math.abs(into) * 0.1, thighL: 1.15, thighR: 1.15, kneeL: 1.5, kneeR: 1.5,
+        lean: 0.35 + Math.abs(into) * 0.1, thighL: 0.7, thighR: 0.7, thighOutL: 0.5, thighOutR: 0.5, kneeL: 1.25, kneeR: 1.25,
         armL: 0.95 - into * 0.15, armR: 0.95 + into * 0.15, armOutL: 0.25, armOutR: 0.25, forearmL: 0.7, forearmR: 0.7,
         head: -0.15,
       });

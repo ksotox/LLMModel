@@ -733,7 +733,7 @@ function beach({ fieldR, time, glow, add, keep, look, contact, mirror }) {
         vec3 V = normalize(cameraPosition - vWorld);
         float dist = length(cameraPosition - vWorld);
         n = normalize(mix(n, vec3(0.0, 1.0, 0.0), smoothstep(12.0, 110.0, dist) * 0.92)); // calm far away (no sparkle noise)
-        float fres = 0.03 + 0.72 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+        float fres = 0.03 + 0.72 * pow(clamp(1.0 - dot(n, V), 0.0, 1.0), 5.0);
         vec3 R = reflect(-V, n);
         vec3 skyCol = mix(uHorizon, uZenith, pow(clamp(R.y, 0.0, 1.0), 0.55));
         ${MIRROR_GLSL.mix('skyCol', 'n.xz * 0.03')}

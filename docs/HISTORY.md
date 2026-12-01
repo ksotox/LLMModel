@@ -1071,3 +1071,35 @@ check the real services with `npm run check:live`.
   the resolution comes down second by second. Far grass clumps (beyond 40% of the grass distance) are the
   pack's lighter ones: about a quarter fewer triangles. The e2e's High step waits up to 2 minutes for the
   select: CI's software renderer takes seconds per High frame since the forest.
+
+## Phase 63: Smooth and solid: no stutter, a real seat, descend and land, no black blocks in the Reef
+- The owner's desktop recording (Windows, NVIDIA, High) showed stutter, the trainer floating over a ridden
+  Pokémon, no way to come down when flying or paragliding, and black blocks in the Reef.
+- Stutter: the nature refill (`nature.js`) rebuilt every instance in one frame every 6 m of camera movement,
+  and cleared its whole grass cache now and then (a 70 ms freeze about every 50 s of flight). Now:
+  - grass cells are worked out once (at most 2 a frame, ahead of you) and kept as ready matrices, the oldest
+    dropped a few at a time; near trees and plants come from a 32 m grid; every tree's far card is written
+    once and the cards inside the near ring fold away on the GPU (one shared far-card program);
+  - the sets follow the player (`world.setFocus`), not the swinging camera; only trees within 30 m cast
+    shadows (a shadow-only layer); the lake's mirror leaves grass and plants out;
+  - when nature loads its shaders build in the background (`compileAsync`) and only its own switches change;
+  - resolution changes need two slow seconds in a row and happen at most 3 times a minute; an unchanged pixel
+    ratio isn't set again (each set reallocates every buffer);
+  - fire Pokémon take a light from a fixed pool (`flames.js flameLights`): the light count never changes, so
+    no shader in the scene is rebuilt when one appears;
+  - Pokémon models never load while you're in the air, riding or sprinting, even mid-load; card pictures are
+    decoded off the main thread and uploaded one a frame; at most 3 catch-up steps after a slow frame.
+  - `tests/natureSmooth.test.js` flies 1.5 km frame by frame: never more than 2 new cells or 8 dropped a frame
+    (the slowest frame here is about 6 ms; it was 70 ms).
+- Riding: the seat is found on the body (rays down the back, past wings, arms, tail and head: `seat.js`)
+  and pinned to the bone under it, so the trainer moves with the Pokémon as it flaps, pitches and bobs; the
+  mount animates before the rider is placed; the trainer's own hip height; legs astride (`thighOut`).
+- Descend and land: the dive key (Ctrl/C, LT, touch Down) descends on the paraglider too (5.5 m/s, flaring
+  to a soft touchdown); a new Land key (X, LB, touch Land) brings a ridden Pokémon down to land (it waits
+  over the lake) and the paraglider straight down; low on the wing, E lets go. The help line follows the mode.
+- Reef black blocks: the light shafts did `pow(vH, …)` with vH a hair below 0 at their rim (MSAA), giving NaN,
+  which High's bloom spread into black blocks. Every such `pow` is clamped (Reef, caustics, rim light, lake,
+  stadium water), the bloom and final passes zero any NaN/Inf, and zero-length model normals are filled in
+  (`tests/stability.test.js`).
+- Dry hollows aren't water any more: only the lake (`inLakeWater`).
+

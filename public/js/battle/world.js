@@ -155,6 +155,8 @@ const smooth = (e0, e1, x) => {
 export const LAKE = { x: 27, z: -21, r: 10, level: -0.6 };
 const lakeDistance = (x, z) => Math.hypot(x - LAKE.x, z - LAKE.z);
 const inLake = (x, z, pad = 0) => lakeDistance(x, z) < LAKE.r * 1.3 + pad;
+/** Deep enough to swim in the lake (only the lake: dry hollows elsewhere on the map are land). Pure. */
+export const inLakeWater = (x, z) => lakeDistance(x, z) < LAKE.r * 1.6 && terrainHeight(x, z) < LAKE.level - 0.15;
 /** The Sanctuary's lake shore: sand out to this far from the lake's middle. */
 export const SHORE_SAND = LAKE.r * 1.75;
 
@@ -437,7 +439,7 @@ function lake({ colors, sunDir, mirror }) {
         vec3 N = normalize(vec3(-(hx - h0) / e * 0.25, 1.0, -(hz - h0) / e * 0.25));
         vec3 V = normalize(cameraPosition - vW);
         vec3 R = reflect(-V, N);
-        float fr = 0.03 + 0.97 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        float fr = 0.03 + 0.97 * pow(clamp(1.0 - dot(N, V), 0.0, 1.0), 5.0);
         vec3 sky = mix(uHorizon, uZenith, clamp(R.y * 1.8, 0.0, 1.0));
         ${MIRROR_GLSL.mix('sky', 'N.xz * 0.035')}
         vec3 col = mix(uDeep, sky, fr) + uSunCol * pow(max(dot(R, uSun), 0.0), 220.0) * 2.5;
@@ -880,7 +882,7 @@ function grassField(count, { inner, outer, dark, view, sunDir, colors, seed = 7,
           wid *= step(0.001, hgt);
           base = vec3(xz.x, g.x - 0.03, xz.y);
         #endif
-        float taper = 1.0 - pow(h, 1.5);
+        float taper = 1.0 - pow(clamp(h, 0.0, 1.0), 1.5);
         float c = cos(rot), s = sin(rot);
         vec3 p = vec3(position.x * wid * taper * c, position.y * hgt, position.x * wid * taper * s);
         vec3 side = vec3(-s, 0.0, c);
@@ -888,7 +890,7 @@ function grassField(count, { inner, outer, dark, view, sunDir, colors, seed = 7,
         float sway = sin(uTime * 2.3 + iOffset.x * 1.3 + iOffset.z * 0.9 + vr * 6.2832) * 0.1;
         float wind = (gust - 0.35) * 1.5 + sway;
         vec3 wd = normalize(vec3(1.0, 0.0, 0.35));
-        float bend = pow(h, 1.7) * hgt;
+        float bend = pow(clamp(h, 0.0, 1.0), 1.7) * hgt;
         p += wd * bend * wind * 0.55 + side * bend * (vr - 0.5) * 0.18;
         p.y -= bend * abs(wind) * 0.12;
         // Pushed aside by the trainer and creatures walking through.
@@ -1190,6 +1192,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   const sc = sun.shadow.camera;
   const shadowReach = mode === 'sanctuary' ? 16 : 10; // (walking about: wide enough that shadows don't stop just ahead)
   sc.left = -shadowReach; sc.right = shadowReach; sc.top = shadowReach; sc.bottom = -shadowReach; sc.near = 1; sc.far = 80;
+  sc.layers.enable(1); // (layer 1: things that only cast shadows, like the nature's nearby trees)
   scene.add(sun, sun.target);
   const skyLight = wx.strength ? Math.min(1.1, wx.light + 0.15) : 1; // the sky's own light dims less than the sun
   const hemi = look
@@ -1345,7 +1348,21 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     nature = buildNature(planNature({ heightAt: groundAt, clear }), { renderer, heightAt: groundAt, clear: grassClear, dark });
     nature.group.visible = false;
     scene.add(nature.group);
-    nature.ready.then((ok) => { natureReady = ok; if (ok && current) setQuality(current); });
+    // Ready: its shaders built in the background first (they'd stall the frame it appeared in), then shown;
+    // only the nature's own switches change (a whole setQuality would rebuild every shader in the scene).
+    nature.ready.then(async (ok) => {
+      if (!ok) return;
+      if (current !== 'basic') {
+        nature.group.visible = true;
+        nature.setLevel(current === 'high' ? 'high' : 'standard', { grass: options.grass });
+        nature.update(camera, 0, focus);
+        const compiling = renderer.compileAsync?.(nature.group, camera, scene);
+        nature.group.visible = false;
+        await compiling?.catch(() => {});
+      }
+      natureReady = true;
+      if (current) showNature();
+    });
   }
   mistBanks = mist(dark, track(cloudPuffTexture()), view);
   scene.add(mistBanks);
@@ -1407,12 +1424,24 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   // The player's own choices (⚙ settings): grass density (× the level's), shadows, High's extra passes,
   // and a fixed share of the resolution (null: dynamic).
   const options = { grass: 1, shadows: true, effects: true, scale: null };
+  const mirrorHide = [];
+  const mirrorSmall = [];
+  let focus = null; // where the player is ({ x, z }; the nature follows it, not the orbiting camera)
+  /** The nature's own switches for the level now: shown (High, Standard) or the procedural woods (Basic). */
+  const showNature = () => {
+    if (!nature || !current) return;
+    const dressed = natureReady && current !== 'basic';
+    nature.group.visible = dressed;
+    woods.visible = !dressed;
+    trees.visible = !dressed; // (the few procedural trees round the plaza too)
+    if (dressed) nature.setLevel(current === 'high' ? 'high' : 'standard', { grass: options.grass });
+  };
   const setQuality = (q) => {
     current = ['high', 'standard', 'basic'].includes(q) ? q : 'standard';
     const high = current === 'high';
     const basic = current === 'basic';
     pixelTop = (basic ? 0.75 : Math.min(window.devicePixelRatio || 1, high ? 2 : 1.5)) * (options.scale ?? 1);
-    renderer.setPixelRatio(pixelTop);
+    if (renderer.getPixelRatio() !== pixelTop) renderer.setPixelRatio(pixelTop); // (each change reallocates every buffer)
     effects.setLevel(options.effects ? current : high ? 'standard' : current);
     sky.uniforms.uClouds.value = basic ? 0 : 1;
     if (mistBanks) mistBanks.visible = !basic;
@@ -1453,13 +1482,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     air.points.visible = !basic;
     air.points.geometry.setDrawRange(0, high ? 600 : 250);
     flowers.count = high ? 3000 : basic ? 0 : 1000;
-    if (nature) {
-      const dressed = natureReady && !basic;
-      nature.group.visible = dressed;
-      woods.visible = !dressed;
-      trees.visible = !dressed; // (the few procedural trees round the plaza too)
-      if (dressed) nature.setLevel(high ? 'high' : 'standard', { grass: options.grass });
-    }
+    showNature();
     for (const kind of woods.children) {
       kind.userData.max ??= kind.count;
       kind.count = high ? kind.userData.max : Math.round(kind.userData.max * (basic ? 0.25 : 0.5));
@@ -1490,6 +1513,8 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     get natureShown() { return Boolean(nature?.group.visible); },
     /** The ground's height as its mesh draws it (for setting things on it). */
     groundAt: (x, z) => meshHeight(x, z, terrainSegments()),
+    /** Where the player is: the nature fills in round it (not round the camera, which swings about). */
+    setFocus(x, z) { if (!focus) focus = { x, z }; else { focus.x = x; focus.z = z; } },
     /** Draw stylized trees at these spots too ([{ model, x, y, z, scale, turn }]). */
     natureAddTrees: (items) => nature?.addTrees(items),
     /** Keep the sharp shadows round (x, y, z), moving the shadow camera in whole texels (no shimmer). */
@@ -1525,7 +1550,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
       stars?.position.copy(camera.position);
       stadium?.update(seconds);
       weatherFx?.update(seconds, dt);
-      nature?.update(camera, seconds);
+      nature?.update(camera, seconds, focus);
       if (!grass) return;
       grass.uniforms.uTime.value = seconds;
       if (grass.follow) grass.uniforms.uCentre.value.set(camera.position.x, camera.position.z);
@@ -1548,7 +1573,10 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
         mirrored.geometry.boundingSphere ?? mirrored.geometry.computeBoundingSphere();
         sphere.copy(mirrored.geometry.boundingSphere).applyMatrix4(mirrored.matrixWorld);
         if (frustum.intersectsSphere(sphere)) {
-          mirror.render(scene, camera, mirrored, grass ? [grass.mesh, air.points, ...(grassFar ? [grassFar.mesh] : [])] : []);
+          mirrorHide.length = 0;
+          if (grass) mirrorHide.push(grass.mesh, air.points, ...(grassFar ? [grassFar.mesh] : []));
+          if (nature?.group.visible) mirrorHide.push(...nature.smallMeshes(mirrorSmall));
+          mirror.render(scene, camera, mirrored, mirrorHide);
         }
       }
       effects.render(scene, camera);

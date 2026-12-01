@@ -41,7 +41,9 @@ body.sanctuary-mode { overflow: hidden; }
 .sanc-card img { display: block; width: min(240px, 60vw); margin: 10px auto; border-radius: 10px; }
 .sanc-card .btn-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .sanc-touch { position: absolute; z-index: 9; right: calc(env(safe-area-inset-right, 0px) + 16px); bottom: calc(env(safe-area-inset-bottom, 0px) + 56px); display: grid; gap: 8px; }
-.sanc:not([data-mode="ride"]) .touch-dive { display: none; }
+/* Down: riding, on the wing and in a sky drop; Land: riding in the air and on the wing. */
+.sanc:not([data-mode="ride"]):not([data-mode="paraglide"]):not([data-mode="skydive"]) .touch-dive { display: none; }
+.sanc:not([data-mode="paraglide"]):not([data-mode="ride"][data-air="1"]) .touch-land { display: none; }
 .sanc .rt-stick { bottom: calc(env(safe-area-inset-bottom, 0px) + 56px); }
 
 /* Without 3D graphics: your Pokémon listed by habitat. */

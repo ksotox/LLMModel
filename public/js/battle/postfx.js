@@ -24,7 +24,7 @@ const VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(pos
 
 // Ambient occlusion from depth alone: points round each pixel (a turning spiral) that rise above
 // its surface darken it, the nearer the more; fades out with distance.
-const AO_FRAGMENT = `
+export const AO_FRAGMENT = `
   uniform sampler2D tDepth; uniform mat4 uProjInv; uniform vec2 uTexel, uFade; uniform float uRadius, uScale;
   varying vec2 vUv;
   vec3 viewAt(vec2 uv) {
@@ -55,16 +55,19 @@ const AO_FRAGMENT = `
     gl_FragColor = vec4(vec3(mix(clamp(ao, 0.0, 1.0), 1.0, smoothstep(uFade.x, uFade.y, -P.z))), 1.0);
   }`;
 
-const BRIGHT_FRAGMENT = `
+export const BRIGHT_FRAGMENT = `
   uniform sampler2D tScene; uniform float uThreshold; varying vec2 vUv;
   void main() {
     vec3 c = texture2D(tScene, vUv).rgb;
+    // A NaN or Inf pixel would spread through the blur into big black blocks: none get in.
+    if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+    c = clamp(c, 0.0, 64.0);
     float l = max(c.r, max(c.g, c.b));
     gl_FragColor = vec4(c * smoothstep(uThreshold, uThreshold + 0.22, l), 1.0);
   }`;
 
 // A 9-tap Gaussian blur along uDir (one texel steps, linear filtering does the in-betweens).
-const BLUR_FRAGMENT = `
+export const BLUR_FRAGMENT = `
   uniform sampler2D tSrc; uniform vec2 uDir; varying vec2 vUv;
   void main() {
     vec3 c = texture2D(tSrc, vUv).rgb * 0.2270270;
@@ -73,15 +76,18 @@ const BLUR_FRAGMENT = `
     gl_FragColor = vec4(c, 1.0);
   }`;
 
-const COMBINE_FRAGMENT = `
+export const COMBINE_FRAGMENT = `
   uniform sampler2D tScene, tAO, tBloom1, tBloom2; uniform vec2 uAOTexel; uniform float uAO, uBloom;
   varying vec2 vUv;
   void main() {
     vec3 c = texture2D(tScene, vUv).rgb;
+    if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
     float ao = 0.0;
     for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) ao += texture2D(tAO, vUv + vec2(x, y) * uAOTexel).r;
-    c *= mix(1.0, ao / 9.0, uAO);
-    c += (texture2D(tBloom1, vUv).rgb + texture2D(tBloom2, vUv).rgb * 0.9) * uBloom;
+    c *= mix(1.0, clamp(ao / 9.0, 0.0, 1.0), uAO);
+    vec3 glow = texture2D(tBloom1, vUv).rgb + texture2D(tBloom2, vUv).rgb * 0.9;
+    if (any(isnan(glow)) || any(isinf(glow))) glow = vec3(0.0);
+    c += glow * uBloom;
     // A light grade: vibrance (dull colours gain the most saturation, vivid ones little) and a touch of
     // contrast, for more colour depth.
     float grey = dot(c, vec3(0.2126, 0.7152, 0.0722));
