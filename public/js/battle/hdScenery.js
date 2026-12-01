@@ -6,6 +6,11 @@
 
 import * as THREE from 'three';
 import { groundWeights, modelSet, skyLight, SURFACES, surface } from './assets.js';
+import { failedPrograms, guardMaterial } from './shaderGuard.js';
+
+// Remembered when a device refuses the photo ground, so later visits go straight to the painted one.
+const GROUND_OFF = 'pokedex.hdGroundOff.v2';
+const groundRefused = () => { try { return localStorage.getItem(GROUND_OFF) === '1'; } catch { return false; } };
 
 /** Per-vertex ground layers (soil, sand, rock, snow) as the `aLayers` attribute. */
 export function addGroundLayers(geo, { inLake, noise }) {
@@ -23,15 +28,80 @@ export function addGroundLayers(geo, { inLake, noise }) {
 
 const f = (v) => v.toFixed(2);
 
+// One photo layer near and far: a near sample, and far out one large, turned sample (no repeat shows from
+// up high). Written out inline (no texture arguments, no early return): Apple's GPUs refused the ground's
+// shader when it passed textures to functions, and it then drew no ground and no mountains at all.
+const two = (t, tile) => `mix(texture2D(${t}, gp / ${f(tile)}).rgb, texture2D(${t}, hdTurn * gp / ${f(tile * 5)} + vec2(0.37, 0.71)).rgb, far)`;
+
+/**
+ * The ground's shader code (pure strings, tested): 7 photo textures, 13 texture reads a pixel, no `sin()`.
+ * { samplers, head, color, normal }
+ */
+export function groundShader(T = SURFACES) {
+  const samplers = ['tGC', 'tGN', 'tSC', 'tAC', 'tRC', 'tRN', 'tNC'];
+  const head = `uniform sampler2D ${samplers.join(', ')};
+    uniform vec3 uHdTint;
+    varying vec4 vLayers;
+    varying vec3 vHdPos;
+    varying vec3 vHdNor;
+    const mat2 hdTurn = mat2(0.8, -0.6, 0.6, 0.8);
+    // Value noise for meadow patches (a hash without sines: those on large coordinates misbehave on phones).
+    float hdHash(vec2 p) {
+      p = mod(p, 289.0);
+      vec3 q = fract(vec3(p.xyx) * 0.1031);
+      q += dot(q, q.yzx + 33.33);
+      return fract((q.x + q.y) * q.z);
+    }
+    float hdNoise(vec2 p) {
+      vec2 i = floor(p), u = fract(p);
+      u = u * u * (3.0 - 2.0 * u);
+      return mix(mix(hdHash(i), hdHash(i + vec2(1.0, 0.0)), u.x), mix(hdHash(i + vec2(0.0, 1.0)), hdHash(i + 1.0), u.x), u.y);
+    }`;
+  const color = `{
+        float hdDist = length(vHdPos - cameraPosition);
+        float far = smoothstep(18.0, 90.0, hdDist);
+        vec2 gp = vHdPos.xz;
+        vec3 col = ${two('tGC', T.grass)};
+        col = mix(col, diffuseColor.rgb * 1.7, 0.75); // mostly the meadow's own green: gaps read as grass
+        // Meadow patches: lusher and drier stretches, and clumps, as a real field looks from a distance.
+        float patchA = hdNoise(gp / 23.0) * 0.6 + hdNoise(gp / 7.0) * 0.4;
+        float clump = hdNoise(gp * 0.9);
+        col *= mix(vec3(0.82, 0.9, 0.78), vec3(1.1, 1.06, 0.88), patchA) * mix(0.88, 1.06, clump);
+        col = mix(col, ${two('tSC', T.soil)}, vLayers.x);
+        col = mix(col, ${two('tAC', T.sand)}, vLayers.y);
+        // Rock: from above, and from the side it faces most (so cliffs aren't stretched).
+        vec3 rn = abs(normalize(vHdNor));
+        vec2 side = rn.x > rn.z ? vHdPos.zy : vHdPos.xy;
+        float rockTile = ${f(T.rock)} * mix(1.0, 5.0, far);
+        float up = smoothstep(0.45, 0.75, rn.y);
+        vec3 rock = mix(texture2D(tRC, side / rockTile).rgb, ${two('tRC', T.rock)}, up);
+        col = mix(col, rock, vLayers.z);
+        col = mix(col, ${two('tNC', T.snow)}, vLayers.w);
+        col *= uHdTint;
+        // The painted colours far out, except on rock: the mountains keep their photo rock.
+        diffuseColor.rgb = mix(col, diffuseColor.rgb, smoothstep(160.0, 340.0, hdDist) * (1.0 - vLayers.z * 0.85));
+      }`;
+  const normal = `{
+        vec2 gp = vHdPos.xz;
+        float far = smoothstep(18.0, 90.0, length(vHdPos - cameraPosition));
+        vec3 nn = mix(texture2D(tGN, gp / ${f(T.grass)}).xyz, texture2D(tRN, gp / ${f(T.rock)}).xyz, vLayers.z);
+        vec3 mapN = nn * 2.0 - 1.0;
+        mapN.xy *= mix(1.0, 0.3, far) * (1.0 - 0.6 * clamp(vLayers.y + vLayers.w, 0.0, 1.0)); // sand and snow: smoother
+        mat3 hdTbn = getTangentFrame(-vViewPosition, normal, gp);
+        normal = normalize(hdTbn * mapN);
+      }`;
+  return { samplers, head, color, normal };
+}
+
 /** The ground shader patch (needs the material to have a normal map, so the tangent frame exists). */
 function groundPatch(shader, maps, tint) {
-  const T = SURFACES;
+  const g = groundShader();
   Object.assign(shader.uniforms, {
     tGC: { value: maps.grass.color }, tGN: { value: maps.grass.normal },
     tSC: { value: maps.soil.color },
-    tAC: { value: maps.sand.color }, tAN: { value: maps.sand.normal },
+    tAC: { value: maps.sand.color },
     tRC: { value: maps.rock.color }, tRN: { value: maps.rock.normal },
-    tNC: { value: maps.snow.color }, tNN: { value: maps.snow.normal },
+    tNC: { value: maps.snow.color },
     uHdTint: { value: tint },
   });
   shader.vertexShader = `attribute vec4 aLayers;\nvarying vec4 vLayers;\nvarying vec3 vHdPos;\nvarying vec3 vHdNor;\n${shader.vertexShader}`
@@ -39,64 +109,9 @@ function groundPatch(shader, maps, tint) {
       vLayers = aLayers;
       vHdPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
       vHdNor = normalize(mat3(modelMatrix) * objectNormal);`);
-  shader.fragmentShader = `uniform sampler2D tGC, tGN, tSC, tAC, tAN, tRC, tRN, tNC, tNN;
-    uniform vec3 uHdTint;
-    varying vec4 vLayers;
-    varying vec3 vHdPos;
-    varying vec3 vHdNor;
-    // Value noise (for breaking up the photo textures' repeats and painting meadow patches).
-    float hdHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    float hdNoise(vec2 p) {
-      vec2 i = floor(p), f = fract(p);
-      f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(hdHash(i), hdHash(i + vec2(1.0, 0.0)), f.x), mix(hdHash(i + vec2(0.0, 1.0)), hdHash(i + 1.0), f.x), f.y);
-    }
-    // A texture near and far: far out, two large samples (one turned and shifted) blended by a slow noise,
-    // so no repeat shows from up high.
-    vec3 hdTwo(sampler2D t, vec2 p, float tile, float far) {
-      vec3 near = texture2D(t, p / tile).rgb;
-      if (far < 0.01) return near;
-      vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p / (tile * 4.3) + vec2(0.37, 0.71);
-      float pick = smoothstep(0.3, 0.7, hdNoise(p / 37.0));
-      vec3 big = mix(texture2D(t, p / (tile * 6.0)).rgb, texture2D(t, q).rgb, pick);
-      return mix(near, big, far);
-    }
-    vec3 hdRock(vec2 xz, vec3 n, float far) { // triplanar, so cliffs aren't stretched
-      vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z);
-      return hdTwo(tRC, vec2(vHdPos.z, vHdPos.y), ${f(T.rock)}, far) * w.x + hdTwo(tRC, xz, ${f(T.rock)}, far) * w.y + hdTwo(tRC, vec2(vHdPos.x, vHdPos.y), ${f(T.rock)}, far) * w.z;
-    }
-    ${shader.fragmentShader}`
-    .replace('#include <color_fragment>', `#include <color_fragment>
-      {
-        float hdDist = length(vHdPos - cameraPosition);
-        float far = smoothstep(18.0, 90.0, hdDist);
-        vec2 gp = vHdPos.xz;
-        vec3 col = hdTwo(tGC, gp, ${f(T.grass)}, far);
-        col = mix(col, diffuseColor.rgb * 1.7, 0.6); // the meadow's own green, so the photo's bare soil doesn't show
-        // Meadow patches: lusher and drier stretches, and clumps, as a real field looks from a distance.
-        float patchA = hdNoise(gp / 23.0) * 0.6 + hdNoise(gp / 7.0) * 0.4;
-        float clump = hdNoise(gp * 0.9);
-        col *= mix(vec3(0.82, 0.9, 0.78), vec3(1.1, 1.06, 0.88), patchA) * mix(0.88, 1.06, clump);
-        col = mix(col, hdTwo(tSC, gp, ${f(T.soil)}, far), vLayers.x);
-        col = mix(col, hdTwo(tAC, gp, ${f(T.sand)}, far), vLayers.y);
-        col = mix(col, hdRock(gp, normalize(vHdNor), far), vLayers.z);
-        col = mix(col, hdTwo(tNC, gp, ${f(T.snow)}, far), vLayers.w);
-        col *= uHdTint;
-        // The painted colours far out, except on rock: the mountains keep their photo rock (at its large tile).
-        diffuseColor.rgb = mix(col, diffuseColor.rgb, smoothstep(160.0, 340.0, hdDist) * (1.0 - vLayers.z * 0.85));
-      }`)
-    .replace('#include <normal_fragment_maps>', `{
-        vec2 gp = vHdPos.xz;
-        float far = smoothstep(18.0, 90.0, length(vHdPos - cameraPosition));
-        vec3 nn = texture2D(tGN, gp / ${f(T.grass)}).xyz;
-        nn = mix(nn, texture2D(tAN, gp / ${f(T.sand)}).xyz, vLayers.y);
-        nn = mix(nn, texture2D(tRN, gp / ${f(T.rock)}).xyz, vLayers.z);
-        nn = mix(nn, texture2D(tNN, gp / ${f(T.snow)}).xyz, vLayers.w);
-        vec3 mapN = nn * 2.0 - 1.0;
-        mapN.xy *= mix(1.0, 0.3, far);
-        mat3 hdTbn = getTangentFrame(-vViewPosition, normal, gp);
-        normal = normalize(hdTbn * mapN);
-      }`);
+  shader.fragmentShader = `${g.head}\n${shader.fragmentShader}`
+    .replace('#include <color_fragment>', `#include <color_fragment>\n${g.color}`)
+    .replace('#include <normal_fragment_maps>', g.normal);
 }
 
 /**
@@ -107,6 +122,7 @@ export function hdScenery({ renderer, scene, ground, stoneMat, boulders = [], tr
   let on = false;
   let loaded = null;
   const swapped = []; // [material, original values]
+  let unguard = null;
   const extraRocks = [];
   const woodMats = new Set(); // plank materials to dress in the photo planks (the Sanctuary's dock)
   const tint = new THREE.Color(dark ? 0x9a9ab8 : 0xffffff);
@@ -132,8 +148,19 @@ export function hdScenery({ renderer, scene, ground, stoneMat, boulders = [], tr
       mat.needsUpdate = true;
     }
     if (ground) {
-      ground.userData.hdOn = on && Boolean(loaded?.ground);
+      ground.userData.hdOn = on && Boolean(loaded?.ground) && !groundRefused();
       ground.needsUpdate = true;
+      unguard?.();
+      // If this device can't build the photo ground's shader, fall back to the painted ground (which
+      // every device draws) instead of losing the ground and the mountains.
+      if (ground.userData.hdOn && typeof requestAnimationFrame === 'function') {
+        unguard = guardMaterial(renderer, ground, () => {
+          console.warn('Photo ground unavailable on this device; the painted ground is used.', failedPrograms(renderer));
+          try { localStorage.setItem(GROUND_OFF, '1'); } catch { /* private mode */ }
+          ground.userData.hdOn = false;
+          ground.needsUpdate = true;
+        });
+      }
     }
     for (const r of extraRocks) r.alt.visible = on;
     for (const r of extraRocks) r.base.visible = !on;
@@ -199,6 +226,6 @@ export function hdScenery({ renderer, scene, ground, stoneMat, boulders = [], tr
       woodMats.add(mat);
       if (loaded?.planks) { wear(mat, loaded.planks, { repeat: [1, 1] }); apply(); }
     },
-    dispose() { for (const r of extraRocks) r.alt.removeFromParent(); },
+    dispose() { unguard?.(); for (const r of extraRocks) r.alt.removeFromParent(); },
   };
 }

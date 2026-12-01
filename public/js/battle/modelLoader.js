@@ -29,6 +29,7 @@ export async function loadModel(loader, url, height, { shadows = true, realistic
     root.traverse((o) => {
       if (o.isMesh) {
         o.material = Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone();
+        smoothNormals(o);
         for (const m of [].concat(o.material)) {
           if (m.map) m.map.anisotropy = 8;
           if ('envMapIntensity' in m) m.envMapIntensity = 1;
@@ -63,6 +64,19 @@ export async function loadModel(loader, url, height, { shadows = true, realistic
     console.warn('3D model unavailable:', err?.message ?? err);
     return null;
   }
+}
+
+/**
+ * Some models (unlit game exports, e.g. Mewtwo's) come without normals. Lit, they would light as
+ * normalize(0, 0, 0): NaN, which Apple's GPUs draw black. Give them smooth normals (shared geometry once)
+ * and shade them smoothly like the rest.
+ */
+export function smoothNormals(mesh) {
+  const geo = mesh.geometry;
+  if (!geo?.attributes?.position || geo.attributes.normal) return false;
+  geo.computeVertexNormals();
+  for (const m of [].concat(mesh.material ?? [])) if (m && 'flatShading' in m && m.flatShading) { m.flatShading = false; m.needsUpdate = true; }
+  return true;
 }
 
 /** The textures an object's materials use (each once). Pure. */
@@ -132,6 +146,13 @@ export function shaderChecks(renderer) {
   let debug = false;
   try { debug = Boolean(navigator.webdriver) || /[?&]debug\b/.test(location.search + location.hash); } catch { /* no browser */ }
   renderer.debug.checkShaderErrors = debug;
+  // "?debug": after the scene has settled, name any shader this device refused (phones differ from desktops).
+  if (debug && typeof setTimeout === 'function') {
+    setTimeout(() => import('./shaderGuard.js').then(({ failedPrograms }) => {
+      const failed = failedPrograms(renderer);
+      console.info(failed.length ? `Shaders this device refused: ${failed.join(', ')}` : 'Every shader built on this device.');
+    }).catch(() => {}), 15000);
+  }
 }
 
 /**
@@ -279,6 +300,7 @@ export function realisticMaterial(m, types = []) {
     alphaTest: m.alphaTest,
     side: m.side,
     vertexColors: m.vertexColors,
+    flatShading: Boolean(m.flatShading),
     envMapIntensity: 1,
     ...SURFACE[kind],
   });

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { describe, test } from 'node:test';
-import { forestAt, grassCell, GRASS_CELL, LEAF_COLOURS, NATURE, planNature, solidIndex, TRUNK } from '../public/js/sanctuary/natureLayout.js';
+import { forestAt, grassCell, GRASS_CELL, LEAF_COLOURS, MAX_SLOPE, NATURE, planNature, solidIndex, TRUNK } from '../public/js/sanctuary/natureLayout.js';
 import { LAKE, LIFT, liftLineDistance, terrainHeight } from '../public/js/battle/world.js';
 import { HABITATS } from '../public/js/sanctuary/zoo.js';
 
@@ -97,5 +97,31 @@ describe('Sanctuary nature', () => {
     assert.ok(solid(t.x + TRUNK[t.model] * t.scale * 0.9, t.z));
     assert.ok(!solid(0, 0), 'the plaza is open');
     assert.ok(!solid(t.x + 3, t.z + 3) || plan.trees.some((o) => o !== t && Math.hypot(o.x - t.x - 3, o.z - t.z - 3) < 1.5));
+  });
+});
+
+describe('Sanctuary nature: sitting on the ground as drawn', () => {
+  test('meshHeight is the mesh: exact at its points, flat across its triangles', async () => {
+    const { meshHeight, TERRAIN_SIZE } = await import('../public/js/battle/world.js');
+    const step = TERRAIN_SIZE / 180;
+    const x0 = -400 + step * 60;
+    const z0 = -400 + step * 140;
+    assert.ok(Math.abs(meshHeight(x0, z0, 180) - (terrainHeight(x0, z0) - 0.03)) < 1e-9);
+    // Midway along the shared diagonal: the average of its two ends.
+    const mid = meshHeight(x0 + step / 2, z0 + step / 2, 180);
+    assert.ok(Math.abs(mid - (meshHeight(x0 + step, z0, 180) + meshHeight(x0, z0 + step, 180)) / 2) < 1e-9);
+  });
+
+  test('no tree or rock perched on a steep slope', () => {
+    for (const it of [...plan.trees, ...plan.rocks]) {
+      const slope = Math.hypot(terrainHeight(it.x + 1, it.z) - terrainHeight(it.x - 1, it.z), terrainHeight(it.x, it.z + 1) - terrainHeight(it.x, it.z - 1)) / 2;
+      assert.ok(slope <= MAX_SLOPE + 1e-9, `${it.model} at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}`);
+    }
+  });
+
+  test('grass clumps close enough together to cover the meadow', () => {
+    let n = 0;
+    for (let i = 0; i < 6; i++) n += grassCell(i + 2, i - 3, { heightAt: terrainHeight }).length;
+    assert.ok(n / (6 * GRASS_CELL * GRASS_CELL) >= 0.55, `${(n / (6 * GRASS_CELL * GRASS_CELL)).toFixed(2)} clumps per m²`);
   });
 });

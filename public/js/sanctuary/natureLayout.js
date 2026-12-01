@@ -17,9 +17,11 @@ export const NATURE = {
   spacing: 4.4, // metres between trunks, at least
   snowline: 34, // no trees above this height
   grassCell: 16, // metres a side
-  grassPerCell: 120, // clumps in a full cell
+  grassPerCell: 150, // clumps in a full cell
 };
 export const GRASS_CELL = NATURE.grassCell;
+/** Steepest ground (rise over run) a tree or rock stands on: about 40°. */
+export const MAX_SLOPE = 0.84;
 
 const TREES = ['CommonTree_1', 'CommonTree_2', 'CommonTree_3', 'CommonTree_5'];
 /**
@@ -71,6 +73,8 @@ export function planNature({ heightAt, clear = () => false, seed = 4242 } = {}) 
   const stones = [];
   const pick = (list) => list[Math.floor(r() * list.length)];
   const at = (model, x, z, scale, sink = 0.05) => ({ model, x, y: heightAt(x, z) - sink, z, scale, turn: r() * Math.PI * 2 });
+  // Too steep for a tree or a rock to sit on (about 40°): they'd look perched on the crags.
+  const steep = (x, z) => Math.hypot(heightAt(x + 1, z) - heightAt(x - 1, z), heightAt(x, z + 1) - heightAt(x, z - 1)) / 2 > MAX_SLOPE;
 
   // ---- trees: on a grid of buckets, so the spacing check stays quick ----
   const grid = new Map();
@@ -92,7 +96,7 @@ export function planNature({ heightAt, clear = () => false, seed = 4242 } = {}) 
     if (thick < 0.42) continue; // meadow
     const y = heightAt(x, z);
     if (y > NATURE.snowline) continue;
-    if (clear(x, z, 2.5) || crowded(x, z)) continue;
+    if (clear(x, z, 2.5) || crowded(x, z) || steep(x, z)) continue;
     const k = key(x, z);
     if (!grid.has(k)) grid.set(k, []);
     grid.get(k).push([x, z]);
@@ -124,8 +128,8 @@ export function planNature({ heightAt, clear = () => false, seed = 4242 } = {}) 
     const z = Math.sin(a) * d;
     const big = r() < 0.18;
     const scale = big ? 1 + r() * 1.2 : 0.4 + r() * 0.6;
-    if (clear(x, z, 1.5 * scale)) continue;
-    rocks.push(at(r() < 0.5 ? 'Rock_Medium_1' : 'Rock_Medium_2', x, z, scale, 0.3 * scale));
+    if (clear(x, z, 1.5 * scale) || steep(x, z)) continue;
+    rocks.push(at(r() < 0.5 ? 'Rock_Medium_1' : 'Rock_Medium_2', x, z, scale, 0.4 * scale));
   }
   // ---- stepping-stone paths from the plaza: towards the woods, the lift and the lake ----
   const path = (x0, z0, x1, z1, wiggle) => {
@@ -164,7 +168,7 @@ export function grassCell(i, j, { heightAt, clear = () => false, density = 1 } =
     const y = heightAt(x, z);
     if (y > 30) continue;
     const model = c < 0.9 ? GRASS[Math.floor((c / 0.9) * GRASS.length)] : c < 0.95 ? 'Clover_1' : c < 0.975 ? 'Flower_3_Group' : 'Flower_4_Group';
-    const scale = model.startsWith('Grass') ? 0.38 + s * 0.3 : model === 'Clover_1' ? 0.4 : 0.32 + s * 0.12;
+    const scale = model.startsWith('Grass') ? 0.48 + s * 0.36 : model === 'Clover_1' ? 0.46 : 0.34 + s * 0.12; // wide enough to close the gaps
     out.push({ model, x, y: y - 0.02, z, scale, turn });
   }
   return out;

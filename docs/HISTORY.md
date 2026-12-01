@@ -1039,3 +1039,18 @@ check the real services with `npm run check:live`.
   variants (`CommonTree_N_Autumn`, `_Lilac`; +60 KB). `groveAt` places them in groves (about 15% and 9% of the
   leafy trees). The owner chose this over a photo-real Poly Haven forest after side-by-side renders.
 
+## Phase 61: The Sanctuary on iPhone: ground, mountains, rocks, Pokémon and grass
+- The owner's iPhone recording showed a pale grey ground, no mountains (with rocks hanging in the sky where they
+  stood), no ground shadows, Mewtwo as a black silhouette and thin grass. Headless renders use Basic graphics,
+  so none of it showed there.
+- Ground and mountains: one mesh, whose photo-ground shader (`hdScenery.js`) the phone's GPU evidently refused,
+  silently (error checks are off for players), so nothing was drawn. The shader now uses 7 photo textures
+  instead of 9, 13 texture reads instead of ~25, no textures passed to functions and no `sin()` hash
+  (`tests/hdGround.test.js`). `battle/shaderGuard.js` reads whether a material's program built; if the photo
+  ground's didn't, the painted ground is used (remembered per device), and `?debug` lists refused shaders.
+- Black Pokémon: some game exports (Mewtwo's) have no normals; lit, they shaded as NaN, which Apple GPUs draw
+  black. `smoothNormals` (`modelLoader.js`) gives them normals first (battles, Reef and trainers too).
+- Things on the ground: trees, rocks and the habitat trees sit on `meshHeight` (the mesh's own triangles; on
+  phones it is up to 7 m off the exact height on crags), not on slopes over ~40°, rocks a little deeper.
+- Grass: clumps 25% denser and a quarter wider, drawn to 45 m on Standard (60 m on High, as before); the ground under
+  them is mostly the meadow's green. The Sanctuary's shadows reach 16 m round you (10 m before).
