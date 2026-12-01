@@ -705,7 +705,9 @@ try {
   assert.equal(await sanc(() => document.querySelector('.sanc').sanctuary.effects.on), true, 'the High passes are on');
   await page.waitForTimeout(3000);
   assert.deepEqual(errors, [], 'no WebGL errors on High');
-  await page.getByLabel('Graphics quality').selectOption(level);
+  // (In CI's software renderer a High frame of the forested Sanctuary takes seconds, and the select only
+  // responds between frames: give it time. A real GPU draws it many times a second.)
+  await page.getByLabel('Graphics quality').selectOption(level, { timeout: 120000 });
   if (SHOTS) { // (screenshots only) a look at each habitat
     for (const [name, x, z] of [['woods', -34, -8], ['rocks', 30, 24], ['shore', 18, -4], ['ruins', -13, -22], ['dusk', -32, 26], ['ridge', -4, -44], ['plain', 2, 34]]) {
       await sanc(`(() => { const p = document.querySelector('.sanc').sanctuary.player; p.x = ${x} - Math.sign(${x} || 1) * 7; p.z = ${z} - Math.sign(${z} || 1) * 7; })()`);

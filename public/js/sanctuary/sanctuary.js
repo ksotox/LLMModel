@@ -29,7 +29,8 @@ const MAX_MODELS = 24; // full 3D models at once; the rest stand as their cards
 const AIRBORNE = new Set(['glide', 'paraglide', 'lift', 'fall', 'ride', 'skydive']); // no model loads in these (any hitch shows)
 const MODEL_RANGE = 30;
 const PLATE_RANGE = 14;
-const WORLD_RADIUS = 78;
+const ZOO_RADIUS = 78; // the Pokémon live within this
+const WALK_RADIUS = 290; // you can walk the whole map, forest and foothills (the flying area is 300)
 const BATTLE_KEEP = 'pokedex.battleKeep';
 
 let leave = null; // cleans up the running Sanctuary
@@ -174,7 +175,7 @@ function start3d(root, cards, world3d) {
   const ground = {
     heightAt: (x, z) => terrainHeight(x, z),
     waterAt: (x, z) => (inWater(x, z) ? LAKE.level : null),
-    radius: WORLD_RADIUS,
+    radius: WALK_RADIUS,
   };
   // Each habitat's own scenery (habitats.js); you walk round its trees, rocks and ruins.
   const lake = { x: LAKE.x, z: LAKE.z, level: LAKE.level, shore: worldKit.shoreRadius() };
@@ -225,7 +226,7 @@ function start3d(root, cards, world3d) {
   dress(savedTrainer());
 
   // ---- the zoo ----
-  const outside = (x, z) => Math.hypot(x, z) > WORLD_RADIUS - 4;
+  const outside = (x, z) => Math.hypot(x, z) > ZOO_RADIUS - 4;
   const spots = layoutHabitats(cards, {
     blocked: (x, z) => inWater(x, z) || solidAt(plan, x, z, 0.9) || outside(x, z),
     water: (x, z) => inWater(x, z) && !outside(x, z), // swimmers live in the lake
@@ -634,13 +635,14 @@ function start3d(root, cards, world3d) {
     meter.frame(now - last, { cpu: cpuMs, gpu: gpuTimer });
     // (Never below 0: the browser's frame time can be a moment before the clock read at setup, and a
     // step backwards would push everything drawn between steps far off.)
-    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    const frameMs = Math.max(0, now - last); // (the real time, for judging speed; dt is capped for the motion)
+    const dt = Math.min(0.1, frameMs / 1000);
     last = now;
     // A dialog open: the cursor comes back (the wheel, a card, the settings take clicks).
     if (paused() && locked()) document.exitPointerLock?.();
     const t = now / 1000;
     sway.value = t;
-    perf.frame(dt * 1000);
+    perf.frame(frameMs);
     stepLook(look, dt);
     const yaw = look.yaw;
     const pitch = look.pitch;

@@ -311,6 +311,30 @@ describe('Sanctuary: smooth looking, and keeping 3D pages smooth', () => {
     assert.equal(drops, 1, 'still slow once settled: the passes go');
   });
 
+  test('a device managing only a few frames a second is helped; a single long pause is not held against it', async () => {
+    const { createPerf } = await import('../public/js/battle/perf.js');
+    let drops = 0;
+    const effects = { on: true, drop() { drops++; this.on = false; } };
+    const perf = createPerf({ getPixelRatio: () => 2, setPixelRatio() {} }, () => 2, effects);
+    for (let i = 0; i < 200; i++) perf.frame(16);
+    perf.frame(5000); // a tab coming back
+    for (let i = 0; i < 200; i++) perf.frame(16);
+    assert.equal(drops, 0, 'one pause: nothing dropped');
+    for (let i = 0; i < 4; i++) perf.frame(4000);
+    assert.equal(drops, 1, 'seconds a frame, again and again: the passes go');
+  });
+
+  test('crawling (under 10 frames a second): the resolution comes down second by second, not every 4', async () => {
+    const { createPerf } = await import('../public/js/battle/perf.js');
+    let ratio = 2;
+    const changes = [];
+    const perf = createPerf({ getPixelRatio: () => ratio, setPixelRatio(r) { ratio = r; changes.push(r); } }, () => 2);
+    for (let i = 0; i < 200; i++) perf.frame(16); // settled, fast
+    for (let i = 0; i < 6; i++) perf.frame(2000);
+    assert.ok(changes.length >= 2, `${changes.length} changes`);
+    assert.ok(Math.abs(ratio - 1.2) < 1e-9, `down to the floor: ${ratio}`);
+  });
+
   test('the resolution settles: more pixels after 5 easy seconds, one change per 4 seconds at most', async () => {
     const { createPerf } = await import('../public/js/battle/perf.js');
     let ratio = 1.5;

@@ -11,6 +11,7 @@
 // frames are slow (before it lowers the resolution).
 
 import * as THREE from 'three';
+import { appleGpu } from './shaderGuard.js';
 
 /** A render target three.js draws into as it draws to the screen (tone mapped, sRGB encoded). */
 function screenLike(rt) {
@@ -176,7 +177,8 @@ export function createPostFx(renderer, { ao = 0.6, bloom = 0.35, threshold = 0.9
  */
 export function createEffects(renderer, options) {
   let level = 'standard';
-  let dropped = false;
+  // Apple GPUs garbled these passes' buffers into coloured streaks across the sky: they draw without them.
+  let dropped = appleGpu(renderer);
   let fx = null;
   const free = () => { fx?.dispose(); fx = null; };
   return {

@@ -119,9 +119,20 @@ describe('Sanctuary nature: sitting on the ground as drawn', () => {
     }
   });
 
+  test('no rocks up on the snowy peaks (they read as floating specks against the snow)', () => {
+    for (const r of plan.rocks) assert.ok(terrainHeight(r.x, r.z) <= NATURE.snowline, `${r.model} at ${r.x.toFixed(0)}, ${r.z.toFixed(0)}`);
+  });
+
   test('grass clumps close enough together to cover the meadow', () => {
     let n = 0;
     for (let i = 0; i < 6; i++) n += grassCell(i + 2, i - 3, { heightAt: terrainHeight }).length;
     assert.ok(n / (6 * GRASS_CELL * GRASS_CELL) >= 0.55, `${(n / (6 * GRASS_CELL * GRASS_CELL)).toFixed(2)} clumps per m²`);
   });
+});
+
+test('far grass clumps are the lighter models, and those are in the built file', async () => {
+  const { FAR_GRASS } = await import('../public/js/sanctuary/nature.js');
+  for (const [heavy, light] of Object.entries(FAR_GRASS)) {
+    assert.ok(manifest.triangles[light] < manifest.triangles[heavy], `${light} lighter than ${heavy}`);
+  }
 });

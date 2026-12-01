@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { groundShader } from '../public/js/battle/hdScenery.js';
+import { isAppleRenderer } from '../public/js/battle/shaderGuard.js';
 
 const g = groundShader();
 const all = `${g.head}\n${g.color}\n${g.normal}`;
@@ -21,4 +22,12 @@ test('photo ground: no textures passed to functions, no early return, no sin() h
   assert.ok(!/\breturn\b[^;]*;\s*\n[^}]*texture2D/.test(g.head), 'no return before a texture read');
   assert.ok(!/\bsin\(/.test(all), 'no sin()');
   assert.ok(!/\bif\s*\(/.test(g.color + g.normal), 'one code path for every pixel');
+});
+
+test('Apple GPUs are recognised (they take the plainer routes)', () => {
+  assert.equal(isAppleRenderer('Apple GPU'), true, 'iPhone / iPad Safari');
+  assert.equal(isAppleRenderer('ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)'), true);
+  assert.equal(isAppleRenderer('ANGLE (Apple, ANGLE Metal Renderer: AMD Radeon Pro 5500M)'), false, 'an Intel or AMD Mac');
+  assert.equal(isAppleRenderer('ANGLE (NVIDIA, NVIDIA GeForce RTX 4070)'), false);
+  assert.equal(isAppleRenderer('Google SwiftShader'), false);
 });

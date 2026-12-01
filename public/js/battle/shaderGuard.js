@@ -34,3 +34,22 @@ export function guardMaterial(renderer, material, onFail, { frames = 180 } = {})
   id = requestAnimationFrame(tick);
   return () => cancelAnimationFrame(id);
 }
+
+let apple = null;
+/** Whether a WebGL renderer name is an Apple GPU's ("Apple GPU", "ANGLE (Apple, … Apple M1 …)"). Pure. */
+export const isAppleRenderer = (name) => /apple/i.test(String(name)) && !/swiftshader|intel|amd|radeon/i.test(String(name));
+/**
+ * Whether this is an Apple GPU (iPhone, iPad, Apple-silicon Mac in Safari). They run some shaders that
+ * desktops accept differently (NaN pixels drawn black, garbled half-float buffers), so a few effects take
+ * a plainer route there. Cached after the first call.
+ */
+export function appleGpu(renderer) {
+  if (apple !== null) return apple;
+  try {
+    const gl = renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    apple = isAppleRenderer(name);
+  } catch { apple = false; }
+  return apple;
+}
