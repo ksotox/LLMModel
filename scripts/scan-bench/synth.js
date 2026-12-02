@@ -184,6 +184,10 @@ export function sceneList() {
   add('synthetic-sleeve', 4, (i) => ({ layout: i % 2 ? 'row' : 'single', bg: bgs[i + 1], effects: ['sleeve'] }));
   add('synthetic-blur', 4, (i) => ({ layout: i % 2 ? 'row' : 'single', bg: bgs[i + 2], effects: ['blur'] }));
   add('synthetic-flipped', 3, (i) => ({ layout: i % 2 ? 'row' : 'single', bg: bgs[i], effects: ['flipped'] })); // upside down
+  // Cards laid edge to edge: a touching pair with a third card a little apart (as the owner laid them
+  // out), three touching in a row, and a pair on its own; on dark, wood and light tables.
+  const touching = ['touching-pair', 'touching-row', 'touching-alone'];
+  add('synthetic-touching', 6, (i) => ({ layout: touching[i % 3], bg: ['dark', 'wood', 'light'][Math.floor(i / 2) % 3], effects: i % 3 === 0 && i ? ['dim'] : [] }));
   return list;
 }
 
@@ -219,6 +223,15 @@ export async function drawScene(scene, faces, seed) {
     if (scene.layout === 'single') {
       const width = Math.min(w, h) * (0.38 + r() * 0.17);
       put(w / 2 + (r() - 0.5) * w * 0.2, h / 2 + (r() - 0.5) * h * 0.1, width, (r() - 0.5) * 0.7, 0.03);
+    } else if (scene.layout.startsWith('touching')) {
+      // Edge to edge (a gap of 0–2 px), all at about the same small angle.
+      const width = w * (0.19 + r() * 0.03);
+      const a = (r() - 0.5) * 0.06;
+      const n = scene.layout === 'touching-row' ? 3 : 2;
+      const step = width + r() * 2;
+      const x0 = w / 2 - (step * (n - 1)) / 2 - (scene.layout === 'touching-pair' ? width * 0.6 : 0);
+      for (let i = 0; i < n; i++) put(x0 + i * step * Math.cos(a), h / 2 + i * step * Math.sin(a), width, a, 0.004);
+      if (scene.layout === 'touching-pair') put(x0 + (n - 1) * step + width * 1.08, h / 2 + (r() - 0.5) * 20, width, a + (r() - 0.5) * 0.05, 0.008);
     } else {
       const width = w * (0.2 + r() * 0.04);
       for (let i = 0; i < 3; i++) put(w * (0.2 + i * 0.3) + (r() - 0.5) * 30, h / 2 + (r() - 0.5) * 60, width, (r() - 0.5) * 0.25, 0.015);

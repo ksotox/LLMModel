@@ -117,7 +117,8 @@ After a batch, a summary shows how many cards are in each group. **Review N unce
 - **The outline is off.** Click **Adjust cards** (or **Crop / split**). In the editor:
   - drag a card's corner handles onto the card's real corners;
   - draw a new box for a card it missed;
-  - delete a box that isn't a card.
+  - delete a box that isn't a card (**×**);
+  - split a box that holds two cards touching side by side (**✂**): it becomes two boxes, one per card.
 
   Three buttons help too: **Auto-detect cards** tries again, **Split evenly: N × N** splits a neat grid of cards, and **Whole photo** treats the photo as one card. Click **Apply** when you're done.
 - **The wrong card was matched, or none was.** Type the **set code** and **number** from the bottom-left corner of the card (for example `PAL` and `066/193`), or just the name. Pick the right card from the matches that appear. Anything you type is never overwritten by the automatic reading.
@@ -643,8 +644,15 @@ Sign in with your profile on the phone too.
    Set both. If only one is set, the app stops at start-up and says so.
 3. On the phone, open `https://<computer-name>.<your-tailnet>.ts.net:3443`. To use another port, set `HTTPS_PORT`.
 
+**Using the live camera:**
+- The first time, the camera shows **Loading the card finder (the first time only takes a little while)…** while the card finder downloads; after that it starts at once.
+- It then says what it sees: **Looking for cards…**, **Found 3 cards · hold still…**, then reads them. Hold the phone still for a moment once the outlines appear.
+- **Zoom:** if your phone's camera can zoom, a **Zoom** slider appears; otherwise a **Zoom** list (1×, 1.5×, 2×, 3×) zooms in on the middle of the picture. Zoom in when the cards are small in the picture: the card's code and number (bottom left) are tiny print.
+- The set code and number are read by zooming in on that corner of the camera's full-resolution picture, several times; a number only counts when the reads agree.
+- Something not working? Open the scanner with `?debug` at the end of the address (for example `https://…/?debug#/scan`): a line under the picture shows how long each look takes, the picture size and how many outlines were found. A screenshot of it helps.
+
 **Scanning tips:**
-- Lay the cards flat with space between them, start with 5–10 visible cards, and move slowly.
+- Lay the cards flat. They can touch (two cards side by side are told apart by the line between them), but a little space between them is still the most reliable. Start with 5–10 visible cards, and move slowly.
 - Check every card before saving: tick **I checked the card, finish and physical copy count**.
 - The picture check is a simple image fingerprint, so a card with similar artwork can look alike.
 - Accuracy on a real deck, and on an iPhone, hasn't been measured yet. Please report how it goes.

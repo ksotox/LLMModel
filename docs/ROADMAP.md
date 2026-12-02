@@ -169,6 +169,15 @@ The owner's choices:
 - **Not done:** per-word confidence weighting (not needed for these results); the optional AI reader (not needed yet).
 - **Scanner tests:** Profile → Scanner tests lets the owner mark cards in their own photos (`server/scanLabels.js`, `public/js/scanLabels.js`). `bench:scan` adds them as the `own` group. The photos stay on the owner's PC, by the owner's choice.
 
+### A6. Phase 65 results (2026-12-02)
+- **Cards read correctly:** 82% (this bench before the code reader; M2: 81%) → **93%** (the 85% target is met); numbers read right 59% → 73%; confident but wrong 0.
+- **What did it:** the zoom-in code reader: the code line cut from the original photo in one cubic step, found by
+  its text, and the number picked out by its marks and read on its own (the boxes beside it threw Tesseract off).
+  The M2 lesson holds: a number counts only when two or more reads agree on a real set total, and never makes
+  'high' without the name.
+- **Touching cards:** 50% → 88% found each on its own (target 90%), with `vision/split.js`.
+- **Still 0%:** blurred photos (the print itself is gone). Not measured: a real iPhone (the owner's `?debug` line).
+
 ## Workstream B: 3D Pop-out for every card
 
 ### B1. Asset model
@@ -316,7 +325,7 @@ Runs in a worker (`public/js/popout/generate.worker.js`) on PC-class devices onl
 | M0 | Foundations | CI workflow (T1); worker helper; onnxruntime-web vendored; `server/aiModels.js`; versioned migrations (T5); scan benchmark skeleton (A4) | done (PR #16) |
 | M1 | Detection v2 | A1, with the benchmark targets met | done (PR #17): 93% of 95%; orientation and the labelling page moved to M2 |
 | M2 | Reading v2 | A2; rarity counts from TCGdex (R1), because of its deadline; from M1: upright choice by the name strip's read confidence, a page to label your own photos | done (PR #18): reading 72% → 81% (target 85%); R1 done; scanner tests page |
-| M3 | Phone live scanner | A3 (HTTPS and the scanner screen); S1's localhost-by-default switch | |
+| M3 | Phone live scanner | A3 (HTTPS and the scanner screen); S1's localhost-by-default switch | scanner screen, iPhone fixes, touching cards and the zoom-in code reader done (Phase 65): reading 93%, touching 88% (target 90%); S1 open |
 | M4 | Pop-out for all, classic | B1, B2, and B3 without AI; B4's grid display and queue | |
 | M5 | Pop-out with AI | B5's models for cut-out and depth; the relief picture and card-page parallax | |
 | M6 | Moves, structure | C1 split and reusable stage (N4); `camera.js` with bigger Pokémon; `timeline.js`; `moves.js`; contact, projectile and beam families; hit-stop | |

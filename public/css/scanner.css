@@ -1,6 +1,12 @@
 .scan-camera { position: relative; background: #111827; aspect-ratio: 16/9; border-radius: 14px; overflow: hidden; margin: 16px 0; }
 .scan-camera video { display: block; width: 100%; height: 100%; object-fit: contain; }
-.scan-overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.scan-overlay { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+/* Digital zoom: the picture and its outlines enlarged together (the finder reads the same middle part). */
+.scan-camera video, .scan-overlay { transform: scale(var(--zoom, 1)); transform-origin: center; }
+.scan-zoom { display: inline-flex; align-items: center; gap: 8px; }
+.scan-zoom[hidden] { display: none; }
+.scan-zoom input[type=range] { width: 140px; }
+.scan-debug { font-family: ui-monospace, monospace; font-size: 12px; }
 .scan-tray { display: grid; gap: 16px; margin-top: 16px; }
 .scan-card { display: grid; grid-template-columns: minmax(90px, 170px) minmax(0, 1fr); gap: 18px; border: 1px solid var(--line); padding: 16px; border-radius: 14px; }
 .scan-card > img { width: 100%; border-radius: 8px; }

@@ -33,9 +33,9 @@ const fmtMs = (v) => (v == null ? '—' : v >= 1000 ? `${(v / 1000).toFixed(1)} 
 const fmtErr = (v) => (v == null ? '—' : `${(v * 100).toFixed(2)}%`);
 
 function table(summary) {
-  const rows = [['group', 'photos', 'cards', 'found', 'precision', 'corner err', 'find time', 'longest task', 'read', 'correct', 'sure+wrong', 'read time']];
+  const rows = [['group', 'photos', 'cards', 'found', 'precision', 'corner err', 'find time', 'longest task', 'read', 'correct', 'sure+wrong', 'number', 'number zoomed', 'read time']];
   const add = (name, s) => rows.push([name, s.photos, s.cards, fmtPct(s.recall), fmtPct(s.precision), fmtErr(s.cornerError), fmtMs(s.detectMs), fmtMs(s.longestTask),
-    s.read, fmtPct(s.correct), s.confidentWrong, fmtMs(s.readMs)].map(String));
+    s.read, fmtPct(s.correct), s.confidentWrong, fmtPct(s.numberPlain), fmtPct(s.numberZoomed), fmtMs(s.readMs)].map(String));
   for (const [g, s] of Object.entries(summary.groups)) add(g, s);
   add('ALL', summary.all);
   const widths = rows[0].map((_, i) => Math.max(...rows.map((r) => String(r[i]).length)));

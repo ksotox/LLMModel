@@ -94,6 +94,9 @@ export function summarize(results) {
       read: reads.length,
       correct: pct(reads.filter((r) => r.correct).length, reads.length),
       confidentWrong: reads.filter((r) => !r.correct && r.confidence === 'high').length,
+      // The card's number read right: from the ordinary readings, and with the zoom-in code reader's.
+      numberPlain: pct(reads.filter((r) => r.numberPlain).length, reads.length),
+      numberZoomed: pct(reads.filter((r) => r.numberZoomed).length, reads.length),
       readMs: median(reads.map((r) => r.ms)),
     };
   };
@@ -110,6 +113,8 @@ export function checkTargets(summary) {
   return [
     { target: 'synthetic detection recall ≥ 95%', value: pct(synth.hits, synth.cards), ok: pct(synth.hits, synth.cards) >= 0.95 },
     { target: 'binder pages: ≥ 8 of 9 cards found', value: g['synthetic-binder']?.recall ?? null, ok: (g['synthetic-binder']?.recall ?? 0) >= 8 / 9 },
+    { target: 'touching cards: ≥ 90% found, each on its own', value: g['synthetic-touching']?.recall ?? null, ok: (g['synthetic-touching']?.recall ?? 0) >= 0.9 },
+    { target: 'the zoomed code reads get the number right at least as often', value: summary.all.numberZoomed, ok: !summary.all.read || (summary.all.numberZoomed ?? 0) >= (summary.all.numberPlain ?? 0) },
     { target: 'confident but wrong = 0', value: summary.all.confidentWrong, ok: summary.all.confidentWrong === 0 },
     { target: 'no main-thread task over 100 ms while finding cards', value: summary.all.longestTask, ok: summary.all.longestTask <= 100 },
   ];

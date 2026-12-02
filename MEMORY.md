@@ -21,7 +21,7 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - **Cloud (PC off):** `scripts/cloud-setup.sh` (systemd `pokedex` = `launcher.mjs --server`: updates, nightly
   backups; `HOST=127.0.0.1` + `TRUST_PROXY=loopback` behind `tailscale serve`). Desktop `remoteUrl` opens it;
   Public: Funnel `POKEDEX_PUBLIC=1` or `CLOUDFLARE_TUNNEL_TOKEN`.
-- `npm run check:live`: checks every real source. Data lives in `DATA_DIR` (default `./data`): back it up.
+- `npm run check:live`: checks every real source. Data: `DATA_DIR` (default `./data`): back it up.
 
 ## Architecture (where to look)
 - `server/app.js`: Express 5 routes; `createApp({dataDir, catalog, ebay, priceTracker, requireLogin})` (tests pass
@@ -64,27 +64,27 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 ## Gotchas
 - OpenCV.js 4.12 module is a *thenable*: wrap it as `{cv}` before resolving, or `await` hangs.
   Free every `cv.Mat` after use (an earlier `approx.rows` use-after-free crashed).
-- tcgcsv.com answered **401** to the owner's PC (2026-10-30): the client sends `USER_AGENT` (`server/prices.js`).
-  Promo pictures fall back to guessed dataset image URLs, then (with a key) PokemonPriceTracker's picture links
-  (`tracker.pictureUrls`, budget-checked).
+- tcgcsv.com answered **401** to the owner's PC: the client sends `USER_AGENT` (`server/prices.js`). Promo pictures:
+  guessed dataset URLs, then (with a key) PokemonPriceTracker's (`tracker.pictureUrls`, budget-checked).
 - Updater data safety (keep): backup to `<app>.backups/` before each swap; a failed `data/` move undoes it; a `data/`
   left in `.previous` goes to `<app>.rescued-data-*`.
 - Mutating `/api` requests from other sites are refused (Origin/Sec-Fetch-Site check in `server/app.js`).
 - `node:sqlite` is experimental: npm scripts pass `--disable-warning=ExperimentalWarning`.
 - PRs target `main` (CodeRabbit skips PRs to other branches).
 
-## Current state (2026-11-28)
-- `main` has PRs #1–#34. **Plan: `docs/ROADMAP.md`** (M0–M2 done: detection 93%, reading 81%).
+## Current state (2026-12-02)
+- `main` has PRs #1–#53. **Plan: `docs/ROADMAP.md`** (M0–M2 done; Phase 65: reading 93%).
 - **Real sizes** (Phase 46): `server/species.js` + `speciesData.json` (PokéAPI, `scripts/species-build.mjs`);
   `js/creature/body.js` (pure: mode, pace, gaits, `displayHeight` sizes) + `life.js` (`autoRig`, `animate`, blink, flames).
-- Not verified live: eBay Insights API (needs approval), PokemonPriceTracker (needs the owner's key).
+- Not verified live: eBay Insights API (needs approval), PokemonPriceTracker (owner's key).
 
 ## Open items / ideas
-- Japanese cards: `TcgClient({ lang: 'ja' })`, ids `ja:SV2a-100`; no pull chance, no dataset/tcgcsv/PPT fallbacks.
-- **Scan deck** (`#/scan`, `scan/`): perceptual hash, review before save, `scan_token` per copy; HTTPS via
-  `POKEDEX_TLS_*`. 30C = TCGdex `30th` + `30th-c` (Classic: original numbers, matched by name). Close-ups: review only.
-- Variant suggestion (`printings.js`, `foil.js`): never auto-applied unless certain; tilt thresholds synthetic-tested only.
-- Set rarities are English-only; a missing value costs a price lookup per card.
+- Japanese cards: `TcgClient({ lang: 'ja' })`, ids `ja:SV2a-100`; no pull chance or dataset/tcgcsv/PPT fallbacks.
+- **Scan deck** (`#/scan`, `scan/`): hash, review, `scan_token`; HTTPS `POKEDEX_TLS_*`. Live: ~1024 px frames (`live.js`),
+  zoom, `?debug`. Touching cards: `vision/split.js`. Code reader (`scan/codes.js`) → `codes`: ≥2 agreeing reads, never
+  'high' alone. 30C = TCGdex `30th` + `30th-c` (Classic: original numbers, by name). Close-ups: review only.
+- Variant suggestion (`printings.js`, `foil.js`): never auto-applied unless certain; tilt thresholds synthetic-only.
+- Set rarities: English only; a missing one costs a price lookup per card.
 - **PokéBattles** (`js/battle/`): `engine` and `realtime` are pure. Real-time has dodge jumps, air dashes, cast
   cues and Fire rushes. `scene`, `world`, `stadiums`, `weatherFx`, `arenas` and `surface` render the game.
   `server/battle.js` serves card rules. `server/models3d.js` caches GLBs under `data/models3d`.
@@ -106,8 +106,8 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
   advice. Back centering needs `third_party/viridian/data/refs/card_back.jpg` (not shipped).
 - Gaps: `docs/ROADMAP.md`; design: `docs/GAME_ARCHITECTURE.md`.
-- Pull-rate tables: SV and Mega Evolution eras only.
-- Forgotten owner password: no reset (delete `users`/`sessions` rows to rerun setup).
+- Pull rates: SV and Mega Evolution only.
+- Forgotten owner password: no reset (delete `users`/`sessions` rows).
 
 ## Conventions
 - Plain, friendly UI text. The README is written for a non-developer.

@@ -167,6 +167,15 @@ try {
   assert.equal(await page.locator('.crop-shape').count(), 3);
   assert.equal(await page.locator('.crop-handle').count(), 12, 'four corner handles per card');
   await shot('03-crop-editor');
+  // ✂ splits an outline in two (two touching cards taken for one); Cancel leaves the outlines as they were.
+  await page.getByRole('button', { name: 'Split card 3 in two' }).click();
+  await page.locator('.crop-shape').nth(3).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Use these 4 cards' }).count(), 1);
+  await page.locator('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await page.locator('dialog').waitFor({ state: 'detached' });
+  await page.locator('.source').first().getByRole('button', { name: 'Adjust cards' }).click();
+  await page.locator('.crop-shape').nth(2).waitFor();
+  assert.equal(await page.locator('.crop-shape').count(), 3);
   await page.getByRole('button', { name: 'Use these 3 cards' }).click();
   await page.locator('dialog').waitFor({ state: 'detached' });
   await item(0).locator('.match-note', { hasText: 'Official card: Voltorb' }).waitFor({ timeout: 90000 });

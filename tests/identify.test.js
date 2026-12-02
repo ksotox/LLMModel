@@ -47,21 +47,21 @@ describe('reading the set code and number', () => {
   });
 
   test('finds the number and set total', () => {
-    assert.deepEqual(findNumber(READINGS.voltorbRow.lines, 'PAL'), { number: '066', total: '193' });
-    assert.deepEqual(findNumber(READINGS.punkHelmet.lines, null), { number: '092', total: '094' });
-    assert.deepEqual(findNumber(READINGS.linoone.lines, null), { number: '168', total: '197' });
+    assert.deepEqual(findNumber(READINGS.voltorbRow.lines, 'PAL'), { number: '066', total: '193', fromCodes: false });
+    assert.deepEqual(findNumber(READINGS.punkHelmet.lines, null), { number: '092', total: '094', fromCodes: false });
+    assert.deepEqual(findNumber(READINGS.linoone.lines, null), { number: '168', total: '197', fromCodes: false });
   });
 
   test('recovers a slash misread as 7', () => {
-    assert.deepEqual(findNumber(READINGS.voltorbCloseUp.lines, 'PAL'), { number: '066', total: '193' });
+    assert.deepEqual(findNumber(READINGS.voltorbCloseUp.lines, 'PAL'), { number: '066', total: '193', fromCodes: false });
   });
 
   test('prefers a full number and snaps a misread total to the set’s real one', () => {
-    assert.deepEqual(findNumber(READINGS.voltorbCloseUpNoisy.lines, 'PAL'), { number: '066', total: '193' });
+    assert.deepEqual(findNumber(READINGS.voltorbCloseUpNoisy.lines, 'PAL'), { number: '066', total: '193', fromCodes: false });
   });
 
   test('promos have a number but no total', () => {
-    assert.deepEqual(findNumber(READINGS.froakiePromo.lines, null), { number: '060', total: null });
+    assert.deepEqual(findNumber(READINGS.froakiePromo.lines, null), { number: '060', total: null, fromCodes: false });
   });
 });
 
@@ -120,6 +120,30 @@ describe('identifying the card', () => {
     assert.equal(nearNumber('065', '066'), true);
     assert.equal(nearNumber('66', '066'), false, 'the same number, not a near one');
     assert.equal(nearNumber('065', '056'), false, 'two digits differ');
+  });
+
+  test('the zoom-in code reader: two or more agreeing reads of a real total count; one, or an unknown total, does not', () => {
+    const garbled = ['B Tum', 'B olan 0G6'];
+    const two = [{ text: 'G PAL EN 066/193', conf: 82 }, { text: '066/193', conf: 75 }];
+    assert.deepEqual(findNumber(garbled, 'PAL', two), { number: '066', total: '193', fromCodes: true });
+    // One read alone (it could be the lucky misread), or two agreeing on a total no set has.
+    assert.notEqual(findNumber(garbled, 'PAL', [two[0]]).number, '066');
+    assert.notEqual(findNumber(garbled, null, [{ text: '066/777', conf: 90 }, { text: '066/777', conf: 90 }]).total, '777');
+    // When the ordinary readings already agree, the zoomed ones only add to them.
+    assert.deepEqual(findNumber(['PAL 066/193'], 'PAL', two), { number: '066', total: '193', fromCodes: false });
+  });
+
+  test('a number only the zoomed reads give needs the name to agree before an automatic match', async () => {
+    const codes = [{ text: 'PAL EN 066/193', conf: 80, kind: 'line' }, { text: '066/193', conf: 77, kind: 'digits' }, { text: '066/193', conf: 70, kind: 'digits' }];
+    const named = await identifyCard(catalog, { names: ['Voltorb'], lines: ['B Tum', '8 olan'], codes });
+    assert.equal(named.match?.tcgId, 'sv02-066');
+    assert.equal(named.confidence, 'high', 'the zoomed number and the name agree');
+    const nameless = await identifyCard(catalog, { names: [], lines: ['B Tum'], codes });
+    assert.equal(nameless.match?.tcgId, 'sv02-066');
+    assert.notEqual(nameless.confidence, 'high', 'the zoomed reads alone are never enough for an automatic match');
+    // A lone zoomed read that disagrees doesn't move a match the ordinary readings agree on.
+    const outvoted = await identifyCard(catalog, { names: ['Voltorb'], lines: ['PAL 066/193', 'PAL EN 066/193'], codes: [{ text: '065/193', conf: 90, kind: 'digits' }] });
+    assert.equal(outvoted.match?.tcgId, 'sv02-066');
   });
 
   test('gives up rather than guessing when nothing useful was read', async () => {

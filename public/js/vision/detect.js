@@ -11,6 +11,7 @@ import { background, tableDistance } from './strategies/background.js';
 import { peelSleeve } from './sleeve.js';
 import { lines, straightEdges } from './strategies/lines.js';
 import { fitSidesToLines } from './lines.js';
+import { splitMultiples } from './split.js';
 
 export const STRATEGIES = { brightness, edges, background, lines };
 const DEFAULT_STRATEGIES = ['brightness', 'edges', 'background', 'lines'];
@@ -76,7 +77,8 @@ export function dropGroupsAndParts(candidates) {
     for (const c of small) if (!separate.some((d) => overlap(d.quad, c.quad) > 0.3)) separate.push(c);
     return separate.length >= 2;
   }));
-  const isPart = (c) => candidates.some((big) => !groups.has(big) && big !== c
+  // (A piece cut from touching cards at their seam is part of a bigger outline on purpose.)
+  const isPart = (c) => !c.split && candidates.some((big) => !groups.has(big) && big !== c
     && c.area >= big.area * 0.3 && c.area <= big.area * 0.8 && inside(c, big) && big.rank >= c.rank * 0.5
     && sharedSides(c.quad, big.quad, Math.sqrt(big.area) * 0.025) >= 3);
   return candidates.filter((c) => !groups.has(c) && !isPart(c));
@@ -87,7 +89,7 @@ export function dropGroupsAndParts(candidates) {
  * Returns quads in that image's pixels (TL/TR/BR/BL), in reading order. Empty when nothing
  * card-shaped was found. `strategies` names the ways of finding outlines to use.
  */
-export function detectQuads(cv, image, { strategies = DEFAULT_STRATEGIES, colourEdges = true, fitLines = true, sleeves = true, neighbours = true, debug = null } = {}) {
+export function detectQuads(cv, image, { strategies = DEFAULT_STRATEGIES, colourEdges = true, fitLines = true, sleeves = true, neighbours = true, minArea = 0.03, debug = null } = {}) {
   const W = image.width;
   const H = image.height;
   const pad = 12;
@@ -108,7 +110,8 @@ export function detectQuads(cv, image, { strategies = DEFAULT_STRATEGIES, colour
   const kernel = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(k, k));
 
   let candidates = [];
-  const limits = { offset: pad, minArea: W * H * 0.03, maxArea: (W + 2 * pad) * (H + 2 * pad) * 0.995 };
+  // (minArea: the smallest card, as a share of the photo; a live camera frame with several cards in view passes less.)
+  const limits = { offset: pad, minArea: W * H * minArea, maxArea: (W + 2 * pad) * (H + 2 * pad) * 0.995 };
   const prep = {
     cv, src, gray, lab, padded, blurred, kernel, pad, W, H,
     collect: (binary, label) => collectCandidates(cv, binary, { ...limits, label }, candidates),
@@ -185,7 +188,7 @@ export function detectQuads(cv, image, { strategies = DEFAULT_STRATEGIES, colour
   completed.forEach(settle);
   candidates.push(...completed);
   if (debug) Object.assign(debug, { candidates: candidates.map((c) => ({ ...c })), grad, W, H });
-  candidates = dropGroupsAndParts(candidates.filter((c) => c.rank > 0));
+  candidates = candidates.filter((c) => c.rank > 0);
 
   // Keep the best candidate wherever several overlap.
   const choose = (list) => {
@@ -193,6 +196,39 @@ export function detectQuads(cv, image, { strategies = DEFAULT_STRATEGIES, colour
     for (const c of [...list].sort((a, b) => b.rank - a.rank)) if (!out.some((k2) => overlap(k2.quad, c.quad) > 0.3)) out.push(c);
     return out;
   };
+  // Cards laid edge to edge can come out as one outline (two side by side have nearly a sideways card's
+  // shape): split an outline where a seam runs right across it (split.js), before anything else picks
+  // between outlines: a pair's outline would otherwise lose to its cards' picture frames (a "group"), or
+  // win over the cards it holds. The cards found at a first look tell what size one card is.
+  if (grad) {
+    const first = choose(dropGroupsAndParts(candidates));
+    const peers = first.map((c) => c.quad);
+    // (Only outlines with clear edges: a faint one on a textured table can have a "seam" too.)
+    const clear = Math.max(...first.map((c) => c.support), 0) * 0.35;
+    const clampQ = (q) => q.map((p) => ({ x: Math.min(W, Math.max(0, p.x)), y: Math.min(H, Math.max(0, p.y)) }));
+    const merged = [];
+    const pieces = [];
+    for (const c of candidates) {
+      if (c.support < clear) continue;
+      const split = splitMultiples(c.quad, grad, W, H, { peers: peers.filter((q) => overlap(q, c.quad) < 0.5) });
+      if (!split) continue;
+      const these = split.map((q) => {
+        const quad = clampQ(snapToEdges(q, grad, W, H, { inwards: 0.02, outwards: 0.02 }));
+        const area = polygonArea(quad);
+        const support = edgeSupport(quad, grad, W, H, 1);
+        return { quad, area, score: c.score, label: `${c.label}/split`, support, part: false, split: true, rank: c.score * Math.sqrt(area) * support };
+      });
+      // Each piece is a card with edges of its own.
+      if (these.some((p) => p.support < c.support * 0.5 || aspectOff(p.quad) > 0.08)) continue;
+      merged.push(c);
+      pieces.push(...these);
+    }
+    // (The other versions of a split outline go too: the same pair, found another way.)
+    const isMerged = (c) => merged.some((m) => overlap(m.quad, c.quad) > 0.85 && c.area > m.area * 0.8 && c.area < m.area * 1.25);
+    if (merged.length) candidates = [...candidates.filter((c) => !isMerged(c)), ...pieces];
+    if (debug) Object.assign(debug, { merged: merged.map((c) => ({ label: c.label, quad: c.quad, support: c.support })), first: first.map((c) => ({ label: c.label, quad: c.quad, area: c.area })) });
+  }
+  candidates = dropGroupsAndParts(candidates);
   let kept = choose(candidates);
 
   // Cards laid side by side are the same size. Where cards touch, their shared border may never close
@@ -230,6 +266,7 @@ export function detectQuads(cv, image, { strategies = DEFAULT_STRATEGIES, colour
     if (debug) debug.proposals = proposals.map((p) => ({ from: p.from.label, support: Math.round(p.support), fromSupport: Math.round(p.from.support), aspect: +aspectOff(p.quad).toFixed(3), areaRatio: +(p.area / p.from.area).toFixed(2), part: p.part, box: Object.values(bbox(p.quad)).map((v, i) => +(v / (i % 2 ? H : W)).toFixed(2)) }));
     if (accepted.length) kept = choose(dropGroupsAndParts([...candidates, ...accepted]));
   }
+  const quads = kept.map((c) => c.quad);
   if (debug) debug.kept = kept.map((c) => ({ label: c.label, quad: c.quad, rank: c.rank, support: c.support }));
-  return readingOrder(kept.map((c) => c.quad));
+  return readingOrder(quads);
 }

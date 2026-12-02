@@ -1114,3 +1114,35 @@ check the real services with `npm run check:live`.
   18°), only rising, lying down near the lake, the lift, the habitats' middles and the paths.
 - `tests/paths.test.js`: every path's line, ends and dryness; hills only rise and stay gentle; nothing on a path.
 
+
+## Phase 65: A live scanner that works on iPhone, touching cards split apart, a zoom-in code reader
+- The owner (iPhone over Tailscale HTTPS): the live scanner showed "Camera on, nothing found"; two touching
+  cards came out as one outline; and they asked for something that zooms in to read the card's code.
+- **Live scanner** (`scanner.js`, `scan/live.js` pure): detection on a reused ~1024 px frame drawn straight
+  from the video (`findCardsIn`, no JPEG round trip), one full-resolution grab only once the cards hold still
+  (matched by nearest centre, 6% of a card's width); a 1.2% minimum card size for live frames; status lines
+  ("Loading the card finder…", "Found 3 cards · hold still…"); errors to the console; 3 px outlines above
+  the video; the camera's own zoom slider where offered, else a digital zoom; `?debug` line. OpenCV and the
+  other vendor files are served gzipped (`server/gzipStatic.js`: 10.9 → 3.5 MB) and warmed up on opening.
+  `warpCard` copies only the card's part of a big (> 6 MP) photo; temporary canvases are freed (Safari's cap).
+- **Touching cards** (`vision/split.js`, pure): an outline is split where a straight seam runs right across
+  it, into both ends 3–8% in (past the rounded corners; a picture's frame stops short of the plain border),
+  found leaning too and centred on the edge; enough with a clean seam, each card's border line beside it, or
+  a card found elsewhere that is one piece's size; never an outline the size of a card found elsewhere, nor
+  into pieces much smaller than the other cards (half a card is card-shaped). Split among the candidates,
+  before the group rule (a pair lost to its cards' picture frames) and before the neighbour proposals (the
+  third of three touching is proposed by the pieces). Cropper: **✂** splits an outline in two.
+- **Zoom-in code reader** (`vision/codeStrip.js` pure, `scan/codes.js`): the code line is cut straight out
+  of the original photo (perspective map of the card, one cubic resampling, capitals ~32 px), found in its
+  window by its text, evened out (CLAHE on the darkest channel); the number is picked out of the line by its
+  marks (`numberSpan`: past the boxed regulation mark and set code) and read four ways, digits only; the
+  bottom right too (old cards). Sent as `codes`; `findNumber` counts a number only when two or more reads
+  agree on it and its total is a real set total; a number only they give never makes 'high' without the
+  name agreeing (the M2 lesson). Used by the Add page, the scanner (also turned round) and the benchmark.
+  Close-ups are read at up to 3200 px.
+- Benchmark (`npm run bench:scan`): new `synthetic-touching` group (the owner's layout, three in a row, a pair
+  alone). Touching cards found each on its own 50% → 88% (target 90%: the miss is an outline running over a
+  gap onto the next card, not a merge); the other groups unchanged. Cards read correctly 82% (before the code reader) → **93%**,
+  numbers read right 59% → 73%, confident but wrong 0, median read 1.6 → 1.2 s. Blurred photos still 0%.
+- Tests: `split.test.js`, `codeStrip.test.js`, `scanLive.test.js`, identify (`codes` agreement), e2e (✂ Split,
+  an upright hand-held fake camera).
