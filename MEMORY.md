@@ -73,7 +73,7 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - PRs target `main` (CodeRabbit skips PRs to other branches).
 
 ## Current state (2026-12-02)
-- `main` has PRs #1–#53. **Plan: `docs/ROADMAP.md`** (M0–M2 done; Phase 65: reading 93%).
+- `main` has PRs #1–#54. **Plan: `docs/ROADMAP.md`** (M0–M2 done; reading 93%; D: map v2 planned).
 - **Real sizes** (Phase 46): `server/species.js` + `speciesData.json` (PokéAPI, `scripts/species-build.mjs`);
   `js/creature/body.js` (pure: mode, pace, gaits, `displayHeight` sizes) + `life.js` (`autoRig`, `animate`, blink, flames).
 - Not verified live: eBay Insights API (needs approval), PokemonPriceTracker (owner's key).
