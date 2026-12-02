@@ -22,6 +22,7 @@ import { createEffects, MIRROR_GLSL, planarMirror } from './postfx.js';
 import { buildNature } from '../sanctuary/nature.js';
 import { planNature } from '../sanctuary/natureLayout.js';
 import { HABITATS } from '../sanctuary/zoo.js';
+import { buildPaths, WIDTH as PATH_WIDTH } from '../sanctuary/paths.js';
 import { addGroundLayers, hdScenery } from './hdScenery.js';
 
 const QUALITY_KEY = 'pokedex.battleGraphics';
@@ -205,10 +206,44 @@ export function liftLineDistance(x, z) {
   return Math.hypot(x - base.x - dx * k, z - base.z - dz * k);
 }
 
+// The Sanctuary's dirt paths (sanctuary/paths.js): from the plaza to every habitat's sign, the ski lift
+// and into the forest. (The shore is found on the land before the hills: they stay away from the lake.)
+const shoreBeforeHills = (() => {
+  let sum = 0;
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
+    let d = LAKE.r * 0.5;
+    while (d < LAKE.r * 1.6 && rawHeight(LAKE.x + Math.cos(a) * d, LAKE.z + Math.sin(a) * d) < LAKE.level) d += 0.1;
+    sum += d;
+  }
+  return sum / 32;
+})();
+export const PATHS = buildPaths({ habitats: HABITATS, shore: shoreBeforeHills, liftBase: LIFT.base, liftPad: LIFT.pad });
+/** Metres to the nearest dirt path's middle; and 1 on a path, fading to 0 at its edge. Pure. */
+export const pathDistance = PATHS.distance;
+export const pathMask = PATHS.mask;
+export { PATH_WIDTH };
+
 /**
- * The land, one surface from the arena to the peaks: flat around the arena, a softly uneven meadow,
- * rolling hills, then ridged mountains far out; with a hollow for the lake, and flat pads for the ski
- * lift's two stations.
+ * Gentle hills in the meadow round the plaza (28–142 m out): they only rise (2.5 m or so, never steeper
+ * than about 17°) and lie down near the lake, the ski lift, the habitats' middles and the paths. Pure.
+ */
+export function meadowHills(x, z) {
+  const d = Math.hypot(x, z);
+  if (d < 28 || d > 142) return 0;
+  let keep = smooth(28, 52, d) * (1 - smooth(116, 142, d))
+    * smooth(SHORE_SAND, SHORE_SAND + 22, lakeDistance(x, z)) * smooth(10, 34, liftLineDistance(x, z));
+  if (keep <= 0) return 0;
+  for (const h of HABITATS) if (h.id !== 'meadow') keep *= smooth(h.r * 0.6, h.r * 1.7, Math.hypot(x - h.x, z - h.z));
+  if (keep <= 0) return 0;
+  keep *= 0.35 + 0.65 * smooth(PATH_WIDTH, PATH_WIDTH + 12, PATHS.distance(x, z)); // (lower where a path crosses)
+  return Math.max(0, fbm(x * 0.011 + 21.7, z * 0.011 - 5.3, 3) - 0.38) * 11 * keep;
+}
+
+/**
+ * The land, one surface from the arena to the peaks: flat around the arena, a softly uneven meadow with
+ * gentle hills, rolling ground, then ridged mountains far out; with a hollow for the lake, and flat pads
+ * for the ski lift's two stations.
  */
 export function terrainHeight(x, z, flat = 16) {
   let h = rawHeight(x, z, flat);
@@ -216,7 +251,61 @@ export function terrainHeight(x, z, flat = 16) {
     const d = Math.hypot(x - s.x, z - s.z);
     if (d < LIFT.pad * 2.4) h += (s.y - h) * (1 - smooth(LIFT.pad, LIFT.pad * 2.4, d));
   }
-  return h;
+  return h + meadowHills(x, z);
+}
+
+/**
+ * The dirt paths drawn on the ground: a strip along each path's line, draped on the land (`heightAt`, the
+ * mesh as drawn) a few cm up, faded out at both edges (vertex alpha), UVs in metres / `tile`. One mesh.
+ */
+export function pathStrips(lines, heightAt, { width = PATH_WIDTH * 1.3, tile = 5, across = 6 } = {}) {
+  const pos = [];
+  const col = [];
+  const uv = [];
+  const index = [];
+  for (const { points } of lines) {
+    // Resample every metre along the line (a smooth drape over the ground's bumps).
+    const pts = [];
+    for (let i = 0; i < points.length - 1; i++) {
+      const [ax, az] = points[i];
+      const [bx, bz] = points[i + 1];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+      for (let k = 0; k < n; k++) pts.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+    }
+    pts.push(points[points.length - 1]);
+    const start = pos.length / 3;
+    let run = 0;
+    pts.forEach(([x, z], i) => {
+      const [px, pz] = pts[Math.max(0, i - 1)];
+      const [nx, nz] = pts[Math.min(pts.length - 1, i + 1)];
+      const len = Math.hypot(nx - px, nz - pz) || 1;
+      const sx = -(nz - pz) / len;
+      const sz = (nx - px) / len;
+      if (i > 0) run += Math.hypot(x - px, z - pz);
+      const ends = Math.min(1, i / 3, (pts.length - 1 - i) / 3); // (fading in at both ends too)
+      for (let j = 0; j <= across; j++) {
+        const o = (j / across - 0.5) * 2 * width;
+        const vx = x + sx * o;
+        const vz = z + sz * o;
+        pos.push(vx, heightAt(vx, vz) + 0.04, vz);
+        const edge = 1 - smooth(width * 0.45, width, Math.abs(o));
+        col.push(1, 1, 1, edge * ends);
+        uv.push(vx / tile, vz / tile);
+      }
+      if (i > 0) {
+        const a = start + (i - 1) * (across + 1);
+        const b = start + i * (across + 1);
+        for (let j = 0; j < across; j++) index.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
+      }
+    });
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /** The land mesh: 800 m a side, laid 3 cm low; fewer segments on phones (about 4.4 m apart, 2.4 m on desktops). */
@@ -254,7 +343,7 @@ export function meshHeight(x, z, segments = 340) {
  * patches, sand at the lake shore, rock on steep slopes and high up, snow on the peaks.
  * The reference's colours are display (sRGB) values.
  */
-function paintTerrain(geo, dark) {
+function paintTerrain(geo, dark, pathAt = null) {
   const pos = geo.attributes.position;
   const nor = geo.attributes.normal;
   const colors = new Float32Array(pos.count * 3);
@@ -265,6 +354,7 @@ function paintTerrain(geo, dark) {
   const rock = dark ? srgb(0.33, 0.31, 0.36) : srgb(0.38, 0.39, 0.40);
   const snow = dark ? srgb(0.88, 0.80, 0.90) : srgb(0.93, 0.95, 0.99);
   const sand = srgb(0.58, 0.53, 0.40);
+  const trodden = dark ? srgb(0.27, 0.22, 0.16) : srgb(0.40, 0.32, 0.21); // the dirt paths (the Sanctuary)
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -273,6 +363,7 @@ function paintTerrain(geo, dark) {
     const ny = nor.getY(i);
     c.copy(meadowA).lerp(meadowB, fbm(x * 0.05, z * 0.05, 3));
     c.lerp(dirt, smooth(0.6, 0.8, fbm(x * 0.02 + 40, z * 0.02, 4)) * 0.28); // a few worn patches, not bald ones
+    if (pathAt) c.lerp(trodden, pathAt(x, z) * 0.9);
     if (lakeDistance(x, z) < LAKE.r * 1.6) c.lerp(sand, smooth(0.15, -0.6, y));
     // Rock: layered in bands (strata), darker on the steepest faces and in the gullies.
     const strata = 0.5 + 0.5 * Math.sin(y * 0.55 + fbm(x * 0.03, z * 0.03, 3) * 5);
@@ -1209,6 +1300,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   let air = null;
   let woods = null;
   let nature = null; // the Sanctuary's stylized nature (sanctuary/nature.js)
+  let pathMat = null; // the dirt paths' surface (dressed in the photo soil on High and Standard)
   let natureReady = false;
   let trees = null;
   let mistBanks = null;
@@ -1253,8 +1345,9 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   const gp = groundGeo.attributes.position;
   for (let i = 0; i < gp.count; i++) gp.setY(i, terrainHeight(gp.getX(i), gp.getZ(i)) - 0.03);
   groundGeo.computeVertexNormals();
-  paintTerrain(groundGeo, dark);
-  addGroundLayers(groundGeo, { inLake: (x, z) => lakeDistance(x, z) < LAKE.r * 1.6, noise: (x, z) => fbm(x, z, 3) });
+  const onPath = mode === 'sanctuary' ? pathMask : null; // (the dirt paths are the Sanctuary's)
+  paintTerrain(groundGeo, dark, onPath);
+  addGroundLayers(groundGeo, { inLake: (x, z) => lakeDistance(x, z) < LAKE.r * 1.6, noise: (x, z) => fbm(x, z, 3), path: onPath });
   const groundMat = new THREE.MeshStandardMaterial({ map: track(speckleTexture()), vertexColors: true, roughness: 0.95 });
   // Rippling light (caustics) on the lake floor.
   addCaustics(groundMat, time, { strength: 0.8, mask: `clamp((${LAKE.level.toFixed(2)} - 0.05 - cw.y) / 0.9, 0.0, 1.0)` });
@@ -1327,7 +1420,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   scene.add(trees);
   bigSurfaces.push(trees);
 
-  woods = forest(1400, { minR: 40, maxR: 190, dark, leaves, clear: mode === 'sanctuary' ? (x, z) => liftLineDistance(x, z) < 9 : null });
+  woods = forest(1400, { minR: 40, maxR: 190, dark, leaves, clear: mode === 'sanctuary' ? (x, z) => liftLineDistance(x, z) < 9 || pathDistance(x, z) < PATH_WIDTH + 2 : null });
   scene.add(woods);
   bigSurfaces.push(woods);
   // The Sanctuary's forest, plants, rocks and grass clumps (Quaternius' Stylized Nature MegaKit, CC0;
@@ -1339,13 +1432,25 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
       || lakeDistance(x, z) < SHORE_SAND + r
       || liftLineDistance(x, z) < 8.5 + r
       || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 9 + r)
-      || HABITATS.some((h) => h.id !== 'meadow' && Math.hypot(x - h.x, z - h.z) < h.r * (h.id === 'woods' ? 0.55 : 0.85) + r);
+      || HABITATS.some((h) => h.id !== 'meadow' && Math.hypot(x - h.x, z - h.z) < h.r * (h.id === 'woods' ? 0.55 : 0.85) + r)
+      || pathDistance(x, z) < PATH_WIDTH + 1 + r; // (the paths stay open)
     // (Grass grows right up to the plaza's edge and round the habitats; only the water and the lift pads stay bare.)
     const grassClear = (x, z, r) => Math.hypot(x, z) < fieldR + 0.6 + r || lakeDistance(x, z) < LAKE.r * 1.35 + r
-      || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r);
+      || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r)
+      || pathDistance(x, z) < PATH_WIDTH * 0.8 + r;
     const groundSegments = terrainSegments();
     const groundAt = (x, z) => meshHeight(x, z, groundSegments);
-    nature = buildNature(planNature({ heightAt: groundAt, clear }), { renderer, heightAt: groundAt, clear: grassClear, dark });
+    // The dirt paths' surface (paths.js): trodden earth draped on the ground, soft at the edges.
+    pathMat = new THREE.MeshStandardMaterial({
+      map: track(noiseTexture({ base: dark ? '#5a4a3a' : '#8a7154', tones: dark ? ['#4a3c2e', '#6b5a46'] : ['#76603f', '#9c8463', '#6d5a3e'], seed: 31, blotches: 1200, specks: 12000 })),
+      vertexColors: true, transparent: true, depthWrite: false, roughness: 1,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const strips = new THREE.Mesh(track(pathStrips(PATHS.lines, groundAt)), pathMat);
+    strips.receiveShadow = true;
+    strips.renderOrder = 1;
+    scene.add(strips);
+    nature = buildNature(planNature({ heightAt: groundAt, clear, paths: PATHS.lines }), { renderer, heightAt: groundAt, clear: grassClear, dark });
     nature.group.visible = false;
     scene.add(nature.group);
     // Ready: its shaders built in the background first (they'd stall the frame it appeared in), then shown;
@@ -1379,7 +1484,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     tile: 56,
     ground: meshGroundTexture(groundGeo, 800, segments, (x, z, y) => {
       if (y < LAKE.level + 0.2 || lakeDistance(x, z) < SHORE_SAND || Math.hypot(x, z) < fieldR + 0.8) return 0;
-      return 1 - smooth(26, 40, y);
+      return (1 - smooth(26, 40, y)) * (1 - pathMask(x, z)); // (and none on the dirt paths)
     }),
   } : null;
   if (follow) disposables.push(follow.ground.tex);
@@ -1415,6 +1520,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     ground: ground?.material ?? null, stoneMat, boulders, trees, sand: stadium?.sandMaterial ?? null,
     envSlot: look?.stars ? null : dark ? 'sky-sunset' : 'sky-day',
   });
+  if (pathMat) hd.soil(pathMat);
 
   // Rain, snow or sand round the camera (the sky, fog and lights were tinted above).
   const weatherFx = buildWeather(weather, { scene, camera, dot: dotTex });

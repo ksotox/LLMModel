@@ -1103,3 +1103,14 @@ check the real services with `npm run check:live`.
   (`tests/stability.test.js`).
 - Dry hollows aren't water any more: only the lake (`inLakeWater`).
 
+## Phase 64: Dirt paths and gentle hills
+- The owner asked for dirt paths and hills on the map.
+- `sanctuary/paths.js` (pure): one layout of worn trails from the plaza to every habitat's sign, the ski
+  lift's pad and two trails out into the forest, with a gentle wiggle; `distance`/`mask` lookups (8 m grid).
+  Everything uses it: the ground is painted dirt along them (vertex paint and the photo soil layer), a draped
+  strip (`pathStrips`, soft edges, photo soil on Standard and High) gives them crisp edges, grass blades and
+  clumps, trees, rocks and habitat props keep off them, and stepping stones lie along them.
+- `meadowHills` in `terrainHeight`: gentle hills 28–142 m out (up to about 2.9 m, never steeper than about
+  18°), only rising, lying down near the lake, the lift, the habitats' middles and the paths.
+- `tests/paths.test.js`: every path's line, ends and dryness; hills only rise and stay gentle; nothing on a path.
+

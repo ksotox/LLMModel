@@ -65,7 +65,7 @@ const grove = (model, x, z) => {
 };
 
 /** The plan for the whole Sanctuary. Pure: the same inputs give the same plan. */
-export function planNature({ heightAt, clear = () => false, seed = 4242 } = {}) {
+export function planNature({ heightAt, clear = () => false, seed = 4242, paths = null } = {}) {
   const r = rng(seed);
   const trees = [];
   const plants = [];
@@ -131,22 +131,37 @@ export function planNature({ heightAt, clear = () => false, seed = 4242 } = {}) 
     if (clear(x, z, 1.5 * scale) || steep(x, z) || heightAt(x, z) > NATURE.snowline) continue; // none up on the snowy peaks
     rocks.push(at(r() < 0.5 ? 'Rock_Medium_1' : 'Rock_Medium_2', x, z, scale, 0.4 * scale));
   }
-  // ---- stepping-stone paths from the plaza: towards the woods, the lift and the lake ----
-  const path = (x0, z0, x1, z1, wiggle) => {
-    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.2);
-    for (let k = 0; k <= n; k++) {
-      const t = k / n;
-      const side = Math.sin(t * 9 + x0) * wiggle;
-      const dx = (z1 - z0) / Math.hypot(x1 - x0, z1 - z0);
-      const dz = -(x1 - x0) / Math.hypot(x1 - x0, z1 - z0);
-      const x = x0 + (x1 - x0) * t + dx * side;
-      const z = z0 + (z1 - z0) * t + dz * side;
-      stones.push({ model: r() < 0.85 ? 'RockPath_Round_Wide' : 'Pebble_Round_1', x, y: heightAt(x, z) + 0.02, z, scale: 0.7 + r() * 0.15, turn: r() * Math.PI * 2 });
+  // ---- stepping stones: here and there along the dirt paths (paths.js), or three short runs without them ----
+  if (paths) {
+    for (const line of paths) {
+      for (let i = 1; i < line.points.length; i++) {
+        const [x0, z0] = line.points[i - 1];
+        const [x1, z1] = line.points[i];
+        for (const t of [0.2, 0.7]) {
+          if (r() > 0.45) continue;
+          const x = x0 + (x1 - x0) * t + (r() - 0.5) * 0.8;
+          const z = z0 + (z1 - z0) * t + (r() - 0.5) * 0.8;
+          stones.push({ model: r() < 0.8 ? 'RockPath_Round_Wide' : 'Pebble_Round_1', x, y: heightAt(x, z) + 0.02, z, scale: 0.6 + r() * 0.2, turn: r() * Math.PI * 2 });
+        }
+      }
     }
-  };
-  path(-20, -2, -38, -9, 1.4);
-  path(20, 1, 54, 4, 1.5);
-  path(-6, 19, -24, 26, 1.2);
+  } else {
+    const run = (x0, z0, x1, z1, wiggle) => {
+      const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 1.2);
+      for (let k = 0; k <= n; k++) {
+        const t = k / n;
+        const side = Math.sin(t * 9 + x0) * wiggle;
+        const dx = (z1 - z0) / Math.hypot(x1 - x0, z1 - z0);
+        const dz = -(x1 - x0) / Math.hypot(x1 - x0, z1 - z0);
+        const x = x0 + (x1 - x0) * t + dx * side;
+        const z = z0 + (z1 - z0) * t + dz * side;
+        stones.push({ model: r() < 0.85 ? 'RockPath_Round_Wide' : 'Pebble_Round_1', x, y: heightAt(x, z) + 0.02, z, scale: 0.7 + r() * 0.15, turn: r() * Math.PI * 2 });
+      }
+    };
+    run(-20, -2, -38, -9, 1.4);
+    run(20, 1, 54, 4, 1.5);
+    run(-6, 19, -24, 26, 1.2);
+  }
   return { trees, plants, rocks, stones };
 }
 

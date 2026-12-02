@@ -86,10 +86,10 @@ export function modelSet(slot) {
  * (grass is the rest). `ny`: the surface normal's up component; `lake`: whether it's by the lake;
  * `n1`, `n2`: noise in 0–1 for patchiness.
  */
-export function groundWeights({ y, ny, lake = false, n1 = 0.5, n2 = 0.5 }) {
+export function groundWeights({ y, ny, lake = false, n1 = 0.5, n2 = 0.5, path = 0 }) {
   const smooth = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   return {
-    soil: smooth(0.6, 0.8, n1) * 0.3,
+    soil: Math.max(smooth(0.6, 0.8, n1) * 0.3, path * 0.95), // (a dirt path: bare soil)
     sand: lake ? smooth(0.15, -0.6, y) : 0,
     rock: Math.max(smooth(0.86, 0.66, ny), smooth(17, 32, y) * 0.85),
     snow: smooth(42, 60, y + n2 * 12) * smooth(0.45, 0.78, ny),
