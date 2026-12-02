@@ -123,7 +123,9 @@ export function qualityOf(canvas, sourceWidth) {
   small.height = Math.round((canvas.height * 360) / canvas.width);
   const ctx = small.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(canvas, 0, 0, small.width, small.height);
-  return cardQuality(ctx.getImageData(0, 0, small.width, small.height), { sourceWidth });
+  const quality = cardQuality(ctx.getImageData(0, 0, small.width, small.height), { sourceWidth });
+  small.width = small.height = 0; // (freed at once: phones cap a page's canvas memory)
+  return quality;
 }
 
 /**

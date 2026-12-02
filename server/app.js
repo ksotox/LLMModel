@@ -14,6 +14,7 @@ import { direction, gradeFromTitle, listingMatchesCard, soldStats } from './sold
 import { createAuth, hashPassword, checkPassword, publicUser, validateProfile, visitorKey } from './auth.js';
 import { CONDITIONS, openDb, PACK_KINDS, STATUSES, VARIANTS } from './db.js';
 import { identifyCard } from './identify.js';
+import { gzipStatic } from './gzipStatic.js';
 import { createGradingRouter, initializeGradingTable, sweepGradingOrphans } from './grading/router.js';
 import { createTrainersRouter } from './trainers.js';
 import { SET_CODES } from './setCodes.js';
@@ -430,7 +431,8 @@ export function createApp({
   app.use('/api/trainers', createTrainersRouter({ dataDir })); // the Sanctuary's own trainer models (kept private)
   app.use('/media/uploads', express.static(path.join(dataDir, 'uploads'), { maxAge: '30d', immutable: true }));
   app.use('/media/official', express.static(dirs.official, { maxAge: '30d' }));
-  for (const [url, dir] of Object.entries(VENDOR)) app.use(url, express.static(dir, { maxAge: '30d' }));
+  // (Big scripts gzipped: OpenCV, three.js and the rest load several times faster on a phone.)
+  for (const [url, dir] of Object.entries(VENDOR)) app.use(url, gzipStatic(dir), express.static(dir, { maxAge: '30d' }));
   app.use(express.static(PUBLIC_DIR));
 
   // ---- profiles and signing in ----
@@ -582,7 +584,10 @@ export function createApp({
   // Work out which card a photo shows from the text the browser read off it (see public/js/ocr.js).
   app.post('/api/identify', async (req, res) => {
     const texts = (v) => (Array.isArray(v) ? v : []).filter((t) => typeof t === 'string').slice(0, 12).map((t) => t.slice(0, 200));
-    const result = await identifyCard(catalog, { names: texts(req.body?.names), lines: texts(req.body?.lines) });
+    // The zoom-in code reader's reads: { text, conf (0–100), kind ('line' or 'digits') }.
+    const codes = (Array.isArray(req.body?.codes) ? req.body.codes : []).filter((c) => typeof c?.text === 'string').slice(0, 16)
+      .map((c) => ({ text: c.text.slice(0, 120), conf: Math.max(0, Math.min(100, Number(c.conf) || 0)), kind: c.kind === 'digits' ? 'digits' : 'line' }));
+    const result = await identifyCard(catalog, { names: texts(req.body?.names), lines: texts(req.body?.lines), codes });
     const owned = store.ownedCounts(result.candidates.map((c) => c.tcgId), req.user.id);
     const withOwned = (c) => c && { ...c, owned: owned[c.tcgId] ?? 0 };
     res.json({ ...result, match: withOwned(result.match), candidates: result.candidates.map(withOwned) });

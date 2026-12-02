@@ -5,6 +5,7 @@
 import { findCards, warpCard } from '/js/vision.js';
 import { cutCard } from '/js/images.js';
 import { readCardText } from '/js/ocr.js';
+import { readCodes } from '/js/scan/codes.js';
 import { matchQuads, sameCard } from './metrics.js';
 import { asImage, cardFaces, drawScene, sceneList } from './synth.js';
 
@@ -15,11 +16,17 @@ const loadImage = (src) => new Promise((resolve, reject) => {
   img.src = src;
 });
 
-async function identify(canvas) {
-  const text = await readCardText(canvas);
-  const res = await fetch('/api/identify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(text) });
+async function ask(readings) {
+  const res = await fetch('/api/identify', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(readings) });
   return res.ok ? res.json() : { match: null, confidence: 'low' };
 }
+async function identify(canvas, codes = []) {
+  return ask({ ...(await readCardText(canvas)), codes });
+}
+const sure = (r) => Boolean(r.match && r.confidence === 'high');
+/** The printed number of a labelled card ("066" from "sv02-066"), or null. */
+const labelNumber = (card) => card.tcgIds?.[0]?.match(/-(\d+)$/)?.[1] ?? null;
+const sameNumberAs = (truth, read) => Boolean(truth && read && Number(truth) === Number(String(read).replace(/\D/g, '')));
 
 /** Score one photo: detection against the labels, then reading each card that was found. */
 async function scorePhoto({ name, group, img, cards }, { read, tolerance }) {
@@ -58,14 +65,21 @@ async function scorePhoto({ name, group, img, cards }, { read, tolerance }) {
         ctx.drawImage(c, 0, 0);
         return t;
       };
-      let result = await identify(canvas);
+      const readings = await readCardText(canvas);
+      const first = await ask(readings);
+      let result = first;
+      // The zoom-in code reader on the photo itself (scan/codes.js), as the app does when it isn't sure.
+      // Always run here, to measure how often it gets the number right against the ordinary readings.
+      const codes = await readCodes(img, found[p.found]).catch((err) => { console.warn('Code reader failed on', name, err); return []; });
+      const zoomed = codes.length ? await ask({ ...readings, codes }) : first;
+      if (!sure(result) && zoomed.match && (!result.match || sure(zoomed))) result = zoomed;
       for (const grow of [0.008, 0]) {
-        if (result.match && result.confidence === 'high') break;
-        const other = await identify(await warpCard(img, found[p.found], { width: canvas.width, grow }));
+        if (sure(result)) break;
+        const other = await identify(await warpCard(img, found[p.found], { width: canvas.width, grow }), codes);
         if (other.match && (!result.match || (other.confidence === 'high' && result.confidence !== 'high'))) result = other;
       }
       if (!result.match) {
-        const other = await identify(turn(canvas));
+        const other = await identify(turn(canvas), await readCodes(img, found[p.found], { flipped: true }).catch(() => []));
         if (other.match) result = other;
       }
       reads.push({
@@ -73,6 +87,9 @@ async function scorePhoto({ name, group, img, cards }, { read, tolerance }) {
         got: result.match ? `${result.match.name} (${result.match.tcgId})` : null,
         correct: sameCard(cards[p.truth], result.match),
         confidence: result.confidence,
+        // The number as read: from the ordinary readings alone, and with the zoomed reads.
+        numberPlain: sameNumberAs(labelNumber(cards[p.truth]), first.read?.number),
+        numberZoomed: sameNumberAs(labelNumber(cards[p.truth]), zoomed.read?.number),
         ms: performance.now() - r0,
       });
     }

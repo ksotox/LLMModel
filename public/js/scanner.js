@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { h, clear, toast, VARIANT_LABELS, confirmDialog } from './ui.js';
-import { findCards } from './vision.js';
+import { findCards, findCardsIn, warmUpCardFinder } from './vision.js';
+import { detectionSize, heldStill, toPicture, zoomRect } from './scan/live.js';
 import { loadImage, cutCard, canvasToBlob } from './images.js';
 import { recognizeCut } from './scan/recognize.js';
 import { printingFields, PRINTING_DEFAULTS } from './printing.js';
@@ -70,11 +71,28 @@ export async function renderScanner(root, meta, navigate) {
     } catch (err) { message.textContent = err.message; }
     finally { busy = false; upload.value = ''; controls(); }
   } });
+  // Zoom: the camera's own (optical or sensor) zoom where it offers one, else a digital zoom that reads
+  // the middle of the full-resolution picture (both show the card's small print bigger).
+  let digital = 1;
+  const zoomSlider = h('input', { type: 'range', min: 1, max: 1, step: 0.1, value: 1, 'aria-label': 'Camera zoom', oninput: async () => {
+    const track = stream?.getVideoTracks()[0]; if (!track) return;
+    try { await track.applyConstraints({ advanced: [{ zoom: Number(zoomSlider.value) }] }); } catch { /* not this camera */ }
+  } });
+  const zoomBox = h('label.scan-zoom', { hidden: true }, 'Zoom ', zoomSlider);
+  const zoomDigital = h('select', { 'aria-label': 'Zoom', onchange: () => { digital = Number(zoomDigital.value); camera.style.setProperty('--zoom', String(digital)); previousQuads = []; } },
+    [1, 1.5, 2, 3].map((z) => h('option', { value: z }, `${z}×`)));
+  const zoomDigitalBox = h('label.scan-zoom', { hidden: true }, 'Zoom ', zoomDigital);
+  const debugOn = /[?&#]debug\b/.test(location.search + location.hash);
+  const debugLine = h('p.muted.scan-debug', { hidden: !debugOn });
   const torch = h('button.btn', { hidden: true, onclick: async () => {
     const track = stream?.getVideoTracks()[0]; if (!track) return;
     try { await track.applyConstraints({ advanced: [{ torch: !track.getSettings().torch }] }); }
     catch { toast('This camera cannot switch its light.', 'error'); }
   } }, 'Camera light');
+  // The card finder (OpenCV) starts loading now, not on the first camera frame.
+  let finderReady = false;
+  warmUpCardFinder().then((ok) => { finderReady = ok; });
+  let previousQuads = [];
   let persistVersion = 0;
   const persist = async () => {
     const version = ++persistVersion; root.dataset.sessionSaved = 'false';
@@ -90,7 +108,7 @@ export async function renderScanner(root, meta, navigate) {
     active = false; camera.classList.remove('active'); idle.hidden = false; generation++; clearTimeout(timer);
     stream?.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null;
     overlay.getContext('2d').clearRect(0, 0, overlay.width, overlay.height);
-    torch.hidden = true; previous = []; stableSince = 0; controls();
+    torch.hidden = true; zoomBox.hidden = true; zoomDigitalBox.hidden = true; previous = []; previousQuads = []; stableSince = 0; controls();
   }
   async function startCamera() {
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
@@ -103,54 +121,95 @@ export async function renderScanner(root, meta, navigate) {
       if (disposed || version !== generation) { acquired.getTracks().forEach((t) => t.stop()); return; }
       stream = acquired; video.srcObject = stream; await video.play();
       active = true; camera.classList.add('active'); idle.hidden = true;
-      torch.hidden = !stream.getVideoTracks()[0].getCapabilities?.().torch;
-      message.textContent = 'Hold steady. Amber outlines need review; green outlines have a reviewed match. Repeated sightings do not add copies.';
+      const caps = stream.getVideoTracks()[0].getCapabilities?.() ?? {};
+      torch.hidden = !caps.torch;
+      if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+        Object.assign(zoomSlider, { min: caps.zoom.min, max: Math.min(caps.zoom.max, 10), step: caps.zoom.step || 0.1, value: stream.getVideoTracks()[0].getSettings?.().zoom ?? caps.zoom.min });
+        zoomBox.hidden = false;
+      } else zoomDigitalBox.hidden = false;
+      message.textContent = finderReady ? 'Looking for cards… Amber outlines need review; green ones have a reviewed match.' : 'Loading the card finder (the first time only takes a little while)…';
       controls(); tick();
     } catch (err) { stopCamera(); message.textContent = `Camera unavailable: ${err.message}. Use Upload deck photos below.`; }
   }
-  function draw(quads, states, img) {
-    overlay.width = img.naturalWidth; overlay.height = img.naturalHeight;
-    const ctx = overlay.getContext('2d'); ctx.lineWidth = Math.max(3, overlay.width / 250);
+  /** The outlines over the camera picture (in its pixels; the overlay is laid over the video the same way). */
+  function draw(quads, states = []) {
+    const w = video.videoWidth || overlay.width;
+    const hgt = video.videoHeight || overlay.height;
+    if (overlay.width !== w || overlay.height !== hgt) { overlay.width = w; overlay.height = hgt; }
+    const ctx = overlay.getContext('2d');
+    ctx.clearRect(0, 0, overlay.width, overlay.height);
+    // About 3 screen pixels wide, however big the camera picture is.
+    ctx.lineWidth = Math.max(2, (3 * overlay.width) / (overlay.clientWidth || overlay.width));
+    ctx.lineJoin = 'round';
     quads.forEach((q, i) => { ctx.strokeStyle = states[i] ? '#16a34a' : '#f59e0b'; ctx.beginPath(); q.forEach((p, j) => j ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.stroke(); });
+  }
+  // Reused canvases: a small one the finder works on every frame, a full-size one only when reading.
+  const small = document.createElement('canvas');
+  const full = document.createElement('canvas');
+  /** The camera picture at full resolution (as an image the card cutter accepts). */
+  function grabFull() {
+    if (full.width !== video.videoWidth || full.height !== video.videoHeight) { full.width = video.videoWidth; full.height = video.videoHeight; }
+    full.getContext('2d').drawImage(video, 0, 0);
+    full.naturalWidth = full.width;
+    full.naturalHeight = full.height;
+    return full;
   }
   async function tick() {
     if (!active || disposed) return;
-    if (busy) { timer = setTimeout(tick, 400); return; }
+    if (busy) { timer = setTimeout(tick, 200); return; }
     busy = true; controls(); const version = generation;
-    let img;
+    const started = performance.now();
+    let found = 0;
+    let where = '';
     try {
-      if (!video.videoWidth) return;
-      const frame = document.createElement('canvas'); frame.width = video.videoWidth; frame.height = video.videoHeight;
-      frame.getContext('2d').drawImage(video, 0, 0);
-      img = await loadImage(await canvasToBlob(frame, 'frame.jpg'));
-      await scanImage(img, version, true);
-    } catch (err) { if (!disposed && version === generation) message.textContent = `Scan paused: ${err.message}`; }
-    finally {
-      if (img) URL.revokeObjectURL(img.objectUrl);
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return;
+      // The finder works on a small copy of the camera picture (or of its zoomed middle), drawn straight
+      // from the video: no full-size frame, no JPEG round trip.
+      const view = zoomRect(vw, vh, digital);
+      const size = detectionSize(view.width, view.height);
+      if (small.width !== size.width || small.height !== size.height) { small.width = size.width; small.height = size.height; }
+      const sctx = small.getContext('2d', { willReadFrequently: true });
+      sctx.drawImage(video, view.x, view.y, view.width, view.height, 0, 0, size.width, size.height);
+      if (!finderReady) message.textContent = 'Loading the card finder (the first time only takes a little while)…';
+      const quads = toPicture(await findCardsIn(sctx.getImageData(0, 0, size.width, size.height), { minArea: 0.012, where: (w) => { where = w; } }), view.width / size.width, view);
+      if (!finderReady) { finderReady = true; message.textContent = 'Looking for cards…'; }
+      found = quads.length;
+      if (disposed || version !== generation) return;
+      await scanLive(quads, version);
+    } catch (err) {
+      console.warn('Live scan:', err);
+      if (!disposed && version === generation) message.textContent = `Scan paused: ${err.message}`;
+    } finally {
       busy = false; controls();
-      if (active && version === generation) timer = setTimeout(tick, quick.checked ? 250 : 500);
+      if (debugOn) debugLine.textContent = `frame ${video.videoWidth}×${video.videoHeight} · ${found} outline${found === 1 ? '' : 's'} · ${Math.round(performance.now() - started)} ms · ${where || '…'}${digital > 1 ? ` · zoom ${digital}×` : ''}`;
+      if (active && version === generation) timer = setTimeout(tick, quick.checked ? 120 : 200);
     }
   }
-  async function scanImage(img, version, live) {
-    let quads = await findCards(img);
-    if (disposed || version !== generation) return;
-    if (live && quick.checked) {
-      if (!quads.length) { if (++gone >= 3) { lock = null; pending = null; } message.textContent = 'Hold a card inside the frame.'; overlay.getContext('2d').clearRect(0, 0, overlay.width, overlay.height); return; }
+  /** One live frame's outlines: drawn at once; read once they've held still for a moment. */
+  async function scanLive(quads, version) {
+    if (quick.checked) {
+      if (!quads.length) { if (++gone >= 3) { lock = null; pending = null; } message.textContent = 'Hold a card inside the frame.'; draw([]); previousQuads = []; return; }
       const area = (q) => Math.abs((q[1].x - q[0].x) * (q[3].y - q[0].y) - (q[1].y - q[0].y) * (q[3].x - q[0].x));
       gone = 0;
       quads = [quads.reduce((a, b) => (area(b) > area(a) ? b : a))]; // the card held up, not the ones behind it
     }
-    if (!quads.length) { message.textContent = 'No card outlines found. Move closer, leave space, or use Add cards to adjust a photo manually.'; previous = []; stableSince = 0; return; }
-    // Require two nearby observations and at least half a second at rest before OCR.
-    const centers = quads.map((q) => ({ x: q.reduce((s, p) => s + p.x, 0) / 4, y: q.reduce((s, p) => s + p.y, 0) / 4 }));
-    if (live) {
-      const steady = centers.length === previous.length && centers.every((p, i) => Math.hypot(p.x - previous[i].x, p.y - previous[i].y) < img.naturalWidth * .012);
-      previous = centers;
-      if (!steady) stableSince = Date.now();
-      draw(quads, [], img);
-      if (!steady || Date.now() - stableSince < 500) return;
-    }
-    if (live && quick.checked) { await quickRead(img, quads[0], version); return; }
+    if (!quads.length) { draw([]); message.textContent = 'Looking for cards… Move closer, leave a little space between cards, or zoom in.'; previousQuads = []; stableSince = 0; return; }
+    const steady = heldStill(previousQuads, quads);
+    previousQuads = quads;
+    draw(quads);
+    if (!steady) { stableSince = Date.now(); message.textContent = `Found ${quads.length} card${quads.length === 1 ? '' : 's'} · hold still…`; return; }
+    if (Date.now() - stableSince < 350) return;
+    const img = grabFull(); // the full-resolution picture, for reading the small print
+    if (quick.checked) { await quickRead(img, quads[0], version); return; }
+    await scanImage(img, version, true, quads);
+  }
+  /** Read the cards in `img` (a photo, or a live frame with its outlines `known` already found). */
+  async function scanImage(img, version, live, known = null) {
+    const quads = known ?? await findCards(img);
+    if (disposed || version !== generation) return;
+    if (!quads.length) { message.textContent = 'No card outlines found. Move closer, leave space, or use Add cards to adjust a photo manually.'; return; }
     const states = [];
     for (const [i, quad] of quads.entries()) {
       if (disposed || version !== generation || entries.length >= 300) break;
@@ -179,7 +238,7 @@ export async function renderScanner(root, meta, navigate) {
         elapsedMs: Math.round(performance.now() - started), variant: 'normal', ...PRINTING_DEFAULTS, quantity: 1, reviewed: false, saved: false });
       await persist(); renderTray();
     }
-    if (live) draw(quads, states, img);
+    if (live) draw(quads, states);
     message.textContent = entries.length >= 300 ? 'Session limit reached (300 distinct scans). Save or clear this session to continue.' : `Scan retained. ${repeatCount} repeated sightings ignored. Verify the card and finish before saving; add physical copies explicitly.`;
   }
   /** Quick add: read the card in view; add it once its readings agree, then wait for the next card. */
@@ -187,10 +246,10 @@ export async function renderScanner(root, meta, navigate) {
     const cut = await cutCard(img, quad, 'scan-card');
     if (disposed || version !== generation) return;
     const hash = artworkHash(cut.canvas);
-    if (lock && hashDistance(hash, lock) <= 12) { draw([quad], [true], img); message.textContent = 'Added. Show the next card.'; return; }
-    if (cut.quality.problems.length) { draw([quad], [], img); message.textContent = `Hold still, closer or out of the glare: ${cut.quality.problems.join(', ')}.`; return; }
+    if (lock && hashDistance(hash, lock) <= 12) { draw([quad], [true]); message.textContent = 'Added. Show the next card.'; return; }
+    if (cut.quality.problems.length) { draw([quad], []); message.textContent = `Hold still, closer or out of the glare: ${cut.quality.problems.join(', ')}.`; return; }
     if (!pending || hashDistance(pending.hash, hash) > 12) pending = { hash, readings: [] };
-    draw([quad], [], img);
+    draw([quad], []);
     message.textContent = pending.readings.length ? `Checking the match (reading ${pending.readings.length + 1})…` : 'Reading the card…';
     const started = performance.now();
     let recognized;
@@ -221,7 +280,7 @@ export async function renderScanner(root, meta, navigate) {
       status: confirmed ? `confirmed by ${verdict.votes} reading${verdict.votes === 1 ? '' : 's'}` : recognitionStatus(rec.result, img2),
       elapsedMs: Math.round(performance.now() - started), variant: 'normal', ...PRINTING_DEFAULTS, quantity: 1, reviewed: confirmed && autoCheck.checked, saved: false });
     if (confirmed) chime();
-    draw([quad], [confirmed], img);
+    draw([quad], [confirmed]);
     message.textContent = confirmed ? `Added ${match.name} (${match.setCode ?? ''} ${match.number ?? ''}). Show the next card.` : 'Not sure about this one: it is in the list to check. Show the next card.';
     await persist(); renderTray();
   }
@@ -286,7 +345,7 @@ export async function renderScanner(root, meta, navigate) {
   clear(root, h('div.page-head', h('h1', 'Scan a deck'), h('p.muted', 'Scan visible cards as you move across the table. Cards hidden in a stack cannot be read.')),
     h('section.panel', h('div.actions', h('label', 'Deck size ', target), counter),
       h('div.actions.scan-modes', h('label', quick, ' One card at a time (quick add)'), h('label', autoCheck, ' Tick matches that agree as checked')),
-      camera, h('div.actions', start, pause, torch), message,
+      camera, h('div.actions', start, pause, torch, zoomBox, zoomDigitalBox), message, debugLine,
       h('label.field', h('span', 'Upload deck photos'), upload)),
     h('section.panel', h('h2', 'Review your scan'), h('p.muted', 'Similar cards are held as one scan. Use + Copy for identical copies, or Separate printing for a copy with a different finish.'),
       h('div.actions', save, h('a.btn', { href: '#/' }, 'Collection'),

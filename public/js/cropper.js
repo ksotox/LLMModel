@@ -1,7 +1,9 @@
 // Modal editor for marking where each card is in a photo. Each card is a 4-corner outline that can be
-// drawn, moved, reshaped corner by corner (for tilted cards) and deleted.
+// drawn, moved, reshaped corner by corner (for tilted cards), split in two (two touching cards taken for
+// one) and deleted.
 
 import { gridQuads, wholeQuad } from './images.js';
+import { splitInTwo } from './vision/split.js';
 import { h, modal } from './ui.js';
 import { findCards } from './vision.js';
 
@@ -48,6 +50,16 @@ export function editQuads(img, quads, { title = 'Mark each card in the photo', d
         x.textContent = '×';
         del.append(x);
         g.append(del);
+        // Split: two touching cards outlined as one become two (cut across the long sides, in the middle).
+        const cut = svg('g', { class: 'crop-delete crop-split', 'data-index': i, 'data-action': 'split', role: 'button', 'aria-label': `Split card ${i + 1} in two` });
+        cut.append(svg('circle', { cx: q[1].x - handle * 5.2, cy: q[1].y + handle * 2, r: handle * 1.3, 'data-action': 'split', 'data-index': i }));
+        const scissors = svg('text', { x: q[1].x - handle * 5.2, y: q[1].y + handle * 2.6, 'font-size': handle * 1.7, 'text-anchor': 'middle', 'data-action': 'split', 'data-index': i });
+        scissors.textContent = '✂';
+        cut.append(scissors);
+        const tip = svg('title');
+        tip.textContent = 'Split in two (two cards touching)';
+        cut.append(tip);
+        g.append(cut);
         layer.append(g);
       });
       count.textContent = state.length === 1 ? '1 card' : `${state.length} cards`;
@@ -65,6 +77,12 @@ export function editQuads(img, quads, { title = 'Mark each card in the photo', d
       const t = e.target;
       if (t.dataset.action === 'delete') {
         state.splice(Number(t.dataset.index), 1);
+        render();
+        return;
+      }
+      if (t.dataset.action === 'split') {
+        const i = Number(t.dataset.index);
+        state.splice(i, 1, ...splitInTwo(state[i]));
         render();
         return;
       }
@@ -125,7 +143,7 @@ export function editQuads(img, quads, { title = 'Mark each card in the photo', d
       done.addEventListener('click', () => { result = state; closeModal(); });
       return h('div.crop-editor',
         h('h2', title),
-        h('p.muted', 'Drag on the photo to draw an outline. Drag a corner to fit it exactly to the card’s edge, or drag the inside to move it.'),
+        h('p.muted', 'Drag on the photo to draw an outline. Drag a corner to fit it exactly to the card’s edge, or drag the inside to move it. Two cards touching in one outline? Tap ✂ to split it.'),
         h('div.crop-toolbar',
           detect && h('button.btn', { type: 'button', onclick: autoDetect }, 'Auto-detect cards'),
           h('span.crop-grid', 'Split evenly:', cols, '×', rows,

@@ -90,6 +90,35 @@ try {
   await page.getByRole('button', { name: 'Start camera' }).click();
   await page.waitForFunction(() => document.querySelectorAll('.scan-card').length === 3, null, { timeout: 120000 });
   await page.getByRole('button', { name: 'Pause camera' }).click();
+  // A phone held upright: a portrait picture (the cards small in it) that wobbles a little, as in a hand.
+  console.log('Upright, hand-held live capture');
+  await page.waitForFunction(() => !document.querySelector('[aria-label="Upload deck photos"]').disabled);
+  await page.getByRole('button', { name: 'Clear session', exact: true }).click();
+  await page.getByRole('button', { name: 'Clear session', exact: true }).last().click();
+  await page.waitForFunction(() => document.querySelectorAll('.scan-card').length === 0);
+  await page.evaluate(() => {
+    const src = window.testCanvas;
+    const tall = document.createElement('canvas'); tall.width = 1512; tall.height = 2688;
+    const ctx = tall.getContext('2d');
+    let t = 0;
+    const paint = () => { t++; ctx.fillStyle = '#2b2b30'; ctx.fillRect(0, 0, tall.width, tall.height); ctx.drawImage(src, Math.sin(t) * 3, 588 + Math.cos(t * 1.3) * 3, 1512, 1134); };
+    paint();
+    window.tallTimer = setInterval(paint, 150);
+    navigator.mediaDevices.getUserMedia = async () => { const stream = tall.captureStream(4); window.testTrack = stream.getVideoTracks()[0]; return stream; };
+  });
+  await page.getByRole('button', { name: 'Start camera' }).click();
+  // Outlines are drawn on the camera picture (not just found)…
+  await page.waitForFunction(() => {
+    const o = document.querySelector('.scan-overlay');
+    if (!o?.width) return false;
+    const d = o.getContext('2d').getImageData(0, 0, o.width, o.height).data;
+    for (let i = 3; i < d.length; i += 4 * 97) if (d[i] > 0) return true;
+    return false;
+  }, null, { timeout: 120000 });
+  // …and the cards are read and added.
+  await page.waitForFunction(() => document.querySelectorAll('.scan-card').length === 3, null, { timeout: 180000 });
+  await page.getByRole('button', { name: 'Pause camera' }).click();
+  await page.evaluate(() => clearInterval(window.tallTimer));
   if (process.env.SCREENSHOTS) {
     for (const [name, width, dark] of [['desktop', 1440, false], ['phone', 390, false], ['phone-dark', 390, true]]) {
       await page.setViewportSize({ width, height: 900 }); await page.evaluate((d) => document.documentElement.dataset.theme = d ? 'dark' : 'light', dark);

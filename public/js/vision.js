@@ -40,9 +40,16 @@ function visionWorker() {
   return worker;
 }
 
-/** Start loading the card finder in the background (e.g. when the Add page opens). */
+let warming = null;
+/**
+ * Start loading the card finder in the background (e.g. when the Add or Scan page opens). Resolves
+ * true once it's ready (false if it couldn't load in the worker; finding then loads it in the page).
+ */
 export function warmUpCardFinder() {
-  visionWorker()?.call?.('warm', {}).catch(() => {});
+  if (warming) return warming;
+  const w = visionWorker();
+  warming = w?.call ? w.call('warm', {}, { timeout: 180000 }).then(() => true, (err) => { console.warn('Card finder (worker) unavailable:', err); return false; }) : Promise.resolve(false);
+  return warming;
 }
 
 /**
@@ -62,9 +69,33 @@ export async function findCards(img, { inPage = false, ...options } = {}) {
       return scale(await w.call('detect', { image: { data: image.data, width: image.width, height: image.height }, options }, { timeout: 90000 }));
     } catch (err) {
       if (err?.name === 'AbortError') throw err;
+      console.warn('Card finder worker failed; finding in the page from now on:', err);
       worker = false; // the worker failed (couldn't load, crashed): use the page from now on
     }
   }
   const { cv } = await loadOpenCV();
   return scale(detectQuads(cv, image, options));
+}
+
+/**
+ * Find the cards in pixels already small enough to work on ({ data, width, height }, e.g. a live
+ * camera frame drawn small): no decoding, no copy of a full photo. Quads in those pixels' units.
+ * `where` (optional) gets 'worker' or 'page'.
+ */
+export async function findCardsIn(image, { where = null, ...options } = {}) {
+  const w = visionWorker();
+  if (w) {
+    try {
+      const quads = await w.call('detect', { image: { data: image.data, width: image.width, height: image.height }, options }, { timeout: 90000 });
+      where?.('worker');
+      return quads;
+    } catch (err) {
+      if (err?.name === 'AbortError') throw err;
+      console.warn('Card finder worker failed; finding in the page from now on:', err);
+      worker = false;
+    }
+  }
+  const { cv } = await loadOpenCV();
+  where?.('page');
+  return detectQuads(cv, image, options);
 }

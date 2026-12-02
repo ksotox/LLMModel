@@ -9,6 +9,7 @@ import { analyseCardAsync, compareAnglesAsync } from './foilAsync.js';
 import { biggestCardCanvas, canvasToBlob, cardQuads, cropToBlob, cutCard, cutRegion, loadImage, wholeQuad } from './images.js';
 import { describeBrief, lookupPanel } from './lookup.js';
 import { readCardText, readCloseUp } from './ocr.js';
+import { readCodes } from './scan/codes.js';
 import { warmUpCardFinder, warpCard } from './vision.js';
 import { retakeAdvice } from './vision/quality.js';
 import { wakeDioramaMaker } from './dioramas.js';
@@ -311,7 +312,7 @@ export async function renderAddCards(root, meta, navigate, { packId } = {}) {
 
   const onStatusChange = debounce(() => { drawSummary(); updateSave(); }, 50);
 
-  function makeCard(source, blob, previous = {}, canvas = null, quality = null, recut = null, { sharp = null, closeUp = null } = {}) {
+  function makeCard(source, blob, previous = {}, canvas = null, quality = null, recut = null, { sharp = null, closeUp = null, zoomCodes = null } = {}) {
     // After re-cropping, keep what the user typed; anything read automatically is read again.
     const typed = previous.touched ? previous : {};
     const card = {
@@ -496,15 +497,28 @@ export async function renderAddCards(root, meta, navigate, { packId } = {}) {
       readNote.textContent = retry ? 'Reading the card again…' : 'Reading the card…';
       try {
         // A quick first pass (the sharpest reads); the full set of reads only when it isn't sure.
-        let result = await api.identify(await readCardText(canvas, { quick: true }));
+        let readings = await readCardText(canvas, { quick: true });
+        let result = await api.identify(readings);
         if (readScore(result) < 3) {
-          const full = await api.identify(await readCardText(canvas)).catch(() => null);
-          if (full && readScore(full) >= readScore(result)) result = full;
+          const fullText = await readCardText(canvas);
+          const full = await api.identify(fullText).catch(() => null);
+          if (full && readScore(full) >= readScore(result)) { result = full; readings = fullText; }
         }
-        // The number and code are tiny: read them again from a cut at the photo's own resolution
-        // (a phone photo often has far more detail than the saved cut-out), as the scanner does.
+        // The number and code are tiny: zoom in on them in the photo itself (scan/codes.js: the strip cut
+        // straight out at the photo's own resolution, enlarged once and cleaned up, read a few ways), as
+        // the scanner does. They count only where the reads agree.
+        let codes = [];
+        if (readScore(result) < 3 && zoomCodes) {
+          codes = await zoomCodes({ flipped: turnedRound }).catch((err) => { console.warn('Code reader:', err); return []; });
+          if (codes.length) {
+            const other = await api.identify({ ...readings, codes }).catch(() => null);
+            if (other && readScore(other) > readScore(result)) result = other;
+          }
+        }
+        // Then the whole card from a cut at the photo's own resolution (a phone photo often has far more
+        // detail than the saved cut-out).
         if (readScore(result) < 3 && sharp) {
-          const other = await api.identify(await readCardText(turnedRound ? rotated180(await sharp()) : await sharp())).catch(() => null);
+          const other = await api.identify({ ...(await readCardText(turnedRound ? rotated180(await sharp()) : await sharp())), codes }).catch(() => null);
           if (other && readScore(other) > readScore(result)) result = other;
         }
         // Small print is sensitive to exactly where the card was cut: when the reading isn't sure,
@@ -654,7 +668,9 @@ export async function renderAddCards(root, meta, navigate, { packId } = {}) {
       const sharp = sourceWidth > canvas.width * 1.15 ? () => warpCard(source.img, quad, { width: Math.min(2000, Math.round(sourceWidth)) }) : null;
       // With no card outline found, the photo may be a close-up of the card.
       const closeUp = source.detected === false && quads.length === 1 ? source.img : null;
-      cards.push(makeCard(source, blob, previous[i], canvas, quality, recut, { sharp, closeUp }));
+      // The zoom-in code reader, on the photo itself.
+      const zoomCodes = ({ flipped = false } = {}) => readCodes(source.img, quad, { flipped });
+      cards.push(makeCard(source, blob, previous[i], canvas, quality, recut, { sharp, closeUp, zoomCodes }));
     }
     source.quads = quads;
     source.cards = cards;

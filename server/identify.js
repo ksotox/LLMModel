@@ -82,11 +82,30 @@ export function findJapaneseSetCode(texts) {
 
 /**
  * Vote for the card number (and printed set total) across readings: "066/193", "0667193" (slash
- * read as 7), or a lone "060" on promos.
+ * read as 7), or a lone "060" on promos. `codes`: the zoom-in code reader's reads of the code strip
+ * ([{ text, conf }], public/js/scan/codes.js): sharper, but a lone read of tiny digits can still be
+ * wrong, so a "NNN/TTT" from them counts only when two or more reads agree on it and TTT is a real set
+ * total. `fromCodes` says the winning number has no support in the ordinary readings at all.
  */
-export function findNumber(texts, setCode) {
+export function findNumber(texts, setCode, codes = []) {
   const known = setCode && SET_CODES[setCode]?.total ? [SET_CODES[setCode].total] : [...new Set(knownSets().map((s) => s.total).filter(Boolean))];
   const votes = new Map();
+  const zoomed = new Map();
+  for (const { text, conf = 0 } of codes) {
+    const seen = new Set(); // (one vote per read)
+    for (const m of String(text ?? '').matchAll(/(\d{1,3})\s*\/\s*(\d{2,3})/g)) {
+      const t = Number(m[2]);
+      if (!known.includes(t) || m[1].length < m[2].length) continue; // an unknown total, or a clipped number
+      const key = `${String(Number(m[1])).padStart(3, '0')}/${String(t).padStart(3, '0')}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const v = zoomed.get(key) ?? { reads: 0, weight: 0 };
+      v.reads++;
+      // (Tesseract gives no confidence, 0, for a read limited to a few characters: unknown, not low.)
+      v.weight += conf >= 70 || conf === 0 ? 1 : conf >= 45 ? 0.75 : 0.5;
+      zoomed.set(key, v);
+    }
+  }
   const vote = (n, t, score) => {
     const key = `${String(Number(n)).padStart(3, '0')}/${t ?? ''}`;
     votes.set(key, (votes.get(key) ?? 0) + score);
@@ -120,10 +139,12 @@ export function findNumber(texts, setCode) {
     // A lone number is how promos are printed ("060"); OCR sometimes drops its leading zero.
     for (const m of up.matchAll(/(?:^|[^\d/])(\d{2,3})(?![\d/])/g)) vote(m[1], null, m[1].length === 3 ? 1 : 0.5);
   }
+  const fromLines = new Set(votes.keys());
+  for (const [key, v] of zoomed) if (v.reads >= 2) votes.set(key, (votes.get(key) ?? 0) + 3 * v.weight);
   const [winner] = [...votes.entries()].sort((a, b) => b[1] - a[1]);
-  if (!winner) return { number: null, total: null };
+  if (!winner) return { number: null, total: null, fromCodes: false };
   const [number, total] = winner[0].split('/');
-  return { number, total: total || null };
+  return { number, total: total || null, fromCodes: !fromLines.has(winner[0]) };
 }
 
 const LABELS = /^(basic|stage\d?|stagei+|trainer|item|supporter|stadium|tool|pokemon|pokémon|energy|special|evolves|from|hp)$/i;
@@ -183,14 +204,17 @@ export function ambiguousNumber(card, others, { setConfirmed = true } = {}) {
 }
 
 /**
- * Identify a card from OCR readings: { names: [...], lines: [...] }.
+ * Identify a card from OCR readings: { names: [...], lines: [...], codes: [{ text, conf, kind }] }
+ * (codes: the zoom-in code reader's reads, optional).
  * Returns { match, candidates, read, confidence } where confidence is 'high', 'medium' or 'low'.
  */
-export async function identifyCard(catalog, { names = [], lines = [] }) {
+export async function identifyCard(catalog, { names = [], lines = [], codes = [] }) {
   // A Japanese code ("SV2a": letters + digits) is unmistakable, so it wins over an English code
-  // guessed from a fragment (a lone "SV" read off the corner can look like "SVI").
-  const setCode = findJapaneseSetCode(lines) ?? findSetCode(lines);
-  const { number, total } = findNumber(lines, setCode);
+  // guessed from a fragment (a lone "SV" read off the corner can look like "SVI"). The zoomed reads
+  // with letters in them count for the set code like any other reading.
+  const codeLines = codes.filter((c) => c.kind !== 'digits').map((c) => c.text);
+  const setCode = findJapaneseSetCode([...lines, ...codeLines]) ?? findSetCode([...lines, ...codeLines]);
+  const { number, total, fromCodes } = findNumber(lines, setCode, codes);
   const guesses = nameCandidates(names);
   const read = { name: guesses.find((g) => hasJapanese(g)) ?? guesses[0] ?? null, setCode, number, total };
 
@@ -255,6 +279,9 @@ export async function identifyCard(catalog, { names = [], lines = [] }) {
   if (clearWinner && nameAgrees && best.numberOk && !japaneseUnchecked && (best.setOk || best.totalOk || (best.sim ?? 0) >= 0.75)) confidence = 'high';
   else if (clearWinner && (best.sim ?? 0) >= 0.8 && (best.setOk || best.totalOk || best.numberOk)) confidence = 'medium';
   else if (clearWinner && best.sim == null && best.numberOk && best.setOk) confidence = 'medium';
+  // A number only the zoomed reads give (none of the ordinary readings agree) is never enough for an
+  // automatic match on its own: the name read has to agree too.
+  if (confidence === 'high' && fromCodes && (best.sim ?? 0) < 0.6) confidence = 'medium';
   if (confidence === 'high') {
     // The search may have stopped at the one card the number pointed to: look up the same name's
     // other printings (in the matched card's own set, or anywhere when it has no code) before

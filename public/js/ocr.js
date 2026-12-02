@@ -253,6 +253,26 @@ async function readCardTextNow(card) {
 }
 
 /**
+ * Read prepared strips of print (scan/codes.js), one line or word each: [{ canvas, whitelist, psm }] →
+ * [{ text, conf }] (Tesseract's own confidence, 0–100, kept so the server can weigh each read; with a
+ * whitelist Tesseract reports 0).
+ */
+export function readStrips(jobs) {
+  const task = readQueue.then(async () => {
+    const { worker } = await ocrWorker();
+    const out = [];
+    for (const { canvas, whitelist, psm = '7' } of jobs) {
+      await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: whitelist });
+      const { data } = await worker.recognize(canvas);
+      out.push({ text: data.text.replace(/\s+/g, ' ').trim(), conf: data.confidence ?? 0 });
+    }
+    return out;
+  });
+  readQueue = task.catch(() => {});
+  return task;
+}
+
+/**
  * A close-up photo (the card's bottom corner, or a card filling the frame with no edges in view):
  * nothing says where the print is, so the photo's lines of text are found first (vision/textline.js
  * textBands) and each is read on its own, enlarged to a good size and sharpened.
@@ -266,7 +286,9 @@ export function readCloseUp(img) {
     const read = await reader();
     const W = img.naturalWidth || img.width;
     const H = img.naturalHeight || img.height;
-    const k = Math.min(1, 1600 / Math.max(W, H));
+    // At the photo's own resolution (up to 3200 px: a phone photo's detail is what makes the tiny
+    // print readable; the lines found are enlarged only as far as they need).
+    const k = Math.min(1, 3200 / Math.max(W, H));
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(W * k));
     c.height = Math.max(1, Math.round(H * k));
