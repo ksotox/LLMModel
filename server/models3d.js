@@ -13,11 +13,15 @@
 // Backup files are kept apart, in data/models3d/backup/<form>/<file>, and served at the same address
 // as the file they stand in for. Files missing from the API are remembered (missing.json) for a week.
 //
+// Made here: models neither source has are built for this app in Blender (tools/blender/*.py) and
+// shipped in public/assets/models3d/<form>/<file>; they're used only when neither source's copy is on disk.
+//
 // The models are © Nintendo / Creatures / GAME FREAK, shared by non-commercial fan projects; they
-// are downloaded for personal use and never stored in this repository.
+// are downloaded for personal use and never stored in this repository (only the ones made here are).
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const DAY = 24 * 60 * 60 * 1000;
 export const DEFAULT_INDEX_URL = 'https://raw.githubusercontent.com/Pokemon-3D-api/api-server/main/server/json/MergedOpt.json';
@@ -74,9 +78,11 @@ export class Models3D {
   constructor({
     dataDir, indexUrl = process.env.MODELS3D_INDEX_URL || DEFAULT_INDEX_URL, assetPrefix = process.env.MODELS3D_ASSET_PREFIX || DEFAULT_ASSET_PREFIX,
     backupUrl = process.env.MODELS3D_BACKUP_URL ?? DEFAULT_BACKUP_URL, backupFiles = process.env.MODELS3D_BACKUP_FILES || DEFAULT_BACKUP_FILES,
+    bundledDir = fileURLToPath(new URL('../public/assets/models3d/', import.meta.url)),
     fetchImpl = globalThis.fetch, timeoutMs = 20000,
   } = {}) {
     this.dir = path.resolve(dataDir, 'models3d');
+    this.bundledDir = bundledDir ? path.resolve(bundledDir) : null; // models made for this app
     this.indexUrl = indexUrl;
     this.assetPrefix = assetPrefix;
     this.backupUrl = backupUrl ? String(backupUrl).replace(/\/?$/, '/') : ''; // '' = no backup
@@ -149,10 +155,12 @@ export class Models3D {
     return { dexId, forms, default: preferredForm(card, forms), available: forms.length > 0 };
   }
 
-  /** The model file on disk, from the Pokémon 3D API or the backup, or null (no network). */
+  /** The model file on disk, from the Pokémon 3D API, the backup or made for this app, or null (no network). */
   localPath(form, file) {
     if (!/^[A-Za-z][\w-]{0,30}$/.test(form) || !/^[\w-]{1,60}\.glb$/.test(file)) return null;
-    return [path.join(this.dir, form, file), path.join(this.dir, 'backup', form, file)].find((f) => fs.existsSync(f)) ?? null;
+    const places = [path.join(this.dir, form, file), path.join(this.dir, 'backup', form, file)];
+    if (this.bundledDir) places.push(path.join(this.bundledDir, form, file));
+    return places.find((f) => fs.existsSync(f)) ?? null;
   }
 
   /** Whether a model file is already downloaded (no network). */
@@ -165,18 +173,25 @@ export class Models3D {
     return path.relative(this.dir, local).split(path.sep)[0] === 'backup';
   }
 
+  /** Whether a file is one made for this app (shipped with it). */
+  isBundled(local) {
+    if (!this.bundledDir) return false;
+    const rel = path.relative(this.bundledDir, local);
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel); // (another drive on Windows: absolute)
+  }
+
   /**
    * The local path of a model file, downloading it once if needed. Only files the model list
    * names are allowed. Throws an error with `status` for the route.
    */
   async file(form, file) {
+    const ready = this.localPath(form, file); // on disk already (or made for this app): no model list needed
+    if (ready) return ready;
     const idx = await this.index();
     const entry = idx.byFile.get(`${form}/${file}`);
     if (!entry || !/^[A-Za-z][\w-]{0,30}$/.test(form) || !/^[\w-]{1,60}\.glb$/.test(file)) {
       throw Object.assign(new Error('No such model'), { status: 404 });
     }
-    const have = this.localPath(form, file);
-    if (have) return have;
     const key = `${form}/${file}`;
     if (!this.pending.has(key)) {
       this.pending.set(key, this.#fetchEither(key, entry, path.join(this.dir, form, file), path.join(this.dir, 'backup', form, file))

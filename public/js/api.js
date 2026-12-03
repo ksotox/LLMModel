@@ -96,6 +96,8 @@ export const api = {
   popoutModels: (ids) => request('POST', '/api/popout/models', { ids }),
   collectionModels: () => request('GET', '/api/battles/models/collection'),
   downloadCollectionModels: () => request('POST', '/api/battles/models/collection'),
+  cardImages: () => request('GET', '/api/cards/images'),
+  getCardImages: () => request('POST', '/api/cards/images'),
   savePopoutPicture: async (form, id, blob) => {
     const res = await fetch(`/api/popout/pictures/${encodeURIComponent(form)}/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': blob.type || 'image/webp' }, body: blob });
     if (!res.ok) throw new Error(`Saving the picture failed (${res.status})`);

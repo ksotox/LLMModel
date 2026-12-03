@@ -155,7 +155,7 @@ describe('3D models for the whole collection (Profile & settings → 3D models)'
     const me = store.listUsers?.()[0]?.id ?? store.db.prepare('SELECT id FROM users LIMIT 1').get().id;
     for (const c of [
       { name: 'Voltorb', tcg_id: 'sv02-066' }, { name: 'Voltorb', tcg_id: 'sv02-066' }, { name: 'ビリリダマ', tcg_id: 'ja:SV2a-100' },
-      { name: 'Linoone', tcg_id: 'sv03-168' }, { name: 'Pawmot' }, { name: 'Missingmon' }, { name: 'Armarouge' }, { name: 'Spidops' },
+      { name: 'Linoone', tcg_id: 'sv03-168' }, { name: 'Pawmot' }, { name: 'Missingmon' }, { name: 'Armarouge' }, { name: 'Spidops' }, { name: 'Tarountula' },
       { name: 'Boss’s Orders', category: 'Trainer' },
     ]) store.insertCard({ ...c, user_id: me });
     const other = store.createUser({ username: 'friend', display_name: 'Friend', password_hash: '!' });
@@ -168,17 +168,19 @@ describe('3D models for the whole collection (Profile & settings → 3D models)'
     assert.equal(started.body.job.running, true);
     const job = await finished();
     assert.equal(job.error, undefined);
-    assert.deepEqual(mock.state.modelDownloads.sort(), ['regular/100', 'regular/264', 'regular/918', 'regular/923', 'regular/936'], 'Voltorb once for three cards; not the friend’s Froakie');
+    assert.deepEqual(mock.state.modelDownloads.sort(), ['regular/100', 'regular/264', 'regular/917', 'regular/923', 'regular/936'], 'Voltorb once for three cards; not the friend’s Froakie; not Spidops, made for this app');
     assert.deepEqual(job.items.map((i) => [i.name, i.path, i.source, i.cards]), [
       ['Armarouge', 'models3d/backup/regular/936.glb', 'backup', 1], ['Linoone', 'models3d/regular/264.glb', 'api', 1],
-      ['Pawmot', 'models3d/regular/923.glb', undefined, 1], ['Voltorb', 'models3d/regular/100.glb', 'api', 3],
+      ['Pawmot', 'models3d/regular/923.glb', undefined, 1], ['Spidops', 'app: public/assets/models3d/regular/918.glb', 'made', 1],
+      ['Voltorb', 'models3d/regular/100.glb', 'api', 3],
     ]);
     assert.deepEqual(mock.state.backupRequests, ['sitemap', 'armarouge', 'Armarouge.glb'], 'the backup only for files the API lacks, and only Pokémon it has');
-    assert.equal(job.cards, 8, 'the Trainer card is left out');
+    assert.equal(job.cards, 9, 'the Trainer card is left out');
     assert.equal(job.downloaded, 3);
+    assert.equal(job.alreadyHad, 1, 'Spidops comes with the app');
     assert.equal(job.failed, 1, 'Pawmot’s file is broken');
     assert.match(job.items.find((i) => i.name === 'Pawmot').error, /isn’t a 3D model/);
-    assert.deepEqual(job.missing, ['Missingmon', 'Spidops'], 'in neither source: no model yet, not an error');
+    assert.deepEqual(job.missing, ['Missingmon', 'Tarountula'], 'in neither source: no model yet, not an error');
     assert.ok(job.bytes > 0 && job.bytes === job.items.reduce((s, i) => s + (i.bytes ?? 0), 0));
     assert.equal(job.folder, path.resolve(dataDir, 'models3d'), 'the owner sees the real folder');
     assert.ok(fs.existsSync(path.join(job.folder, 'regular', '100.glb')));
@@ -188,7 +190,7 @@ describe('3D models for the whole collection (Profile & settings → 3D models)'
     mock.state.backupRequests.length = 0;
     await call('POST', '/api/battles/models/collection');
     const again = await finished();
-    assert.equal(again.alreadyHad, 3);
+    assert.equal(again.alreadyHad, 4);
     assert.equal(again.downloaded, 0);
     assert.deepEqual(mock.state.modelDownloads, ['regular/923'], 'only the broken one is retried; files the API lacks are remembered');
     assert.deepEqual(mock.state.backupRequests, [], 'the backup’s list is remembered too');
@@ -196,7 +198,12 @@ describe('3D models for the whole collection (Profile & settings → 3D models)'
     const res = await fetch(`${base}/api/battles/models/regular/936.glb`);
     assert.equal(res.status, 200);
     assert.equal(Buffer.from(await res.arrayBuffer()).toString('latin1', 0, 4), 'glTF');
-    assert.equal((await fetch(`${base}/api/battles/models/regular/918.glb`)).status, 404);
+    assert.equal((await fetch(`${base}/api/battles/models/regular/917.glb`)).status, 404);
+    // And the one made for this app (Spidops: a real model with Idle, Attack and Faint) at its usual address.
+    const made = Buffer.from(await (await fetch(`${base}/api/battles/models/regular/918.glb`)).arrayBuffer());
+    assert.equal(made.toString('latin1', 0, 4), 'glTF');
+    const json = JSON.parse(made.toString('utf8', 20, 20 + made.readUInt32LE(12)));
+    assert.deepEqual(json.animations.map((a) => a.name).sort(), ['Attack', 'Faint', 'Idle']);
   });
 
   test('the model list being down is reported, not shown as “no model” for everything', async () => {
@@ -226,6 +233,27 @@ test('3D models up to 20 MB are accepted (the largest real ones are just under 1
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('models made for this app (Spidops) are served from the app, with no network and no model list', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pokedex-models-made-'));
+  const asked = [];
+  const models = new Models3D({ dataDir, indexUrl: 'https://m.test/index.json', assetPrefix: 'https://m.test/', backupUrl: 'https://b.test/',
+    fetchImpl: async (url) => { asked.push(String(url)); throw new Error('offline'); } });
+  const local = await models.file('regular', '918.glb');
+  assert.equal(local, path.resolve('public/assets/models3d/regular/918.glb'));
+  assert.equal(models.has('regular', '918.glb'), true);
+  assert.equal(models.isBundled(local), true);
+  assert.equal(models.isBackup(local), false);
+  assert.deepEqual(asked, []);
+  assert.ok(fs.statSync(local).size < 2 * 1024 * 1024, 'small enough for a phone');
+  // A copy from the Pokémon 3D API, if it ever has one, comes first.
+  fs.mkdirSync(path.join(dataDir, 'models3d', 'regular'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'models3d', 'regular', '918.glb'), 'glTF');
+  assert.equal(models.isBundled(models.localPath('regular', '918.glb')), false);
+  const none = new Models3D({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'pokedex-models-none-')), bundledDir: null, fetchImpl: async () => { throw new Error('offline'); } });
+  assert.equal(none.has('regular', '918.glb'), false);
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
 test('the backup catalogue: off when MODELS3D_BACKUP_URL is empty, and only a page naming the same Pokédex number counts', async () => {
   const mock = await startMockSources();
   try {
@@ -251,9 +279,9 @@ test('the backup catalogue’s list is asked for once, even by lookups at the sa
     const models = new Models3D({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'pokedex-backup-once-')), indexUrl: mock.models3dIndexUrl, assetPrefix: mock.models3dAssetPrefix,
       backupUrl: mock.models3dBackupUrl, backupFiles: mock.models3dBackupFiles });
     await models.index();
-    const [armarouge, spidops] = await Promise.allSettled([models.file('regular', '936.glb'), models.file('regular', '918.glb')]);
+    const [armarouge, tarountula] = await Promise.allSettled([models.file('regular', '936.glb'), models.file('regular', '917.glb')]);
     assert.equal(armarouge.status, 'fulfilled');
-    assert.equal(spidops.reason?.unavailable, true);
+    assert.equal(tarountula.reason?.unavailable, true);
     assert.equal(mock.state.backupRequests.filter((r) => r === 'sitemap').length, 1);
   } finally {
     await mock.close();

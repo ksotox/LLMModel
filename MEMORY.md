@@ -87,8 +87,8 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - Set rarities: English only; a missing one costs a price lookup per card.
 - **PokéBattles** (`js/battle/`): `engine` and `realtime` are pure. Real-time has dodge jumps, air dashes, cast
   cues and Fire rushes. `scene`, `world`, `stadiums`, `weatherFx`, `arenas` and `surface` render the game.
-  `models3d.js`: GLBs ≤ 20 MB in `data/models3d/<form>/<n>.glb`; API 404s from Nostalgia64
-  Champions (`backup/`). Profile → 3D models: a collection's. Trainers: `assets/trainers`.
+  `models3d.js`: GLBs ≤ 20 MB, `data/models3d/<form>/<n>.glb`; 404s: Nostalgia64 (`backup/`), then ours
+  (`tools/blender`, `assets/models3d`). Profile: 3D models, card ZIP (`zip.js`).
 - **Sanctuary** (`#/sanctuary`, `js/sanctuary/`): meadow (`buildWorld` `sanctuary`); `player.js`, `zoo.js` pure; `sanctuaryUI.js`;
   Nature (Quaternius CC0, recoloured groves): `natureLayout.js` (pure), `nature.js`.
   `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop

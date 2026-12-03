@@ -1187,3 +1187,21 @@ check the real services with `npm run check:live`.
 - The collection download shows where each model came from; a Pokémon in neither source is under "No 3D
   model yet" (it fights as its card), not a red error. Checked live: Armarouge and shiny Pawmot come from
   the backup, Spidops is in neither; a real Champions model (rigged, 17 clips) battles upright at its size.
+
+## Phase 69: Spidops made in Blender, and every card image in one ZIP
+
+- **Spidops** was in neither the Pokémon 3D API nor the backup, so it fought as its card. It's now built from
+  code in Blender (`tools/blender/spidops.py`, run with the `bpy` module), traced to the official art with a
+  pixel-aligned orthographic render and overlays, and reviewed by screenshot before any GLB: a khaki helmet
+  with a green face mask (the same on both sides, bolts on each), navy eye sockets with sleepy white crescents,
+  a curled green beard, khaki and green bamboo-banded limbs (left arm raised high, right arm out, four legs and a
+  khaki centre foot), a grey-pink four-segment belly, ink outlines (inverted hulls), and a flat web with filled
+  corners strung between the hands and a foot. Idle, Attack and Faint. 1.5 MB.
+  The web is single faces, each strand a hair in front of the last: coplanar overlaps render black.
+- Models made for this app ship in `public/assets/models3d/<form>/<file>` and are used when neither source's
+  copy is on disk (`bundledDir`); `Models3D.file()` serves any copy already on disk without the model list.
+  Profile → 3D models shows them as "Made for this app". The tests' "in neither source" Pokémon is now Tarountula.
+- **Profile & settings → Card images**: a job gets the official picture of every card in the collection the
+  server doesn't have yet (one per official card, 4 at a time), lists unlinked cards and pictures no source
+  has, then `GET /api/cards/images.zip` streams them as one stored ZIP by set (`server/zip.js`, no dependency).
+
