@@ -1162,3 +1162,16 @@ check the real services with `npm run check:live`.
 - `docs/ROADMAP.md`: Workstream D (D0 layout; milestones D1 map plan and map screen, D2 river and falls,
   D3 pathways, D4 buildings, D5 climbing, D6 iPhone polish). Images: `docs/screenshots/42-map-*.jpg`,
   `43-map-v2-mockups.jpg`.
+
+## Phase 67: 3D models for the whole collection, and where they are kept
+- Asked: where the models are on the server, then "all the Pokémon models, and the location", then
+  "just the ones in my collection".
+- Battle and Sanctuary models are downloaded one at a time on first use and kept in
+  `data/models3d/<form>/<Pokédex number>.glb` (on the cloud server, `~/LLMModel-main/data/models3d`).
+- Profile & settings → **3D models**: one button downloads the default model of every Pokémon card in your
+  collection (by name, else Pokédex number; copies and printings share one file; 4 at a time) in the
+  background (`POST`/`GET /api/battles/models/collection`), then lists each Pokémon's file and size, the
+  folder (the full server path for the owner) and the Pokémon the API has no model for.
+- Measured the Pokémon 3D API: 1,253 of its 2,302 listed files download (968 of 1,025 regular models;
+  the newest Pokémon and most shiny forms are missing), about 686 MB in all. The size cap went from 15 to
+  20 MB, as Zygarde's 718_3 forms (15.7 MB) and Lugia (15.0 MB) were at or over the old one.

@@ -2,7 +2,7 @@
 //
 // Its model list (MergedOpt.json) maps each National Pokédex number to its forms (regular, shiny,
 // mega, gmax, regional…) and a .glb file on GitHub. The list is cached for a day in memory and
-// kept on disk so it works offline. Models are downloaded on first use, checked (glTF, ≤ 15 MB)
+// kept on disk so it works offline. Models are downloaded on first use, checked (glTF, ≤ 20 MB)
 // and cached under data/models3d, then served by this app — only files the list names, and only
 // from the Pokémon 3D API's own GitHub address, are ever downloaded.
 //
@@ -15,7 +15,7 @@ import path from 'node:path';
 const DAY = 24 * 60 * 60 * 1000;
 export const DEFAULT_INDEX_URL = 'https://raw.githubusercontent.com/Pokemon-3D-api/api-server/main/server/json/MergedOpt.json';
 export const DEFAULT_ASSET_PREFIX = 'https://raw.githubusercontent.com/Pokemon-3D-api/';
-const MAX_MODEL_BYTES = 15 * 1024 * 1024;
+const MAX_MODEL_BYTES = 20 * 1024 * 1024; // the largest in the list (Zygarde, Lugia) are 15–16 MB
 const MODEL_PATH = /\/models\/opt\/([A-Za-z][\w-]{0,30})\/([\w-]{1,60}\.glb)$/;
 
 // Words on cards that aren't part of the Pokémon's name.
@@ -119,6 +119,11 @@ export class Models3D {
     return { dexId, forms, default: preferredForm(card, forms), available: forms.length > 0 };
   }
 
+  /** Whether a model file is already downloaded (no network). */
+  has(form, file) {
+    return /^[A-Za-z][\w-]{0,30}$/.test(form) && /^[\w-]{1,60}\.glb$/.test(file) && fs.existsSync(path.join(this.dir, form, file));
+  }
+
   /**
    * The local path of a model file, downloading it once if needed. Only files the model list
    * names are allowed. Throws an error with `status` for the route.
@@ -151,7 +156,8 @@ export class Models3D {
     const declared = Number(res.headers.get('content-length'));
     if (declared > MAX_MODEL_BYTES) throw Object.assign(new Error('The 3D model is too large'), { status: 502 });
     const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > MAX_MODEL_BYTES || buf.length < 20 || buf.toString('latin1', 0, 4) !== 'glTF') {
+    if (buf.length > MAX_MODEL_BYTES) throw Object.assign(new Error('The 3D model is too large'), { status: 502 });
+    if (buf.length < 20 || buf.toString('latin1', 0, 4) !== 'glTF') {
       throw Object.assign(new Error('That download isn’t a 3D model'), { status: 502 });
     }
     fs.mkdirSync(path.dirname(local), { recursive: true });
