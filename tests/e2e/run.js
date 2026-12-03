@@ -906,7 +906,7 @@ try {
   await page.getByRole('link', { name: '📷 Scan with the camera' }).click();
   await page.getByRole('heading', { name: 'Scan a deck' }).waitFor();
   assert.equal(await page.getByLabel('One card at a time (quick add)').isChecked(), true, 'quick add is on');
-  assert.ok(await page.locator('.scan-camera.quick').count(), 'with the card guide');
+  await page.locator('.scan-camera.quick').waitFor({ timeout: 5000 }); // with the card guide
   await page.getByLabel('One card at a time (quick add)').uncheck(); // (and remembered: back to deck scanning)
   assert.equal(await page.evaluate(() => localStorage.getItem('pokedex.quickScan')), '0');
 

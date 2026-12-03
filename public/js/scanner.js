@@ -51,6 +51,7 @@ export async function renderScanner(root, meta, navigate) {
   const overlay = h('canvas.scan-overlay', { 'aria-hidden': 'true' });
   const idle = h('div.scan-idle', 'Camera paused · Start camera or upload photos');
   const camera = h('div.scan-camera', video, overlay, idle, h('div.scan-guide', { 'aria-hidden': 'true' }));
+  camera.classList.toggle('quick', quick.checked); // the card guide shows with the page, not after the saved session loads
   const message = h('p.muted', { role: 'status' }, 'Lay cards flat with space between them. Start with 5–10 visible cards and move slowly.');
   const counter = h('strong');
   const tray = h('div.scan-tray');
