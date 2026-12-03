@@ -6,7 +6,14 @@
 // and cached under data/models3d, then served by this app — only files the list names, and only
 // from the Pokémon 3D API's own GitHub address, are ever downloaded.
 //
-// The models are © Nintendo / Creatures / GAME FREAK, shared by a non-commercial fan project; they
+// Backup: when the Pokémon 3D API lists a model but doesn't have the file (404, mostly the newest
+// Pokémon), the same Pokémon and form is looked for in Nostalgia64's "Pokémon Champions" catalogue
+// (MODELS3D_BACKUP_URL; empty turns it off). Its sitemap says which Pokémon it has; the Pokémon's
+// page gives its game id (checked against the Pokédex number) and its .glb on Nostalgia64's CDN.
+// Backup files are kept apart, in data/models3d/backup/<form>/<file>, and served at the same address
+// as the file they stand in for. Files missing from the API are remembered (missing.json) for a week.
+//
+// The models are © Nintendo / Creatures / GAME FREAK, shared by non-commercial fan projects; they
 // are downloaded for personal use and never stored in this repository.
 
 import fs from 'node:fs';
@@ -15,6 +22,10 @@ import path from 'node:path';
 const DAY = 24 * 60 * 60 * 1000;
 export const DEFAULT_INDEX_URL = 'https://raw.githubusercontent.com/Pokemon-3D-api/api-server/main/server/json/MergedOpt.json';
 export const DEFAULT_ASSET_PREFIX = 'https://raw.githubusercontent.com/Pokemon-3D-api/';
+export const DEFAULT_BACKUP_URL = 'https://www.nostalgia64.com/assets/pokemon-champions/models/';
+export const DEFAULT_BACKUP_FILES = 'https://cdn.nostalgia64.xyz/assets/pokemon-champions/models/';
+const MISSING_FOR = 7 * DAY; // ask the Pokémon 3D API again for a missing file after a week
+const MAX_PAGE_BYTES = 2 * 1024 * 1024;
 const MAX_MODEL_BYTES = 20 * 1024 * 1024; // the largest in the list (Zygarde, Lugia) are 15–16 MB
 const MODEL_PATH = /\/models\/opt\/([A-Za-z][\w-]{0,30})\/([\w-]{1,60}\.glb)$/;
 
@@ -31,6 +42,16 @@ export function cleanName(name) {
     if (s === before) break;
   }
   return s.toLowerCase();
+}
+
+/** The backup catalogue's page name for a form: "Shiny Mr. Mime" → "mr-mime-shiny", "Mega Charizard X" → "mega-charizard-x". */
+export function backupSlug(name) {
+  let s = String(name ?? '').trim();
+  const shiny = /^shiny\s+/i.test(s);
+  if (shiny) s = s.replace(/^shiny\s+/i, '');
+  s = s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’'.]/g, '').replace(/♀/g, '-f').replace(/♂/g, '-m')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return s && (shiny ? `${s}-shiny` : s);
 }
 
 /** Which form fits the card best: "Mega …" → mega, "Alolan …" → alolan, VMAX → gmax, shiny rarities → shiny. */
@@ -50,10 +71,18 @@ export function preferredForm(card, forms) {
 }
 
 export class Models3D {
-  constructor({ dataDir, indexUrl = process.env.MODELS3D_INDEX_URL || DEFAULT_INDEX_URL, assetPrefix = process.env.MODELS3D_ASSET_PREFIX || DEFAULT_ASSET_PREFIX, fetchImpl = globalThis.fetch, timeoutMs = 20000 } = {}) {
+  constructor({
+    dataDir, indexUrl = process.env.MODELS3D_INDEX_URL || DEFAULT_INDEX_URL, assetPrefix = process.env.MODELS3D_ASSET_PREFIX || DEFAULT_ASSET_PREFIX,
+    backupUrl = process.env.MODELS3D_BACKUP_URL ?? DEFAULT_BACKUP_URL, backupFiles = process.env.MODELS3D_BACKUP_FILES || DEFAULT_BACKUP_FILES,
+    fetchImpl = globalThis.fetch, timeoutMs = 20000,
+  } = {}) {
     this.dir = path.resolve(dataDir, 'models3d');
     this.indexUrl = indexUrl;
     this.assetPrefix = assetPrefix;
+    this.backupUrl = backupUrl ? String(backupUrl).replace(/\/?$/, '/') : ''; // '' = no backup
+    this.backupFiles = backupFiles;
+    this.backupSlugs = null; // { at, slugs: Set }
+    this.missing = null; // { 'regular/918.glb': when the API answered 404 }
     this.fetch = fetchImpl;
     this.timeoutMs = timeoutMs;
     this.loaded = null; // { at, byId: Map, byFile: Map, byName: Map }
@@ -75,7 +104,7 @@ export class Models3D {
         const [, form, file] = m;
         const key = `${form}/${file}`;
         if (byFile.has(key) && byFile.get(key).id !== id) continue;
-        byFile.set(key, { id, url });
+        byFile.set(key, { id, url, name: String(f.name ?? '') });
         forms.push({ form, name: String(f.name ?? '').slice(0, 60), file, url: `/api/battles/models/${form}/${file}` });
         if (form === 'regular') byName.set(cleanName(f.name), id);
       }
@@ -119,9 +148,20 @@ export class Models3D {
     return { dexId, forms, default: preferredForm(card, forms), available: forms.length > 0 };
   }
 
+  /** The model file on disk, from the Pokémon 3D API or the backup, or null (no network). */
+  localPath(form, file) {
+    if (!/^[A-Za-z][\w-]{0,30}$/.test(form) || !/^[\w-]{1,60}\.glb$/.test(file)) return null;
+    return [path.join(this.dir, form, file), path.join(this.dir, 'backup', form, file)].find((f) => fs.existsSync(f)) ?? null;
+  }
+
   /** Whether a model file is already downloaded (no network). */
   has(form, file) {
-    return /^[A-Za-z][\w-]{0,30}$/.test(form) && /^[\w-]{1,60}\.glb$/.test(file) && fs.existsSync(path.join(this.dir, form, file));
+    return this.localPath(form, file) !== null;
+  }
+
+  /** Whether a downloaded file came from the backup catalogue. */
+  isBackup(local) {
+    return path.relative(this.dir, local).split(path.sep)[0] === 'backup';
   }
 
   /**
@@ -134,18 +174,105 @@ export class Models3D {
     if (!entry || !/^[A-Za-z][\w-]{0,30}$/.test(form) || !/^[\w-]{1,60}\.glb$/.test(file)) {
       throw Object.assign(new Error('No such model'), { status: 404 });
     }
-    const local = path.join(this.dir, form, file);
-    if (fs.existsSync(local)) return local;
+    const have = this.localPath(form, file);
+    if (have) return have;
     const key = `${form}/${file}`;
     if (!this.pending.has(key)) {
-      this.pending.set(key, this.#download(entry.url, local).finally(() => this.pending.delete(key)));
+      this.pending.set(key, this.#fetchEither(key, entry, path.join(this.dir, form, file), path.join(this.dir, 'backup', form, file))
+        .finally(() => this.pending.delete(key)));
     }
-    await this.pending.get(key);
-    return local;
+    return this.pending.get(key);
   }
 
-  async #download(url, local) {
-    if (!url.startsWith(this.assetPrefix)) throw Object.assign(new Error('Model address not allowed'), { status: 404 });
+  /** The Pokémon 3D API's file; when it doesn't have it (404), the backup catalogue's. */
+  async #fetchEither(key, entry, local, backup) {
+    if (!this.#isMissing(key)) {
+      try {
+        await this.#download(entry.url, local, this.assetPrefix);
+        return local;
+      } catch (err) {
+        if (err.status !== 404) throw err;
+        this.#markMissing(key);
+      }
+    }
+    const url = await this.#backupFileUrl(entry);
+    if (!url) throw Object.assign(new Error(`No 3D model of ${entry.name || 'this Pokémon'} yet (not in the Pokémon 3D API or the backup)`), { status: 404, unavailable: true });
+    await this.#download(url, backup, this.backupFiles);
+    return backup;
+  }
+
+  #missingFile() { return path.join(this.dir, 'missing.json'); }
+
+  #isMissing(key) {
+    if (!this.missing) {
+      try { this.missing = JSON.parse(fs.readFileSync(this.#missingFile(), 'utf8')) ?? {}; } catch { this.missing = {}; }
+    }
+    return Date.now() - (Number(this.missing[key]) || 0) < MISSING_FOR;
+  }
+
+  #markMissing(key) {
+    this.#isMissing(key); // loads the list
+    this.missing[key] = Date.now();
+    try {
+      fs.mkdirSync(this.dir, { recursive: true });
+      fs.writeFileSync(`${this.#missingFile()}.tmp`, JSON.stringify(this.missing));
+      fs.renameSync(`${this.#missingFile()}.tmp`, this.#missingFile());
+    } catch { /* remembered in memory */ }
+  }
+
+  async #text(url, max) {
+    let res;
+    try {
+      res = await this.fetch(url, { signal: AbortSignal.timeout(this.timeoutMs) });
+    } catch {
+      throw Object.assign(new Error('Couldn’t reach the backup 3D model catalogue (offline?)'), { status: 503 });
+    }
+    if (res.status === 404) return null;
+    if (!res.ok) throw Object.assign(new Error(`The backup 3D model catalogue responded ${res.status}`), { status: 502 });
+    const text = await res.text();
+    return text.length > max ? null : text;
+  }
+
+  /** The Pokémon the backup catalogue has (its page names), from its sitemap: a day in memory, kept on disk. */
+  async #backupPages() {
+    if (this.backupSlugs && Date.now() - this.backupSlugs.at < DAY) return this.backupSlugs.slugs;
+    const disk = path.join(this.dir, 'backup-pages.json');
+    const { origin, pathname } = new URL(this.backupUrl);
+    try {
+      const xml = await this.#text(`${origin}/sitemap.xml`, 8 * MAX_PAGE_BYTES);
+      const escaped = pathname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const slugs = new Set([...String(xml ?? '').matchAll(new RegExp(`${escaped}([a-z0-9-]{1,80})/`, 'g'))].map((m) => m[1]));
+      if (!slugs.size) throw new Error('empty');
+      fs.mkdirSync(this.dir, { recursive: true });
+      fs.writeFileSync(disk, JSON.stringify([...slugs]));
+      this.backupSlugs = { at: Date.now(), slugs };
+    } catch (err) {
+      if (!this.backupSlugs) {
+        try {
+          this.backupSlugs = { at: Date.now() - DAY + 10 * 60 * 1000, slugs: new Set(JSON.parse(fs.readFileSync(disk, 'utf8'))) };
+        } catch {
+          throw Object.assign(new Error(`The backup 3D model catalogue isn’t available (${err.message})`), { status: err.status ?? 503 });
+        }
+      }
+    }
+    return this.backupSlugs.slugs;
+  }
+
+  /** The backup .glb for a form the Pokémon 3D API lacks, or null. Its page must name the same Pokédex number. */
+  async #backupFileUrl(entry) {
+    if (!this.backupUrl) return null;
+    const slug = backupSlug(entry.name);
+    if (!slug || !(await this.#backupPages()).has(slug)) return null;
+    const page = await this.#text(`${this.backupUrl}${slug}/`, MAX_PAGE_BYTES);
+    const game = page?.match(/data-download-model-id="[a-z]+-pm(\d{4})-/);
+    if (!game || Number(game[1]) !== entry.id) return null;
+    const escaped = this.backupFiles.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const url = page.match(new RegExp(`${escaped}[\\w%().-]{1,120}\\.glb`))?.[0];
+    return url && !url.includes('..') ? url : null;
+  }
+
+  async #download(url, local, prefix) {
+    if (!url.startsWith(prefix)) throw Object.assign(new Error('Model address not allowed'), { status: 404 });
     let res;
     try {
       res = await this.fetch(url, { signal: AbortSignal.timeout(this.timeoutMs) });

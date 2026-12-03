@@ -144,13 +144,14 @@ function modelsPanel() {
       h('p.small', 'Kept on the server in ', h('code', job.folder), ', as ', h('code', '<form>/<Pokédex number>.glb'), '.'),
       job.items.length ? h('details', h('summary', `Where each one is (${job.items.length})`),
         h('table.simple-table',
-          h('thead', h('tr', h('th', 'Pokémon'), h('th', 'File, in that folder'), h('th.num', 'Size'))),
+          h('thead', h('tr', h('th', 'Pokémon'), h('th', 'File, in that folder'), h('th', 'From'), h('th.num', 'Size'))),
           h('tbody', job.items.map((it) => h('tr',
             h('td', it.name, it.form !== 'regular' ? h('span.chip', ` ${it.form}`) : ''),
-            h('td', h('code', `${it.form}/${it.file}`)),
+            h('td', h('code', String(it.path ?? `models3d/${it.form}/${it.file}`).replace(/^models3d\//, ''))),
+            h('td', it.source === 'backup' ? 'Backup (Pokémon Champions)' : it.source === 'api' ? 'Pokémon 3D API' : '—'),
             h('td.num', it.error ? h('span.danger-text', it.error) : it.bytes ? size(it.bytes) : '—')))))) : null,
       job.missing.length ? h('details', h('summary', `No 3D model yet (${job.missing.length})`),
-        h('p.small.muted', 'The Pokémon 3D API has no model for these (mostly the newest Pokémon).'),
+        h('p.small.muted', 'Neither the Pokémon 3D API nor the backup catalogue (Nostalgia64’s Pokémon Champions models) has these yet; they fight as their card.'),
         h('p.small', job.missing.join(', '))) : null);
   };
   const poll = async () => {

@@ -676,18 +676,26 @@ export function createApp({
     job.items = [...files.values()].sort((a, b) => a.name.localeCompare(b.name));
     job.total = job.items.length;
     job.phase = 'downloading';
+    const unavailable = [];
     await inBatches(job.items, 4, async (item) => {
       try {
-        if (models.has(item.form, item.file)) job.alreadyHad++;
-        else { await models.file(item.form, item.file); job.downloaded++; }
-        item.bytes = fs.statSync(path.join(modelsFolder, item.form, item.file)).size;
+        const had = models.localPath(item.form, item.file);
+        const local = had ?? await models.file(item.form, item.file); // the backup catalogue when the API lacks it
+        if (had) job.alreadyHad++; else job.downloaded++;
+        item.source = models.isBackup(local) ? 'backup' : 'api';
+        item.path = path.relative(dataDir, local).split(path.sep).join('/');
+        item.bytes = fs.statSync(local).size;
         job.bytes += item.bytes;
       } catch (err) {
-        item.error = err.message;
-        job.failed++;
+        if (err.unavailable) unavailable.push(item); // in neither source: "No 3D model yet", not an error
+        else { item.error = err.message; job.failed++; }
       }
       job.done++;
     });
+    if (unavailable.length) {
+      job.items = job.items.filter((it) => !unavailable.includes(it));
+      job.missing = [...new Set([...job.missing, ...unavailable.map((it) => it.name)])].sort((x, y) => x.localeCompare(y));
+    }
   };
   app.get('/api/battles/models/collection', (req, res) => res.json({ job: modelJobJson(modelJobs.get(req.user.id), req) ?? null }));
   app.post('/api/battles/models/collection', (req, res) => {

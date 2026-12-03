@@ -32,7 +32,7 @@ describe('PokéBattles: battle data and 3D models', () => {
   before(async () => {
     mock = await startMockSources();
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pokedex-battle-'));
-    models = new Models3D({ dataDir, indexUrl: mock.models3dIndexUrl, assetPrefix: mock.models3dAssetPrefix });
+    models = new Models3D({ dataDir, indexUrl: mock.models3dIndexUrl, assetPrefix: mock.models3dAssetPrefix, backupUrl: mock.models3dBackupUrl, backupFiles: mock.models3dBackupFiles });
     const app = createApp({ requireLogin: false, dataDir, catalog: mockCatalog(mock), models3d: models });
     store = app.locals.store;
     server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
@@ -130,7 +130,7 @@ describe('PokéBattles: battle data and 3D models', () => {
       assert.equal((await get(bad)).status, 404, bad);
     }
     // Offline: the list on disk and the cached models still work.
-    const offline = new Models3D({ dataDir, indexUrl: mock.models3dIndexUrl, assetPrefix: mock.models3dAssetPrefix });
+    const offline = new Models3D({ dataDir, indexUrl: mock.models3dIndexUrl, assetPrefix: mock.models3dAssetPrefix, backupUrl: mock.models3dBackupUrl, backupFiles: mock.models3dBackupFiles });
     mock.state.modelsDown = true;
     assert.ok((await offline.file('regular', '100.glb')).endsWith(path.join('regular', '100.glb')));
     await assert.rejects(offline.file('regular', '101.glb'), (err) => err.status === 502);
