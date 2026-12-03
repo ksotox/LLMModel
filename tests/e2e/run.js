@@ -30,7 +30,7 @@ const SHOTS = process.env.SCREENSHOTS ? path.join(ROOT, 'docs', 'screenshots') :
 async function startServer(dataDir, mock, port = 0) {
   const ebay = new EbayClient({ clientId: 'id', clientSecret: 'secret', baseUrl: mock.ebayUrl });
   const priceTracker = new PriceTrackerClient({ apiKey: 'test-key', baseUrl: mock.pptUrl });
-  const models3d = new Models3D({ dataDir, indexUrl: mock.models3dIndexUrl, assetPrefix: mock.models3dAssetPrefix });
+  const models3d = new Models3D({ dataDir, indexUrl: mock.models3dIndexUrl, assetPrefix: mock.models3dAssetPrefix, backupUrl: mock.models3dBackupUrl, backupFiles: mock.models3dBackupFiles });
   const app = createApp({ dataDir, catalog: mockCatalog(mock), ebay, priceTracker, models3d });
   const server = await new Promise((resolve) => {
     const s = app.listen(port, '127.0.0.1', () => resolve(s));
@@ -906,7 +906,7 @@ try {
   await page.getByRole('link', { name: '📷 Scan with the camera' }).click();
   await page.getByRole('heading', { name: 'Scan a deck' }).waitFor();
   assert.equal(await page.getByLabel('One card at a time (quick add)').isChecked(), true, 'quick add is on');
-  assert.ok(await page.locator('.scan-camera.quick').count(), 'with the card guide');
+  await page.locator('.scan-camera.quick').waitFor({ timeout: 5000 }); // with the card guide
   await page.getByLabel('One card at a time (quick add)').uncheck(); // (and remembered: back to deck scanning)
   assert.equal(await page.evaluate(() => localStorage.getItem('pokedex.quickScan')), '0');
 

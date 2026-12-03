@@ -259,7 +259,7 @@ const COLORS = { Lightning: [250, 204, 21], Colorless: [214, 211, 209], Trainer:
 
 export function startMockSources({ tcgdexDown = false, ebayApproved = true } = {}) {
   const requests = [];
-  const state = { tcgdexDown, ebayApproved, pptRemaining: null, pptRequests: [], modelDownloads: [], modelsDown: false };
+  const state = { tcgdexDown, ebayApproved, pptRemaining: null, pptRequests: [], modelDownloads: [], backupRequests: [], modelsDown: false };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://x');
     requests.push(url.pathname + url.search);
@@ -400,13 +400,36 @@ export function startMockSources({ tcgdexDown = false, ebayApproved = true } = {
         { id: 264, forms: [{ name: 'Linoone', model: model('regular', 264), formName: 'regular' }, { name: 'Elsewhere', model: 'https://example.com/models/opt/regular/9999.glb', formName: 'regular' }] },
         { id: 923, forms: [{ name: 'Pawmot', model: model('regular', 923), formName: 'regular' }] },
         { id: 656, forms: [{ name: 'Froakie', model: model('regular', 656), formName: 'regular' }] },
+        // Listed, but the files aren't there (404): Armarouge is in the backup catalogue, Spidops in neither.
+        { id: 936, forms: [{ name: 'Armarouge', model: model('regular', 936), formName: 'regular' }] },
+        { id: 918, forms: [{ name: 'Spidops', model: model('regular', 918), formName: 'regular' }] },
       ] });
     }
     if ((m = url.pathname.match(/^\/models3d\/assets\/models\/opt\/(\w+)\/(\d+)\.glb$/))) {
       state.modelDownloads.push(`${m[1]}/${m[2]}`);
+      if (m[2] === '936' || m[2] === '918') return json(404, { error: 'not found' });
       res.writeHead(200, { 'content-type': 'application/octet-stream' });
       if (m[2] === '923') return res.end('<html>not a model</html>');
       return res.end(cubeGlb(m[1] === 'shiny' ? [0.95, 0.85, 0.2] : m[2] === '264' ? [0.85, 0.8, 0.7] : [0.95, 0.3, 0.2]));
+    }
+    // The backup catalogue (Nostalgia64's Pokémon Champions models): its sitemap, a Pokémon's page, its .glb.
+    if (url.pathname === '/sitemap.xml') {
+      state.backupRequests.push('sitemap');
+      res.writeHead(200, { 'content-type': 'application/xml' });
+      return res.end(['armarouge', 'armarouge-shiny', 'dragapult'].map((p) => `<url><loc>${base}/n64/models/${p}/</loc></url>`).join(''));
+    }
+    if ((m = url.pathname.match(/^\/n64\/models\/([a-z0-9-]+)\/$/))) {
+      state.backupRequests.push(m[1]);
+      const pages = { armarouge: ['0936', 'Armarouge.glb'], 'armarouge-shiny': ['0936', 'Armarouge%20(Shiny).glb'], dragapult: ['0887', 'Dragapult.glb'] };
+      if (!pages[m[1]]) return json(404, { error: 'not found' });
+      res.writeHead(200, { 'content-type': 'text/html' });
+      const [dex, file] = pages[m[1]];
+      return res.end(`<a data-download-model-id="champions-pm${dex}-00-00" href="${base}/n64cdn/${file}" download>Download</a>`);
+    }
+    if ((m = url.pathname.match(/^\/n64cdn\/(.+\.glb)$/))) {
+      state.backupRequests.push(decodeURIComponent(m[1]));
+      res.writeHead(200, { 'content-type': 'model/gltf-binary' });
+      return res.end(cubeGlb([0.9, 0.5, 0.1]));
     }
     // Frankfurter exchange rates: a fixed 1.20 dollars per euro.
     if (url.pathname === '/fx/v1/latest') {
@@ -429,6 +452,8 @@ export function startMockSources({ tcgdexDown = false, ebayApproved = true } = {
         pptUrl: `${base}/ppt/api/v2`,
         models3dIndexUrl: `${base}/models3d/index.json`,
         models3dAssetPrefix: `${base}/models3d/`,
+        models3dBackupUrl: `${base}/n64/models/`,
+        models3dBackupFiles: `${base}/n64cdn/`,
         requests,
         state,
         close: () => new Promise((r) => server.close(r)),

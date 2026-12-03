@@ -1175,3 +1175,15 @@ check the real services with `npm run check:live`.
 - Measured the Pokémon 3D API: 1,253 of its 2,302 listed files download (968 of 1,025 regular models;
   the newest Pokémon and most shiny forms are missing), about 686 MB in all. The size cap went from 15 to
   20 MB, as Zygarde's 718_3 forms (15.7 MB) and Lugia (15.0 MB) were at or over the old one.
+
+## Phase 68: a backup source for the 3D models the Pokémon 3D API lacks
+- Spidops showed "The 3D model isn't available (404)": the Pokémon 3D API lists 56 regular models (mostly
+  #850+) and 875 shiny ones whose files aren't there. The owner asked to look in Nostalgia64's Pokémon
+  Champions catalogue as a backup.
+- `server/models3d.js`: on a 404 it remembers the file as missing (a week, `missing.json`) and looks the same
+  form up in the backup (its sitemap, then the Pokémon's page, whose game id must match the Pokédex number),
+  downloads the `.glb` from Nostalgia64's CDN into `data/models3d/backup/`, and serves it at the same address,
+  so battles, the Sanctuary and 3D Pop-out need no change. `MODELS3D_BACKUP_URL` (empty = off).
+- The collection download shows where each model came from; a Pokémon in neither source is under "No 3D
+  model yet" (it fights as its card), not a red error. Checked live: Armarouge and shiny Pawmot come from
+  the backup, Spidops is in neither; a real Champions model (rigged, 17 clips) battles upright at its size.
