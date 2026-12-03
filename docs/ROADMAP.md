@@ -280,6 +280,67 @@ Runs in a worker (`public/js/popout/generate.worker.js`) on PC-class devices onl
 - `battles.js` passes the attack to the stage: `stage.attack(who, { move, type, damage })`. The engine stays pure and unchanged apart from carrying the attack in `use` events.
 - `FlatStage` (no WebGL) keeps CSS animations, one per family.
 
+## Workstream D: Sanctuary map v2 (waterfalls, climbing, buildings, pathways)
+
+Added 2026-12-02 at the owner's request: plan the Sanctuary's next map, with waterfalls, rock climbing on the
+mountains, buildings and better pathways. Nothing here is built yet. The maps below are drawn from the game's
+own terrain, paths, habitats and tree plan (`terrainHeight`, `PATHS`, `HABITATS`, `planNature`); the
+proposal's sites were placed and checked against the real heights.
+
+| Today | Proposal |
+|---|---|
+| ![The Sanctuary map today](screenshots/42-map-today.jpg) | ![The Sanctuary map v2 proposal](screenshots/42-map-v2.jpg) |
+
+The meadow core of the proposal: ![Map v2, the meadow](screenshots/42-map-v2-meadow.jpg)
+
+Rough in-game mockups (prototype meshes dropped into the running game, not shipped):
+![Mockups: today and v2](screenshots/43-map-v2-mockups.jpg)
+
+### D0. The layout (all coordinates in metres; north is −z)
+- **Water.**
+  - *Skyfall Falls*: 3 tiers and a 50 m drop on the western range's steep face, from (−182, −178) at y 78 to a plunge pool at (−145, −168).
+  - *Falls River*: from the pool along the north valley floor (y 28 → 0) into the lake's north side at (24, −31).
+  - *Lift Creek Falls*: 2 tiers and 29 m below the lift top, at (206, −122) → (182, −108). *Lift Creek* runs west and joins the river at (−12, −88).
+  - *Meadow Brook*: the lake's outflow, from (36, −15) south-east past the lift base to *Fern Pond* at (122, 114).
+- **Climbing.** Three marked crags, each with a route and a top-out ledge:
+  - *Falls Wall* (hard) beside the falls, the steepest face near the meadow (slope 2.4, about 67°);
+  - *Lodge Crag* (medium) at (240, −13) below the lodge;
+  - *Practice Boulders* (easy), placed boulders at (−26, −44) by the Stony ridge.
+- **Buildings.**
+  - *Meadowbrook Village*, round a square at (−64, 18), on open, nearly flat land (0.3–3 m) between the Woods and the Shady hollow:
+    - an inn and card hall;
+    - 6 houses;
+    - 3 market stalls and a well.
+  - The *Summit Lodge* (red roof, deck) beside the lift's top station, with a viewpoint, as in the owner's earlier summit reference.
+  - 2 cabins and a boathouse on the lake's east shore, outside the Water habitat's ring.
+  - A ranger post at the Falls Trail's start.
+  - 3 lookout towers on the meadow's hilltops (`meadowHills`' highest points): (−36, 64), (101, 62) and (16, −68).
+- **Pathways.**
+  - A cobbled *loop road* about 62 m out, linking the village square, the river's Stone Bridge, the cabins, the lift base and the Open plain trail.
+  - *Falls Trail* (dirt) along the river's south bank to the pool and the Falls Wall.
+  - *Lodge Trail* from the lift base, then stone-step switchbacks up to the lodge.
+  - Spurs to each lookout, the boulders and Fern Pond.
+  - A plank boardwalk and a dock on the east shore.
+  - 3 bridges: Stone Bridge (loop over the river), Brook Bridge (loop over the brook), and a footbridge on the Lodge Trail.
+  - Signposts at 9 junctions.
+  - Today's spokes from the plaza stay.
+
+### D milestones (one draft PR each, in this order)
+| # | Milestone | Contains | Done when |
+|---|---|---|---|
+| D1 | One map plan + a map screen | Pure `sanctuary/mapPlan.js`: sites, rivers, falls, crags and a path graph with types (cobble, dirt, plank, steps, bridge), read by everything else. The lift's flat pads generalised into `PADS` in `terrainHeight` (the village square, the lodge, the cabins). An in-game map (M key) drawn from the same data; travel stops for the new sites | `tests/sanctuary.test.js`: sites on flat pads, no site inside a habitat or the lift line, every path reaches the plaza |
+| D2 | River and waterfalls | Channel and falls terraces carved in `rawHeight` (`riverDistance`, like `pathDistance`). A flow shader (scrolling normals, foam where it's fast) for the river and falls sheets; mist sprites; water sound in `ambience.js`. `inLakeWater` → `inWater`: wading and swimming in the river. Nature and grass keep off the water (`clear()`). Bridges with collision | ≤ 3 new draw calls; e2e walks the Falls Trail to the pool; no WebGL errors on High |
+| D3 | Pathways v2 | Path types with their own ground (cobble and plank textures through `hdScenery` slots), stone steps, the loop road and switchbacks, the boardwalk and dock, signposts showing names | The hills flatten under the new paths; trees keep off them; the walk from the plaza to the lodge has no slope over `MOVE.maxClimb` |
+| D4 | Buildings | A CC0 kit in the Quaternius nature style (its Medieval Village MegaKit, supplied by the owner like the nature pack; procedural houses as the fallback). One merged mesh per site with box colliders through `habitats.js` `solidAt`. Order: the village, then the lodge, the cabins and boathouse, then the lookouts (climbable ladders) and the ranger post. Later: the inn's card hall shows the owner's cards on shelves | Collision tests; on an iPhone Standard frame, the village in view costs ≤ 2 ms |
+| D5 | Rock climbing | Player mode `climb` in `player.js`: attach on a marked crag face, move across it, drain stamina (the existing ring), mantle at the top, let go into a glide. A climbing pose in `rig.js` `gait`; holds and chalk drawn on the crags; faces made steep enough (cliff geometry along the crag, or a carve in `rawHeight`) | Tests: attaching only on crags, falling off when stamina runs out, mantling onto the ledge |
+| D6 | Polish and iPhone budget | Far views (baked cards like the trees') for the buildings and falls; draw-call and memory budgets checked with the perf overlay; e2e steps (reach the falls, climb the boulders, enter the village) | The owner's iPhone holds its frame rate on Standard in the village and at the falls |
+
+**Rules for D:**
+- Keep the layout pure and tested in Node.
+- Gameplay positions come from `mapPlan.js` only.
+- Keep today's 8 habitats, the lake and Reef entry, the lift and flight.
+- Every new surface goes through `meshHeight`, so props sit on the ground as drawn.
+
 ## Folded-in stages from the earlier plan
 - **G. Battle graphics remainder:**
   - Pokémon about 1.7 units tall and closer together; this goes into C1's `camera.js` work;

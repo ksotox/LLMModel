@@ -1146,3 +1146,19 @@ check the real services with `npm run check:live`.
   numbers read right 59% → 73%, confident but wrong 0, median read 1.6 → 1.2 s. Blurred photos still 0%.
 - Tests: `split.test.js`, `codeStrip.test.js`, `scanLive.test.js`, identify (`codes` agreement), e2e (✂ Split,
   an upright hand-held fake camera).
+
+## Phase 66: Sanctuary map v2, planned (waterfalls, climbing, buildings, pathways)
+- The owner asked for a map design roadmap: a map of today's Sanctuary, and mockups of a map with
+  waterfalls, rock climbing on the mountains, buildings and pathways. Their choices: top-down maps plus
+  in-game views; all four kinds of buildings (village, summit lodge, lookouts and ranger post, lakeside
+  cabins and dock); the roadmap in the docs and on a shareable page.
+- The maps are drawn from the game's own pure functions (shaded relief from `terrainHeight`, `PATHS`,
+  `HABITATS`, `planNature`'s 3,093 trees). The proposal's sites were placed on the real heights: the falls on
+  the western range's steepest face above the north valley, the river along the valley floor, the village on
+  the flat land west of the plaza, the lookouts on `meadowHills`' highest points.
+- Mockups: rough prototype meshes (water ribbons and sheets, mist, holds and rope, timber-frame houses, the
+  lodge, cabins, dock, bridges, a cobbled road) dropped into the running game, shot from the same camera
+  as today's view. Not shipped: the game code is unchanged.
+- `docs/ROADMAP.md`: Workstream D (D0 layout; milestones D1 map plan and map screen, D2 river and falls,
+  D3 pathways, D4 buildings, D5 climbing, D6 iPhone polish). Images: `docs/screenshots/42-map-*.jpg`,
+  `43-map-v2-mockups.jpg`.
