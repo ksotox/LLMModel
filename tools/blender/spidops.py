@@ -112,13 +112,16 @@ class Part:
         m = Matrix.Translation(centre) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((*scale, 1))
         self._add(lambda b: bmesh.ops.create_uvsphere(b, u_segments=segs, v_segments=segs // 2, radius=1), m, mat, outline)
 
-    def rbox(self, centre, half, mat, rot=(0, 0, 0), p=2.6, ridge=0.0, segs=48, outline=OUTLINE_T):
-        """A rounded box (superellipsoid); `ridge` adds a vertical crease down the front (-Y) face."""
+    def rbox(self, centre, half, mat, rot=(0, 0, 0), p=2.6, ridge=0.0, slant=0.0, segs=48, outline=OUTLINE_T):
+        """A rounded box (superellipsoid); `ridge` adds a vertical crease down the front (-Y) face,
+        `slant` lowers the top toward the front, like a visor."""
         def shape(v):
             n = (abs(v.x) ** p + abs(v.y) ** p + abs(v.z) ** p) ** (1 / p)
             w = v / n
             if ridge and w.y < 0:
                 w.y -= ridge * -w.y * max(0.0, 1 - abs(w.x) * 1.6)
+            if slant and w.z > 0:
+                w.z *= 1 - slant * max(0.0, 0.25 - w.y) / 1.25
             return w
         m = Matrix.Translation(centre) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((*half, 1))
         self._add(lambda b: bmesh.ops.create_uvsphere(b, u_segments=segs, v_segments=segs // 2, radius=1), m, mat, outline, shape)
@@ -246,6 +249,7 @@ HEAD_C = P(204, 126, 0.0)
 head = Part('HeadMesh', head_pivot, NECK)
 R = (0.115, 0.105, 0.086)
 FACE_YAW = math.radians(32)
+SLANT = 0.45  # how far the top of the head drops toward the face
 
 
 def hp(x, y, z):
@@ -258,9 +262,9 @@ def hrot(rx=0.0, ry=0.0, rz=0.0):
     return (rx, ry, rz + FACE_YAW)
 
 
-head.rbox(HEAD_C, R, KHAKI, rot=hrot(), p=2.25)
+head.rbox(HEAD_C, R, KHAKI, rot=hrot(), p=2.25, slant=SLANT)
 # The green face plate: the front of the helmet, slightly proud of the khaki, with a crease down the middle.
-head.rbox(hp(0.012, -0.034, 0.003), (R[0] * 0.93, R[1] * 0.78, R[2] * 1.01), GREEN, rot=hrot(), p=2.25, ridge=0.16)
+head.rbox(hp(0.012, -0.034, 0.003), (R[0] * 0.93, R[1] * 0.78, R[2] * 1.01), GREEN, rot=hrot(), p=2.6, ridge=0.16, slant=SLANT)
 # A small khaki knob at the right temple.
 head.ellipsoid(hp(0.105, -0.03, -0.005), (0.014, 0.014, 0.02), KHAKI_D, rot=hrot(), segs=16)
 # Two round black bolts on each side, in khaki rims.
@@ -276,19 +280,20 @@ def face_slab(poly, y_front, depth, mat, outline=0.0):
     head.slab([hp(x, y_front, z) for x, z in poly], [hp(x, y_front + depth, z) for x, z in poly], mat, outline)
 
 
-EYE_Z = -0.024
+EYE_Z = -0.023
 for side in (-1, 1):
-    cx = side * 0.031
-    face_slab(ellipse(cx, EYE_Z, 0.034, 0.031), -0.127, 0.016, BLACK, OUTLINE_T)
-    # The lid line: z = EYE_Z - 0.002 + slope * (x - cx), lower toward the middle.
-    slope = -side * 0.2
-    lid = (-slope, 1.0, EYE_Z + 0.002 - slope * cx)  # a*x + b*z <= c  keeps what is below the lid
-    white = clip(ellipse(cx, EYE_Z - 0.003, 0.028, 0.024), *lid)
-    face_slab(white, -0.1285, 0.003, EYE)
-    iris = clip(clip(ellipse(cx - side * 0.002, EYE_Z - 0.024, 0.016, 0.012), *lid), 0.0, -1.0, -(EYE_Z - 0.0245))
-    iris = [q for q in iris if (q[0] - cx) ** 2 / 0.026 ** 2 + (q[1] - EYE_Z + 0.002) ** 2 / 0.023 ** 2 <= 1.02]
-    if len(iris) > 2:
-        face_slab(iris, -0.1293, 0.002, IRIS)
+    cx = side * 0.037
+    face_slab(ellipse(cx, EYE_Z, 0.036, 0.03), -0.1325, 0.024, BLACK, OUTLINE_T)
+    # The heavy lid: a straight line, lower toward the middle, over a thin white crescent that sits
+    # low in the socket and tapers to a point at the inner corner (the sleepy, smug look).
+    slope = side * 0.16
+    lid = (-slope, 1.0, EYE_Z - 0.0035 - slope * cx)  # a*x + b*z <= c  keeps what is below the lid
+    eye = ellipse(cx + side * 0.002, EYE_Z - 0.006, 0.03, 0.021)
+    face_slab(clip(eye, *lid), -0.134, 0.003, EYE)
+    # A dark grey band along the bottom of the white, thicker toward the middle (the pupil).
+    band = clip(clip(eye, *lid), slope * 0.5, 1.0, EYE_Z - 0.019 + slope * 0.5 * cx)
+    if len(band) > 2:
+        face_slab(band, -0.1347, 0.002, IRIS)
 
 # The beard: a flat green bell under the eyes, its outer lobes flaring and curling out, two short
 # tentacles in the middle.
