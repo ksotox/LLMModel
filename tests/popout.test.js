@@ -245,6 +245,21 @@ test('the backup catalogue: off when MODELS3D_BACKUP_URL is empty, and only a pa
   }
 });
 
+test('the backup catalogue’s list is asked for once, even by lookups at the same moment', async () => {
+  const mock = await startMockSources();
+  try {
+    const models = new Models3D({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'pokedex-backup-once-')), indexUrl: mock.models3dIndexUrl, assetPrefix: mock.models3dAssetPrefix,
+      backupUrl: mock.models3dBackupUrl, backupFiles: mock.models3dBackupFiles });
+    await models.index();
+    const [armarouge, spidops] = await Promise.allSettled([models.file('regular', '936.glb'), models.file('regular', '918.glb')]);
+    assert.equal(armarouge.status, 'fulfilled');
+    assert.equal(spidops.reason?.unavailable, true);
+    assert.equal(mock.state.backupRequests.filter((r) => r === 'sitemap').length, 1);
+  } finally {
+    await mock.close();
+  }
+});
+
 test('backup page names: shiny, Mega and punctuation', async () => {
   const { backupSlug } = await import('../server/models3d.js');
   assert.equal(backupSlug('Shiny Pawmot'), 'pawmot-shiny');

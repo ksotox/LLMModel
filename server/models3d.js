@@ -82,6 +82,7 @@ export class Models3D {
     this.backupUrl = backupUrl ? String(backupUrl).replace(/\/?$/, '/') : ''; // '' = no backup
     this.backupFiles = backupFiles;
     this.backupSlugs = null; // { at, slugs: Set }
+    this.backupPagesPending = null;
     this.missing = null; // { 'regular/918.glb': when the API answered 404 }
     this.fetch = fetchImpl;
     this.timeoutMs = timeoutMs;
@@ -236,6 +237,12 @@ export class Models3D {
   /** The Pokémon the backup catalogue has (its page names), from its sitemap: a day in memory, kept on disk. */
   async #backupPages() {
     if (this.backupSlugs && Date.now() - this.backupSlugs.at < DAY) return this.backupSlugs.slugs;
+    // Lookups at the same moment (a collection download runs 4 at a time) share one sitemap request.
+    this.backupPagesPending ??= this.#loadBackupPages().finally(() => { this.backupPagesPending = null; });
+    return this.backupPagesPending;
+  }
+
+  async #loadBackupPages() {
     const disk = path.join(this.dir, 'backup-pages.json');
     const { origin, pathname } = new URL(this.backupUrl);
     try {
