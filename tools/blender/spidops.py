@@ -1,11 +1,13 @@
-"""Spidops, built from code in Blender (bpy), after its in-game look (front view, standing, web in hand).
+"""Spidops, built from code in Blender (bpy), traced from its official art (front view: standing, the
+right arm raised, a web strung between its hands and a foot).
 
-Writes spidops.blend and spidops.glb (glTF, +Y up, facing +Z) with three animations:
+Writes spidops.blend, and with --glb also spidops.glb (glTF, +Y up, facing +Z) with three animations:
 Idle, Attack and Faint. The battle scene scales and centres any model itself.
 
-    python3 tools/blender/spidops.py [output folder]      (needs the `bpy` module, Blender 4.2+)
+    python3 tools/blender/spidops.py [--glb] [output folder]      (needs the `bpy` module, Blender 4.2+)
 
-The app ships the GLB as public/assets/models3d/regular/918.glb (Spidops' file in the model list).
+Positions are the art's pixel coordinates (P(): 400 px = 1 m), so an orthographic front render lines up
+with the art pixel for pixel. The app ships the GLB as public/assets/models3d/regular/918.glb.
 """
 import math
 import os
@@ -15,7 +17,9 @@ import bpy  # first: it sets up bmesh and mathutils
 import bmesh
 from mathutils import Euler, Matrix, Vector
 
-OUT = os.path.abspath(sys.argv[-1] if len(sys.argv) > 1 and not sys.argv[-1].endswith('.py') else '.')
+ARGS = [a for a in sys.argv[1:] if not a.endswith('.py')]
+GLB = '--glb' in ARGS
+OUT = os.path.abspath(next((a for a in ARGS if not a.startswith('--')), '.'))
 FPS = 24
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -40,14 +44,16 @@ def material(name, hex_colour, roughness=0.55, emission=0.0):
     return m
 
 
-TAN = material('Tan', '#C9AC6C')
-GREEN = material('Green', '#6FA832')
-BELT = material('Belt', '#5E9229')
-WHITE = material('White', '#EDEDEA', 0.6)
-BLACK = material('Black', '#141414', 0.3)
-EYE = material('EyeWhite', '#F7F7F2', 0.3)
-WEB = material('Web', '#F5F5F5', 0.5)
-GREY = material('Grey', '#9A9A96', 0.6)
+# Sampled from the art (its lit side; the renderer adds the shading).
+GREEN = material('Green', '#6A8C36')
+GREEN_D = material('GreenDark', '#4C6526')
+KHAKI = material('Khaki', '#A88C4E')
+KHAKI_D = material('KhakiDark', '#836A3A')
+BELLY = material('Belly', '#CDBDBF', 0.6)
+SEAM = material('Seam', '#7E6E74', 0.6)
+BLACK = material('Black', '#23262B', 0.35)
+EYE = material('EyeWhite', '#E9E3E3', 0.3)
+WEB = material('Web', '#F4F3F1', 0.45)
 
 
 # ---- mesh helpers ----------------------------------------------------------------------------
@@ -116,110 +122,164 @@ def empty(name, location, parent=None):
     return ob
 
 
-# ---- the model (Blender: Z up, front is -Y), after Spidops' in-game look ---------------------
+# ---- the model (Blender: Z up, front is -Y) --------------------------------------------------
+
+GROUND_PY = 386  # the lowest foot in the art
+
 
 def P(px, py, depth=0.0):
-    """A point on the front-view reference (400 px = 1 m, the ground at 445 px), at a depth (+ is back)."""
-    return Vector(((px - 200) / 400, depth, (445 - py) / 400))
+    """A point of the art (x right, y down, 400 px = 1 m), at a depth (- is toward the viewer)."""
+    return Vector(((px - 200) / 400, depth, (GROUND_PY - py) / 400))
 
 
-def capsule(part, a, b, r, mat, r1=None):
+def capsule(part, a, b, r, mat, r1=None, segs=20):
     r1 = r if r1 is None else r1
-    part.tube(a, b, r, r1, mat)
-    part.ellipsoid(a, (r, r, r), mat, segs=20)
-    part.ellipsoid(b, (r1, r1, r1), mat, segs=20)
+    part.tube(a, b, r, r1, mat, segs=segs)
+    part.ellipsoid(a, (r, r, r), mat, segs=segs)
+    part.ellipsoid(b, (r1, r1, r1), mat, segs=segs)
+
+
+def bands(part, a, b, r, mat, at=(0.12, 0.88)):
+    """Thin darker rings around a tube (the segment lines on the green limbs)."""
+    d = (b - a).normalized()
+    for t in at:
+        c = a + (b - a) * t
+        part.tube(c - d * 0.004, c + d * 0.004, r * 1.04, r * 1.04, mat)
 
 
 root = empty('Spidops', (0, 0, 0))
-WAIST = P(195, 265)
+WAIST = P(195, 240)
 body_pivot = empty('BodyPivot', WAIST, root)
 
+# -- body: chest, belly, joints --
 body = Part('Body', body_pivot, WAIST)
-# The belly: one round white bulb under the waist, with grey zigzag seams around it.
-BELLY_C, BELLY_R = P(188, 306), (0.15, 0.135, 0.078)
-body.ellipsoid(BELLY_C, BELLY_R, WHITE)
-for zc in (0.022, -0.02):
-    pts = []
-    for k in range(29):
-        t = 2 * math.pi * k / 28
-        z = zc + (0.012 if k % 2 else -0.012)
-        ring = math.sqrt(max(0.0, 1 - (z / BELLY_R[2]) ** 2)) * 1.01
-        pts.append(BELLY_C + Vector((math.cos(t) * BELLY_R[0] * ring, math.sin(t) * BELLY_R[1] * ring, z)))
-    for p0, p1 in zip(pts, pts[1:]):
-        body.tube(p0, p1, 0.0045, 0.0045, GREY, segs=6)
-# The green waist ring, then the round green chest.
-body.ellipsoid(P(193, 264), (0.155, 0.142, 0.03), BELT)
-body.ellipsoid(P(197, 226), (0.14, 0.125, 0.078), GREEN)
-for side in (-1, 1):
-    body.ellipsoid(P(198 + side * 50, 210), (0.04, 0.04, 0.04), TAN, segs=20)  # shoulder joints
-# A short khaki neck.
-capsule(body, P(203, 205), P(210, 182), 0.04, TAN)
-# The head: a khaki dome, green over the top and front; the face is the mask and the mandibles below it.
-HEAD = P(214, 130)
-body.ellipsoid(HEAD, (0.128, 0.118, 0.1), TAN)
-body.ellipsoid(HEAD + Vector((0, -0.012, 0.028)), (0.123, 0.118, 0.085), GREEN)
-# Two small black eyes on each side of the head, above the mask.
-for side in (-1, 1):
-    for az, el in ((62, 22), (84, 18)):
-        a, e = math.radians(az), math.radians(el)
-        d = Vector((side * math.sin(a) * math.cos(e) * 0.128, -math.cos(a) * math.cos(e) * 0.118, math.sin(e) * 0.1))
-        body.ellipsoid(HEAD + d * 1.03, (0.022, 0.016, 0.022), BLACK, segs=16)
-# The black mask across the face: two slanted lobes joined in the middle.
-MASK = HEAD + Vector((0, -0.085, -0.03))
-body.ellipsoid(MASK + Vector((0, -0.01, 0.0)), (0.04, 0.04, 0.03), BLACK, segs=20)
-for side in (-1, 1):
-    lobe = MASK + Vector((side * 0.052, -0.006, 0.002))
-    body.ellipsoid(lobe, (0.062, 0.045, 0.042), BLACK, rot=(0, side * -0.22, side * -0.35))
-    # A big white eye, half-closed under a heavy lid that slopes down toward the middle (the glare).
-    eye = lobe + Vector((side * 0.004, -0.04, -0.006))
-    body.ellipsoid(eye, (0.04, 0.014, 0.027), EYE, rot=(0, side * -0.1, side * -0.3), segs=24)
-    body.ellipsoid(eye + Vector((side * -0.012, -0.009, -0.008)), (0.013, 0.007, 0.015), BLACK, segs=14)
-    body.ellipsoid(eye + Vector((side * 0.0, -0.004, 0.02)), (0.05, 0.02, 0.022), BLACK, rot=(0, side * -0.32, side * -0.3), segs=24)
-# Green mandibles under the mask, like a moustache curling down at the ends.
-body.ellipsoid(MASK + Vector((0, -0.03, -0.048)), (0.05, 0.03, 0.022), GREEN, segs=24)
-for side in (-1, 1):
-    a = MASK + Vector((side * 0.035, -0.03, -0.05))
-    b = MASK + Vector((side * 0.07, -0.022, -0.068))
-    c = MASK + Vector((side * 0.074, -0.03, -0.092))
-    capsule(body, a, b, 0.019, GREEN, 0.017)
-    capsule(body, b, c, 0.017, GREEN, 0.015)
+# Green chest: a rounded box, broad at the shoulders, with a darker rim at the bottom.
+body.ellipsoid(P(196, 196, 0.0), (0.12, 0.1, 0.11), GREEN)
+body.ellipsoid(P(198, 168, 0.0), (0.112, 0.092, 0.055), GREEN)
+body.ellipsoid(P(199, 234, 0.0), (0.084, 0.076, 0.03), GREEN_D)
+# Khaki collar under the head, shoulder balls and hip balls.
+body.ellipsoid(P(212, 160, -0.01), (0.055, 0.05, 0.025), KHAKI)
+body.ellipsoid(P(150, 180, 0.0), (0.05, 0.05, 0.05), KHAKI)
+body.ellipsoid(P(244, 172, 0.0), (0.032, 0.032, 0.032), KHAKI)
+body.ellipsoid(P(140, 226, -0.01), (0.034, 0.034, 0.034), KHAKI)
+body.ellipsoid(P(236, 214, -0.01), (0.026, 0.026, 0.026), KHAKI)
+# The pale belly: grub-like, as wide as the chest's rim at the top and narrowing down, ringed by seams.
+BELLY_C, BR = P(172, 262, 0.015), (0.078, 0.068, 0.058)
+body.ellipsoid(BELLY_C, BR, BELLY)
+body.ellipsoid(P(170, 284, 0.015), (0.058, 0.052, 0.036), BELLY)
+body.ellipsoid(P(168, 300, 0.015), (0.03, 0.028, 0.014), BELLY, segs=20)
+for c, r, dz in ((BELLY_C, BR, -0.006), (BELLY_C, BR, -0.038), (P(170, 284, 0.015), (0.058, 0.052, 0.036), -0.016)):
+    k = math.sqrt(max(0.0, 1 - (dz / r[2]) ** 2)) * 1.006
+    ring = [c + Vector((math.cos(t) * r[0] * k, math.sin(t) * r[1] * k, dz)) for t in (2 * math.pi * i / 40 for i in range(41))]
+    for p0, p1 in zip(ring, ring[1:]):
+        body.tube(p0, p1, 0.0032, 0.0032, SEAM, segs=6)
 body.build()
 
+# -- head: a rounded helmet, khaki at the back, the green face plate turned to the viewer's right --
+NECK = P(208, 160, 0.0)
+head_pivot = empty('Head', NECK, body_pivot)
+HEAD_C = P(204, 126, 0.0)
+head = Part('HeadMesh', head_pivot, NECK)
+R = (0.115, 0.105, 0.086)
+FACE_YAW = math.radians(32)
 
-def limb(name, parent, pts, depth, upper_r=0.036, lower_r=0.054):
-    """A khaki upper segment and a thick green lower one, each rounded at both ends."""
-    a, b, c, d = (P(x, y, depth) for x, y in pts)
-    pivot = empty(name, a, parent)
-    part = Part(name + 'Mesh', pivot, a)
-    capsule(part, a, b, upper_r, TAN)
-    capsule(part, c, d, lower_r, GREEN, lower_r * 0.92)
+
+def hp(x, y, z):
+    """A point on the head, in its own frame (front -Y), turned like the art."""
+    v = Matrix.Rotation(FACE_YAW, 3, 'Z') @ Vector((x, y, z))
+    return HEAD_C + v
+
+
+def hrot(rx=0.0, ry=0.0, rz=0.0):
+    return (rx, ry, rz + FACE_YAW)
+
+
+head.ellipsoid(HEAD_C, R, KHAKI)
+# The green face plate: the front half of the helmet, slightly proud of the khaki.
+head.ellipsoid(hp(0.01, -0.034, 0.003), (R[0] * 0.92, R[1] * 0.76, R[2] * 1.0), GREEN, rot=hrot())
+# A small khaki knob at the right temple.
+head.ellipsoid(hp(0.105, -0.03, -0.005), (0.014, 0.014, 0.02), KHAKI_D, rot=hrot(), segs=16)
+# Two round black bolts on each side, in khaki rims.
+for side in (-1, 1):
+    for y, z in ((0.012, 0.005), (0.05, -0.02)):
+        c = hp(side * 0.109, y, z)
+        n = (Matrix.Rotation(FACE_YAW, 3, 'Z') @ Vector((side, 0, 0))).normalized()
+        head.tube(c - n * 0.004, c + n * 0.012, 0.024, 0.024, KHAKI_D, segs=20)
+        head.tube(c + n * 0.006, c + n * 0.016, 0.019, 0.019, BLACK, segs=20)
+# The eyes: two big black sockets side by side. Inside each, the lower half is white (the eye, looking
+# down under a heavy straight lid), with the dark iris at its bottom: the sleepy, smug look.
+for side in (-1, 1):
+    x = side * 0.03
+    tilt = side * 0.1
+    head.ellipsoid(hp(x, -0.112, -0.022), (0.035, 0.022, 0.031), BLACK, rot=hrot(0, tilt, 0), segs=28)
+    head.ellipsoid(hp(x, -0.1325, -0.031), (0.028, 0.006, 0.016), EYE, rot=hrot(0, tilt, 0), segs=24)
+    head.ellipsoid(hp(x - side * 0.003, -0.1365, -0.04), (0.012, 0.004, 0.0058), BLACK, rot=hrot(), segs=14)
+    head.ellipsoid(hp(x, -0.1355, -0.016), (0.032, 0.006, 0.0125), BLACK, rot=hrot(0, tilt, 0), segs=24)
+# The beard: a flat green pad lying on the face under the eyes, the outer lobes flaring out like a bell,
+# two short tentacles in the middle.
+head.ellipsoid(hp(0, -0.093, -0.07), (0.062, 0.016, 0.032), GREEN, rot=hrot(), segs=28)
+for side in (-1, 1):
+    head.ellipsoid(hp(side * 0.05, -0.088, -0.094), (0.028, 0.014, 0.03), GREEN, rot=hrot(0, side * -0.55, 0), segs=20)
+    capsule(head, hp(side * 0.013, -0.1, -0.09), hp(side * 0.015, -0.096, -0.124), 0.012, GREEN, 0.01, segs=14)
+head.build()
+
+
+# -- limbs: khaki upper segments with darker joints, green lower segments with rings --
+def limb(name, parent, pts, depths, khaki_r=0.022, green_r=0.034, green=True):
+    """pts: art points from the body out: shoulder, (more khaki joints...), the green segment's start and its tip."""
+    ps = [P(x, y, d) for (x, y), d in zip(pts, depths)]
+    pivot = empty(name, ps[0], parent)
+    part = Part(name + 'Mesh', pivot, ps[0])
+    khaki = ps[:-1] if green else ps
+    for a, b in zip(khaki, khaki[1:]):
+        capsule(part, a, b, khaki_r, KHAKI)
+    for j in khaki[1:]:
+        part.ellipsoid(j, (khaki_r * 1.35,) * 3, KHAKI_D, segs=16)
+    if green:
+        a, b = ps[-2], ps[-1]
+        capsule(part, a, b, green_r, GREEN, green_r * 0.95)
+        bands(part, a, b, green_r, GREEN_D)
     part.build()
-    return pivot
+    return pivot, ps[-1]
 
 
-# Two arms (the right one raised) and four legs, as in the picture.
-arms = [
-    limb('ArmL', body_pivot, ((160, 212), (48, 222), (40, 222), (48, 300)), 0.0),
-    limb('ArmR', body_pivot, ((245, 202), (378, 165), (384, 160), (455, 72)), 0.0),
-]
-legs = [
-    limb('LegFarL', root, ((168, 268), (66, 332), (54, 338), (32, 428)), 0.08, lower_r=0.05),
-    limb('LegL', root, ((178, 330), (138, 372), (132, 376), (122, 428)), -0.06, lower_r=0.05),
-    limb('LegR', root, ((222, 300), (300, 332), (306, 336), (322, 428)), 0.02, lower_r=0.05),
-    limb('LegFarR', root, ((248, 240), (374, 300), (382, 304), (482, 370)), 0.1, lower_r=0.05),
-]
+WEB_D = -0.17  # the web is strung in front of the body
+arm_l, HAND_L = limb('ArmL', root, ((150, 180), (50, 205), (84, 270)), (0.0, -0.04, WEB_D), khaki_r=0.026, green_r=0.036)
+arm_r, HAND_R = limb('ArmR', root, ((244, 172), (346, 158), (408, 78)), (0.0, -0.06, WEB_D), khaki_r=0.026, green_r=0.035)
+leg_l1, _ = limb('LegL1', root, ((140, 228), (100, 290), (78, 382)), (-0.01, WEB_D, -0.02))
+leg_l2, _ = limb('LegL2', root, ((136, 236), (88, 286), (58, 372)), (0.02, 0.03, 0.05))
+leg_c, _ = limb('LegC', root, ((168, 290), (163, 314), (162, 322)), (0.0, -0.1, -0.16), khaki_r=0.042, green=False)
+leg_r1, _ = limb('LegR1', root, ((236, 214), (284, 284), (304, 368)), (-0.01, -0.02, -0.03))
+leg_r2, FOOT_R = limb('LegR2', root, ((246, 190), (332, 242), (446, 326)), (0.04, -0.02, WEB_D), green_r=0.032)
+arms = [arm_l, arm_r]
+# The centre leg ends in a broad khaki foot pointing at the viewer.
+foot = Part('FootC', leg_c, P(168, 290))
+foot.ellipsoid(P(160, 324, -0.18), (0.066, 0.05, 0.032), KHAKI, rot=(0, 0.25, 0))
+foot.build()
 
-# The web, strung tight between the left hand, the raised hand and the far right foot, with inner strands
-# that meet on the outer ones (each strand ends exactly where another starts).
+# -- the web: flat white strands between the hands and the far right foot --
 web = Part('Web', root)
-A, B, C = P(46, 302, 0.0), P(457, 66, 0.0), P(486, 372, 0.1)
-lerp = lambda p, q, t: p + (q - p) * t
-G, H, I = lerp(B, C, 0.55), lerp(A, B, 0.45), lerp(A, C, 0.55)
-J = lerp(H, I, 0.5)
-for p0, p1 in ((A, B), (A, C), (B, C), (A, G), (H, I), (H, C), (J, G), (I, G)):
-    web.tube(p0, p1, 0.0055, 0.0055, WEB, segs=8)
-for k in (A, B, C, G, H, I, J):
-    web.ellipsoid(k, (0.012, 0.012, 0.012), WEB, segs=10)
+A, B = HAND_L, HAND_R
+C, D = P(100, 290, WEB_D), FOOT_R
+
+
+def on(p, q, px):
+    """The point of the strand p-q at the art's x = px."""
+    t = ((px - 200) / 400 - p.x) / (q.x - p.x)
+    return p + (q - p) * t
+
+
+E, H = on(A, B, 298), on(A, B, 150)
+F, G, I, J = on(C, D, 222), on(C, D, 398), on(C, D, 212), on(C, D, 128)
+strands = ((A, B), (C, D), (E, F), (E, G), (H, I), (H, J), (A, C))
+for p0, p1 in strands:
+    web.tube(p0, p1, 0.0068, 0.0068, WEB, segs=8)
+for k in (A, B, C, D, E, F, G, H, I, J):
+    web.ellipsoid(k, (0.011, 0.011, 0.011), WEB, segs=10)
+# Webbing filling the sharp corners, like the art's.
+for corner, p, q in ((E, F, G), (G, E, D), (H, I, J)):
+    a, b = corner + (p - corner).normalized() * 0.03, corner + (q - corner).normalized() * 0.03
+    web.tube(a, b, 0.006, 0.006, WEB, segs=6)
 web.build()
 
 
@@ -245,19 +305,19 @@ def clip(name, frames, keys):
         ob.animation_data.action = None
 
 
-idle = {body_pivot: [(f, {'location': (0, 0, 0.006 * math.sin(f / 48 * 2 * math.pi))}) for f in (1, 13, 25, 37, 49)]}
+idle = {body_pivot: [(f, {'location': (0, 0, 0.004 * math.sin(f / 48 * 2 * math.pi))}) for f in (1, 13, 25, 37, 49)],
+        head_pivot: [(f, {'rotation_euler': (0, 0, 0.05 * math.sin(f / 48 * 2 * math.pi))}) for f in (1, 13, 25, 37, 49)]}
 clip('Idle', 48, idle)
 
 clip('Attack', 30, {
     root: [(1, {'location': (0, 0, 0)}), (8, {'location': (0, 0.1, 0)}), (14, {'location': (0, -0.4, 0.06)}), (30, {'location': (0, 0, 0)})],
-    body_pivot: [(1, {'rotation_euler': (0, 0, 0)}), (8, {'rotation_euler': (-0.15, 0, 0)}), (14, {'rotation_euler': (0.25, 0, 0)}), (30, {'rotation_euler': (0, 0, 0)})],
-    arms[1]: [(1, {'rotation_euler': (0, 0, 0)}), (8, {'rotation_euler': (-0.3, 0.3, 0)}), (14, {'rotation_euler': (0.9, -0.2, 0)}), (30, {'rotation_euler': (0, 0, 0)})],
+    head_pivot: [(1, {'rotation_euler': (0, 0, 0)}), (10, {'rotation_euler': (0.2, 0, -0.5)}), (18, {'rotation_euler': (0, 0, -0.55)}), (30, {'rotation_euler': (0, 0, 0)})],
 })
 
 clip('Faint', 36, {
     root: [(1, {'location': (0, 0, 0), 'rotation_euler': (0, 0, 0)}), (12, {'location': (0, 0, 0.06), 'rotation_euler': (0.15, 0, 0)}),
            (30, {'location': (0, 0.25, -0.02), 'rotation_euler': (-1.35, 0, 0)}), (36, {'location': (0, 0.27, -0.03), 'rotation_euler': (-1.42, 0, 0)})],
-    body_pivot: [(1, {'location': (0, 0, 0)}), (36, {'location': (0, 0, -0.08)})],
+    head_pivot: [(1, {'rotation_euler': (0, 0, 0)}), (36, {'rotation_euler': (-0.4, 0, 0)})],
 })
 
 scene.frame_start, scene.frame_end = 1, 48
@@ -266,13 +326,15 @@ scene.frame_start, scene.frame_end = 1, 48
 # ---- save -------------------------------------------------------------------------------------
 
 os.makedirs(OUT, exist_ok=True)
-bpy.ops.export_scene.gltf(
-    filepath=os.path.join(OUT, 'spidops.glb'), export_format='GLB', export_yup=True, export_apply=True,
-    export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=True, export_optimize_animation_size=True,
-)
+if GLB:
+    bpy.ops.export_scene.gltf(
+        filepath=os.path.join(OUT, 'spidops.glb'), export_format='GLB', export_yup=True, export_apply=True,
+        export_animations=True, export_animation_mode='NLA_TRACKS', export_force_sampling=True, export_optimize_animation_size=True,
+    )
+    print('wrote', os.path.join(OUT, 'spidops.glb'), os.path.getsize(os.path.join(OUT, 'spidops.glb')), 'bytes')
 # In Blender, play Idle; Attack and Faint stay as muted NLA tracks (unmute one to see it).
 for ob in scene.objects:
     for track in (ob.animation_data.nla_tracks if ob.animation_data else []):
         track.mute = track.name != 'Idle'
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'spidops.blend'))
-print('wrote', os.path.join(OUT, 'spidops.glb'), os.path.getsize(os.path.join(OUT, 'spidops.glb')), 'bytes')
+print('wrote', os.path.join(OUT, 'spidops.blend'))
