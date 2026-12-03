@@ -13,6 +13,7 @@ Catalog the Pokémon cards you pull and the packs, tins, kits and bundles they c
 - **Price history and eBay graded sales.** Every card keeps its own **day-by-day price history** in the database, saved automatically while the app runs, so you build up long-term history for free. With a free [PokemonPriceTracker](https://www.pokemonpricetracker.com/) key, the card page also shows **eBay sales by grade** (PSA 10, CGC 9.5, raw…: count, average, median, range), recent price history from PokemonPriceTracker, and grading population when your plan includes it. The app keeps well inside the free 100 credits a day by itself.
 - **Japanese cards too.** Japanese cards are recognised from their printed code ("SV2a 100/165") and their name, read in Japanese. They're found in TCGdex's Japanese database with their official pictures, and tagged **JP** in your collection.
 - **Profiles and sign-in.** The first start creates your profile (your existing cards become yours). Add a profile for each person: everyone gets their own collection and settings. Light mode by default, dark mode one click away.
+- **Download my collection.** **Profile & settings → Download my collection** makes one ZIP with a folder for each card, by set (`Set name (CODE)/number Name/`): `card.json` (the full official card data: attacks, abilities, weakness, artist… plus what you recorded about each of your copies), `official.png` (the official picture), `popout.png` (its 3D Pop-out picture, the card with the Pokémon stepping out of it, as in the gallery) and `model.glb` (the Pokémon's 3D model, which opens in Windows 3D Viewer or Blender). Tap **Prepare the download**, keep the page open while it draws the pop-out pictures, then **Download the ZIP**. Next time only what changed is redone. A `README.txt` inside lists anything that couldn't be included.
 - **Duplicate check.** Before saving, the app tells you which cards you already have (or added twice) and asks **Yes / No** before adding another copy.
 - **Smarter recognition.** Each card is marked **Recognized**, **Review needed** or **Unrecognized**, with a progress bar while a batch is read, a "review uncertain cards" view, and **Read again** (which also tries the photo upside down). iPhone HEIC photos are converted automatically. What you type is never overwritten.
 - **Physical inventory.** Every copy keeps its own condition (NM–DMG), grade, price paid, storage place ("Binder 2, page 5") and plans (keep / trade / sell). Copies are grouped as ×2, ×3 in the gallery, and listed on the card's page.
@@ -331,6 +332,8 @@ server/
   sets.js       set-completion checklists
   battle.js     PokéBattles: attacks, abilities, weakness and Pokédex number from the card's data
   models3d.js   Pokémon 3D API model list + download/cache of .glb models
+  collectionExport.js  Download my collection: folder names, card.json, README (the job is in app.js)
+  zip.js        streamed ZIP writer (stored, ZIP64 past 4 GB)
   grading/      experimental pre-grading: router (uploads, reports, cleanup) + normalize (answer sanitising)
 services/grading/  optional local Python (FastAPI) adapter around Viridian, 127.0.0.1:8765
 scripts/grading-*.ps1|.sh  set up (pinned Viridian commit) / start the pre-grading service
@@ -383,6 +386,7 @@ tests/
   collection.test.js  duplicates, grouping, paging, filters, bulk changes, trash, CSV
   sets.test.js    set checklists, goals, missing value
   battle.test.js  PokéBattles data, model forms, model proxy/cache, access
+  collectionExport.test.js  Download my collection: data, pictures, models, pop-outs, the ZIP (and ZIP64)
   battleEngine.test.js  battle rules with a seeded random generator
   grading.test.js pre-grading with a mock service: uploads, limits, access, history, cleanup on delete
   grading-utils.test.js  sanitising of the grading service's answers
@@ -410,6 +414,7 @@ MEMORY.md       short handoff notes for the next agent (size-capped by tests/mem
 | `GET /api/grading/health` · `GET /api/grading/cards/:id` · `POST /api/grading/cards/:id` · `DELETE /api/grading/cards/:id/reports/:reportId` | Pre-grading service status · a card's reports · new report (multipart `front` + `back`, JPEG/PNG/WebP ≤ 8 MB) · delete a report and its photos |
 | `GET /api/battles/fighters` · `GET /api/battles/cards/:id` · `GET /api/battles/models/:form/:file` | Your Pokémon cards · one card's battle data and 3D forms · a 3D model (downloaded once from the Pokémon 3D API, then cached) |
 | `POST /api/battles/models/collection` · `GET /api/battles/models/collection` | Download the 3D model of every Pokémon in your collection (in the background) · its progress, each model's file, and the Pokémon with no model |
+| `POST /api/export` · `GET /api/export` · `PUT /api/export/popouts/:key` · `GET /api/export.zip` | Download my collection: prepare each card's data, picture and model (in the background) · its progress and what's missing · save a card's pop-out picture (drawn by the browser) · the ZIP, a folder per card |
 | `GET /api/sets` · `GET /api/sets/:lang/all` · `GET /api/sets/:lang/:id[?values=1]` | Your sets with completion · every set · one set's checklist (with missing value) |
 | `POST /api/cards` | Add one or more cards: multipart with `cards` (JSON array) and one image per card referenced by `photoField` |
 | `PATCH /api/cards/:id` | Edit a card. Changing `tcg_id` re-links it and fetches the official image |

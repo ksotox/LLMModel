@@ -28,7 +28,7 @@
 .card-tile.pfx-on.pfx-metal { --pfx:170,185,205; }
 .card-tile.pfx-on.pfx-dragon { --pfx:214,170,60; }
 .card-tile.pfx-on .card-img {
-  position:relative; aspect-ratio:1 / 1.06; padding:0; background:transparent;
+  position:relative; aspect-ratio:1 / 1.06; min-height:0; padding:0; background:transparent; /* min-height: a big card picture mustn’t stretch the tile */
   display:flex; align-items:center; justify-content:center; overflow:visible;
   perspective:850px; isolation:isolate; z-index:1;
 }

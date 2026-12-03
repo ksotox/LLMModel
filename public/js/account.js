@@ -119,6 +119,78 @@ export function accountMenu(host, user, { onSignOut, onUserChange = () => {} }) 
   clear(host, button, menu);
 }
 
+// Profile & settings → Download my collection: one ZIP, a folder per card by set, with its official
+// data, official picture, flattened 3D Pop-out picture and 3D model (server/collectionExport.js).
+// The server gets the data, pictures and models; this page then draws the pop-out pictures
+// (exportPopout.js), since only the browser has 3D graphics.
+function collectionPanel() {
+  const status = h('div', { style: { marginTop: '10px' } });
+  const button = h('button.btn.primary', { type: 'button' }, 'Prepare the download');
+  const panel = h('section.panel', h('h2', 'Download my collection'),
+    h('p.muted', 'Everything about your cards in one ZIP, a folder per card by set (“Set name (CODE)/number Name”): its official card data (attacks, abilities, artist… as card.json, with your copies), the official picture, its 3D Pop-out picture and its Pokémon’s 3D model (.glb).'),
+    h('p.small.muted', 'Preparing gets whatever the server doesn’t have yet, then this page draws the pop-out pictures: keep it open until the download button appears. Next time only what changed is redone.'),
+    button, status);
+  let drawing = null; // { done, total } while this page draws the pop-out pictures
+  const list = (title, note, items) => (items?.length ? h('details', h('summary', `${title} (${items.length})`),
+    note ? h('p.small.muted', note) : null, h('p.small', items.join(', '))) : null);
+  const show = (job) => {
+    button.disabled = Boolean(job?.running || drawing);
+    if (!job) { clear(status); return; }
+    if (job.running) {
+      clear(status, h('p.small', job.total ? `Getting your cards’ data, pictures and models: ${job.done} of ${job.total}…` : 'Finding your cards…'),
+        job.total ? h('progress', { max: job.total, value: job.done, style: { width: '100%' } }) : null);
+      return;
+    }
+    if (job.error) { clear(status, h('p.small.danger-text', `Couldn’t finish: ${job.error}`)); return; }
+    if (drawing) {
+      clear(status, h('p.small', `Drawing the 3D Pop-out pictures: ${drawing.done} of ${drawing.total}… (keep this page open)`),
+        h('progress', { max: drawing.total || 1, value: drawing.done, style: { width: '100%' } }));
+      return;
+    }
+    const n = (k) => job.items.filter((it) => it[k]).length;
+    const cards = job.items.length;
+    clear(status,
+      h('p', h('strong', `${cards} card${cards === 1 ? '' : 's'}`),
+        ` ready: ${n('data')} with official data, ${n('picture')} official pictures, ${n('popout')} pop-out pictures, ${n('model')} 3D models.`),
+      cards ? h('p', h('a.btn', { href: '/api/export.zip', download: '' }, '⬇ Download the ZIP')) : null,
+      list('No official picture found', 'None of the card sources had a picture of these; try again later.', job.missing.pictures),
+      list('No official data found', 'The card sources couldn’t be reached, or don’t have these cards; try again later.', job.missing.data),
+      list('No 3D model yet', 'Neither the Pokémon 3D API nor the backup catalogue has these yet.', job.missing.models),
+      list('Not linked to an online card', 'Left out: open each one and choose its card.', job.missing.unlinked),
+      list('Couldn’t download', null, job.failed));
+  };
+  const draw = async (job) => {
+    const todo = job.items;
+    drawing = { done: 0, total: todo.length };
+    show(job);
+    try {
+      const { makePopouts } = await import('./exportPopout.js');
+      const { failed } = await makePopouts(todo, { onProgress: (done) => { drawing.done = done; if (panel.isConnected) show(job); } });
+      if (failed) toast(`${failed} pop-out picture${failed === 1 ? '' : 's'} couldn’t be drawn; the rest are in the ZIP.`, 'info');
+    } catch (err) {
+      toast(`The pop-out pictures couldn’t be drawn: ${err.message}`, 'error');
+    } finally {
+      drawing = null;
+      if (panel.isConnected) show(job);
+    }
+  };
+  const poll = async (fresh = false) => {
+    if (!panel.isConnected && panel.dataset.started) return; // the page was left
+    panel.dataset.started = '1';
+    try {
+      const { job } = await api.exportJob();
+      show(job);
+      if (job?.running) setTimeout(() => poll(fresh), 1000);
+      else if (fresh && job && !job.error) draw(job);
+    } catch { /* offline: try again from the button */ }
+  };
+  button.addEventListener('click', async () => {
+    try { show((await api.startExport()).job); setTimeout(() => poll(true), 800); } catch (err) { toast(err.message, 'error'); }
+  });
+  poll();
+  return panel;
+}
+
 // Profile & settings → 3D models: download the model of every Pokémon in the collection to the
 // server in one go, then list where each one is kept.
 const size = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
@@ -288,6 +360,7 @@ export async function renderProfile(root, { user, onUserChange }) {
     h('section.panel', h('h2', 'Adding cards'),
       h('label.check', heic, ' Convert iPhone HEIC photos to JPEG automatically'),
       h('p.small.muted', 'Browsers other than Safari can’t open HEIC photos. With this on, they are converted in your browser before the cards are found (it takes a few seconds per photo).')),
+    collectionPanel(),
     modelsPanel(),
     imagesPanel(),
     h('section.panel', h('h2', 'Your profile'), saveName),

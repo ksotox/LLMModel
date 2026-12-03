@@ -68,12 +68,12 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   guessed dataset URLs, then (with a key) PokemonPriceTracker's (`tracker.pictureUrls`, budget-checked).
 - Updater data safety (keep): backup to `<app>.backups/` before each swap; a failed `data/` move undoes it; a `data/`
   left in `.previous` goes to `<app>.rescued-data-*`.
-- Mutating `/api` requests from other sites are refused (Origin/Sec-Fetch-Site check in `server/app.js`).
-- `node:sqlite` is experimental: npm scripts pass `--disable-warning=ExperimentalWarning`.
+- Cross-site mutating `/api` requests are refused (Origin/Sec-Fetch-Site check, `server/app.js`).
+- `node:sqlite` is experimental: scripts pass `--disable-warning=ExperimentalWarning`.
 - PRs target `main` (CodeRabbit skips PRs to other branches).
 
-## Current state (2026-12-02)
-- `main` has PRs #1–#54. **Plan: `docs/ROADMAP.md`** (M0–M2 done; reading 93%; D: map v2 planned).
+## Current state (2026-12-03)
+- `main` has PRs #1–#58. **Plan: `docs/ROADMAP.md`** (M0–M2 done; reading 93%; D: map v2 planned).
 - **Real sizes** (Phase 46): `server/species.js` + `speciesData.json` (PokéAPI, `scripts/species-build.mjs`);
   `js/creature/body.js` (pure: mode, pace, gaits, `displayHeight` sizes) + `life.js` (`autoRig`, `animate`, blink, flames).
 - Not verified live: eBay Insights API (needs approval), PokemonPriceTracker (owner's key).
@@ -88,7 +88,7 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - **PokéBattles** (`js/battle/`): `engine` and `realtime` are pure. Real-time has dodge jumps, air dashes, cast
   cues and Fire rushes. `scene`, `world`, `stadiums`, `weatherFx`, `arenas` and `surface` render the game.
   `models3d.js`: GLBs ≤ 20 MB, `data/models3d/<form>/<n>.glb`; 404s: Nostalgia64 (`backup/`), then ours
-  (`tools/blender`, `assets/models3d`). Profile: 3D models, card ZIP (`zip.js`).
+  (`tools/blender`, `assets/models3d`). Profile: 3D models, card ZIP, all-in-one ZIP (`collectionExport.js`, `exportPopout.js`).
 - **Sanctuary** (`#/sanctuary`, `js/sanctuary/`): meadow (`buildWorld` `sanctuary`); `player.js`, `zoo.js` pure; `sanctuaryUI.js`;
   Nature (Quaternius CC0, recoloured groves): `natureLayout.js` (pure), `nature.js`.
   `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop
@@ -105,7 +105,6 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   → optional Python `services/grading/app.py` (127.0.0.1:8765, MIT Viridian, `scripts/grading-setup.*`). Label every
   result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
   advice. Back centering needs `third_party/viridian/data/refs/card_back.jpg` (not shipped).
-- Gaps: `docs/ROADMAP.md`; design: `docs/GAME_ARCHITECTURE.md`.
 - Pull rates: SV and Mega Evolution only.
 - Forgotten owner password: no reset (delete `users`/`sessions` rows).
 

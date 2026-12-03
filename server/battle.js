@@ -75,7 +75,7 @@ function fromDataset(raw) {
 }
 
 /** The card's raw record from whichever source it's linked to (null when unlinked or offline). */
-async function rawCard(catalog, tcgId) {
+export async function rawCard(catalog, tcgId) {
   if (!tcgId) return null;
   try {
     if (String(tcgId).startsWith(PtcgDataClient.PREFIX)) return { source: 'dataset', raw: await catalog.ptcg.rawCard(tcgId) };

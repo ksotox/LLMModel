@@ -50,6 +50,13 @@ async function fill(img) {
   }
 }
 
+/**
+ * For the collection download (exportPopout.js): which model a card has ({ form, id, … } or null),
+ * and its picture's address (drawn and saved now if the server doesn't have it; null without WebGL).
+ */
+export const modelInfoFor = (card) => modelFor(Number(card.id));
+export const modelPictureUrl = (m) => pictureFor(m);
+
 /** Which model a card has, asked for in batches as tiles come into view. */
 function modelFor(id) {
   if (!info.has(id)) {
