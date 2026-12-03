@@ -49,11 +49,12 @@ GREEN = material('Green', '#6B8738')
 GREEN_D = material('GreenDark', '#4C6526')
 KHAKI = material('Khaki', '#A88C4E')
 KHAKI_D = material('KhakiDark', '#836A3A')
-BELLY = material('Belly', '#BDAEB6', 0.6)
-SEAM = material('Seam', '#7E6E74', 0.6)
+BELLY = material('Belly', '#A89A98', 0.7)
+SEAM = material('Seam', '#6E6062', 0.7)
 BLACK = material('Black', '#23262B', 0.35)
-EYE = material('EyeWhite', '#ECE6E6', 0.3)
-IRIS = material('Iris', '#8C8288', 0.4)
+EYE = material('EyeWhite', '#E8DEDF', 0.4)
+SOCKET = material('Socket', '#0A1219', 0.9)  # the eye sockets: dark navy, matte
+LINE = material('Line', '#0E0F12', 1.0)  # drawn black lines on the face
 WEB = material('Web', '#F4F3F1', 0.45)
 INK = material('Ink', '#1C1E1A', 1.0)
 INK_WEB = material('InkWeb', '#8E8E8C', 1.0)
@@ -114,10 +115,10 @@ class Part:
         m = Matrix.Translation(centre) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((*scale, 1))
         self._add(lambda b: bmesh.ops.create_uvsphere(b, u_segments=segs, v_segments=segs // 2, radius=1), m, mat, outline)
 
-    def rbox(self, centre, half, mat, rot=(0, 0, 0), p=2.6, ridge=0.0, slant=0.0, taper=0.0, cut_x=None, segs=48, outline=OUTLINE_T):
+    def rbox(self, centre, half, mat, rot=(0, 0, 0), p=2.6, ridge=0.0, slant=0.0, taper=0.0, cut_x=None, pinch=(), segs=48, outline=OUTLINE_T):
         """A rounded box (superellipsoid); `ridge` adds a vertical crease down the front (-Y) face,
         `slant` lowers the top toward the front, like a visor; `taper` makes it wider at the top than at the
-        bottom; `cut_x` slices it flat on the left (-X) side."""
+        bottom; `cut_x` slices both sides (+-X) flat; `pinch` [(z, depth)] narrows it at those heights."""
         def shape(v):
             n = (abs(v.x) ** p + abs(v.y) ** p + abs(v.z) ** p) ** (1 / p)
             w = v / n
@@ -129,7 +130,11 @@ class Part:
                 w.x *= 1 + taper * w.z
                 w.y *= 1 + taper * w.z
             if cut_x is not None:
-                w.x = max(w.x, cut_x)
+                w.x = max(-cut_x, min(w.x, cut_x))
+            if pinch:
+                k = 1 - pinch_at(w.z, pinch)
+                w.x *= k
+                w.y *= k
             return w
         m = Matrix.Translation(centre) @ Euler(rot).to_matrix().to_4x4() @ Matrix.Diagonal((*half, 1))
         self._add(lambda b: bmesh.ops.create_uvsphere(b, u_segments=segs, v_segments=segs // 2, radius=1), m, mat, outline, shape)
@@ -175,6 +180,11 @@ class Part:
             ob.parent = self.parent
             ob.location = self.origin - self.parent.matrix_world.translation
         return ob
+
+
+def pinch_at(z, pinch):
+    """How much a shape is narrowed at height z (-1..1) by pinches [(height, depth)]."""
+    return sum(d * math.exp(-((z - h) / 0.09) ** 2) for h, d in pinch)
 
 
 def clip(poly, a, b, c):
@@ -249,31 +259,36 @@ body.ellipsoid(P(244, 172, 0.0), (0.032, 0.032, 0.032), KHAKI)
 body.ellipsoid(P(140, 226, -0.01), (0.034, 0.034, 0.034), KHAKI)
 body.ellipsoid(P(236, 214, -0.01), (0.026, 0.026, 0.026), KHAKI)
 # The pale belly: grub-like, as wide as the chest's rim at the top and narrowing down, ringed by seams.
-BELLY_C, BH, BP, BT = P(179, 275, 0.0), (0.08, 0.064, 0.068), 2.7, 0.16
-body.rbox(BELLY_C, BH, BELLY, p=BP, taper=BT, segs=48)
-# Three seams round it, dipping a little at the front (the art looks at it from slightly above).
-for zf in (0.62, 0.22, -0.2):
-    k = (1 - abs(zf) ** BP) ** (1 / BP) * (1 + BT * zf) * 1.012
+# The pale belly: a grub of four segments, wider at the top (tucked under the chest's rim), round at the
+# bottom, pinched a little at each seam.
+BELLY_C, BH, BP, BT = P(179, 272, 0.0), (0.08, 0.064, 0.075), 2.6, 0.16
+SEAMS = (0.53, 0.1, -0.37)
+BPINCH = [(z, 0.035) for z in SEAMS]
+body.rbox(BELLY_C, BH, BELLY, p=BP, taper=BT, pinch=BPINCH, segs=64)
+# The seams, dipping a little at the front (the art looks at it from slightly above).
+for zf in SEAMS:
+    k = (1 - abs(zf) ** BP) ** (1 / BP) * (1 + BT * zf) * (1 - pinch_at(zf, BPINCH)) * 1.012
     ring = []
     for i in range(49):
         t = 2 * math.pi * i / 48
         c, sn = math.cos(t), math.sin(t)
         e = (abs(c) ** BP + abs(sn) ** BP) ** (-1 / BP)
         x, y = c * e * BH[0] * k, sn * e * BH[1] * k
-        ring.append(BELLY_C + Vector((x, y, zf * BH[2] + 0.35 * min(0.0, y))))
+        ring.append(BELLY_C + Vector((x, y, zf * BH[2] + 0.15 * min(0.0, y))))
     for p0, p1 in zip(ring, ring[1:]):
-        body.tube(p0, p1, 0.0026, 0.0026, SEAM, segs=6, outline=0)
+        body.tube(p0, p1, 0.0034, 0.0034, SEAM, segs=6, outline=0)
 body.build()
 
 # -- head: a rounded helmet, khaki at the back, the green face plate turned to the viewer's right --
 NECK = P(208, 160, 0.0)
 head_pivot = empty('Head', NECK, body_pivot)
-HEAD_C = P(204, 126, 0.0)
+HEAD_C = P(199, 126, 0.0)
 head = Part('HeadMesh', head_pivot, NECK)
 R = (0.11, 0.105, 0.086)
-FACE_YAW = math.radians(20)
+FACE_YAW = math.radians(26)
 SLANT = 0.45  # how far the top of the head drops toward the face
-PLATE_X = 0.024  # how far right the green plate sits
+MASK_CUT = 0.76  # the mask's half-width, as a share of the helmet's
+PLATE_X = 0.0  # how far right the green plate sits
 
 
 def hp(x, y, z):
@@ -287,9 +302,9 @@ def hrot(rx=0.0, ry=0.0, rz=0.0):
 
 
 head.rbox(HEAD_C, R, KHAKI, rot=hrot(), p=2.4, slant=SLANT)
-# The green face plate: the front of the helmet, slightly proud of the khaki, its edge running almost
-# straight down the head (the art shows a third of the head khaki, on the left).
-head.rbox(hp(PLATE_X, -0.036, 0.003), (R[0] * 0.84, R[1] * 0.78, R[2] * 1.01), GREEN, rot=hrot(), p=2.9, ridge=0.1, slant=SLANT, cut_x=-0.72)
+# The green face mask: the front of the helmet, slightly proud of the khaki, cut straight down both
+# sides so the khaki shows the same on the left and the right; its forehead slopes down to the face.
+head.rbox(hp(PLATE_X, -0.036, 0.003), (R[0] * 0.84, R[1] * 0.78, R[2] * 1.01), GREEN, rot=hrot(), p=3.2, ridge=0.05, slant=SLANT, cut_x=MASK_CUT)
 # Two round black bolts in khaki rims on each side: one on the side, one further round toward the face.
 for side in (-1, 1):
     for phi, z in ((0.0, 0.003), (31.0, -0.01)):
@@ -298,33 +313,30 @@ for side in (-1, 1):
         k = (abs(d.x / R[0]) ** 2.4 + abs(d.y / R[1]) ** 2.4) ** (-1 / 2.4)  # onto the helmet's surface
         c = hp(d.x * k, d.y * k, z)
         n = (Matrix.Rotation(FACE_YAW, 3, 'Z') @ d).normalized()
-        if side > 0 and phi:
-            c = c + n * 0.012  # the right one sits on the green plate's edge: stand it out like the art's ear
         r = 0.022 if phi == 0 else 0.026
-        head.tube(c - n * 0.006, c + n * 0.01, r, r, KHAKI_D, segs=20)
-        head.tube(c + n * 0.004, c + n * 0.014, r * 0.8, r * 0.8, BLACK, segs=20)
-# The eyes, as in the art: two black oval sockets set into the face plate; in each, a flat white
-# crescent below a straight lid that slopes down toward the middle, with a grey iris at its bottom.
+        head.tube(c - n * 0.006, c + n * 0.007, r, r, KHAKI_D, segs=20)
+        head.tube(c + n * 0.003, c + n * 0.01, r * 0.8, r * 0.8, BLACK, segs=20)
+# The eyes, as in the close-up: two big navy oval sockets with thick black rims, nearly touching; in each,
+# a white lens pointed at both ends - high at the outer end, low at the inner one, thickest a little
+# toward the outer end - under a thick black lid line, with a thin black line along its bottom.
 def face_slab(poly, y_front, depth, mat, outline=0.0):
     head.slab([hp(x, y_front, z) for x, z in poly], [hp(x, y_front + depth, z) for x, z in poly], mat, outline)
 
 
 EYE_Z = -0.0225
 for side in (-1, 1):
-    cx = side * 0.029
-    face_slab(ellipse(cx, EYE_Z, 0.0265, 0.036), -0.1325, 0.026, BLACK, OUTLINE_T)
-    # Under the heavy lid, a thin white crescent low in the socket: its top edge slopes down toward the
-    # middle, its bottom is a curve; the lower part of it is grey (the pupil) - the sleepy, smug look.
-    zo, zi, thick = EYE_Z - 0.002, EYE_Z - 0.018, 0.021
-    ts = [i / 16 for i in range(17)]
-    xs = [cx + side * (0.019 - 0.041 * t) for t in ts]  # from the outer end to the inner one
-    top = [(1 - t) * zo + t * zi for t in ts]
-    bottom = [z - thick * math.sqrt(1 - t) * (0.6 + 0.4 * math.sin(math.pi * t)) for z, t in zip(top, ts)]  # thickest near the outer end
-    r, zm = (top[0] - bottom[0]) / 2, (top[0] + bottom[0]) / 2
-    cap = [(xs[0] + side * r * math.sin(a), zm + r * math.cos(a)) for a in (math.pi * i / 8 for i in range(7, 0, -1))]
-    face_slab(list(zip(xs, top)) + list(zip(reversed(xs), reversed(bottom)))[1:] + cap, -0.134, 0.003, EYE)
-    mid = [zb + 0.3 * (zt - zb) for zt, zb in zip(top, bottom)]
-    face_slab(list(zip(xs, mid)) + list(zip(reversed(xs), reversed(bottom)))[1:-1], -0.1347, 0.002, IRIS)
+    cx = side * 0.03
+    face_slab(ellipse(cx, EYE_Z, 0.028, 0.037), -0.1325, 0.026, SOCKET, OUTLINE_T)
+    ts = [i / 20 for i in range(21)]
+    xs = [cx + side * (0.022 - 0.043 * t) for t in ts]  # from the outer point to the inner one
+    line = [(1 - t) * (EYE_Z + 0.002) + t * (EYE_Z - 0.0095) for t in ts]
+    top = [z - 0.004 * 4 * t * (1 - t) for z, t in zip(line, ts)]  # the lid curves over the eye
+    bottom = [z - 0.02 * math.sin(math.pi * t ** 0.8) ** 0.55 for z, t in zip(line, ts)]  # a full crescent
+    face_slab(list(zip(xs, top)) + list(zip(reversed(xs), reversed(bottom)))[1:-1], -0.134, 0.003, EYE)
+    lid = [z + 0.0036 * math.sin(math.pi * min(1.0, t * 1.1)) ** 0.4 for z, t in zip(top, ts)]  # thick, tapering at the ends
+    face_slab(list(zip(xs, lid)) + list(zip(reversed(xs), reversed(top)))[1:-1], -0.1345, 0.002, LINE)
+    under = [z - 0.0016 * math.sin(math.pi * t) ** 0.5 for z, t in zip(bottom, ts)]
+    face_slab(list(zip(xs, bottom)) + list(zip(reversed(xs), reversed(under)))[1:-1], -0.1345, 0.002, LINE)
 
 # The beard: a flat green bell under the eyes, its outer lobes flaring and curling out, two short
 # tentacles in the middle.
