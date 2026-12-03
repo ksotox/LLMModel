@@ -114,3 +114,105 @@ describe('3D Pop-out: models and pictures', () => {
     assert.ok(!fs.existsSync(path.join(dataDir, 'popout', 'shiny')));
   });
 });
+
+describe('3D models for the whole collection (Profile & settings → 3D models)', () => {
+  let mock;
+  let dataDir;
+  let server;
+  let base;
+  let store;
+  const call = async (method, p) => {
+    const res = await fetch(base + p, { method });
+    return { status: res.status, body: await res.json() };
+  };
+  const finished = async () => {
+    for (let i = 0; i < 200; i++) {
+      const { body } = await call('GET', '/api/battles/models/collection');
+      if (body.job && !body.job.running) return body.job;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw new Error('the job never finished');
+  };
+
+  before(async () => {
+    mock = await startMockSources();
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pokedex-models-'));
+    const models3d = new Models3D({ dataDir, indexUrl: mock.models3dIndexUrl, assetPrefix: mock.models3dAssetPrefix });
+    const app = createApp({ requireLogin: false, dataDir, catalog: mockCatalog(mock), models3d });
+    store = app.locals.store;
+    server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+    server.on('close', () => store.close());
+    base = `http://127.0.0.1:${server.address().port}`;
+  });
+  after(async () => {
+    await new Promise((r) => server.close(r));
+    await mock.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  test('downloads each collection Pokémon’s model once, lists where it is, and what has none', async () => {
+    assert.deepEqual((await call('GET', '/api/battles/models/collection')).body, { job: null }, 'nothing run yet');
+    const me = store.listUsers?.()[0]?.id ?? store.db.prepare('SELECT id FROM users LIMIT 1').get().id;
+    for (const c of [
+      { name: 'Voltorb', tcg_id: 'sv02-066' }, { name: 'Voltorb', tcg_id: 'sv02-066' }, { name: 'ビリリダマ', tcg_id: 'ja:SV2a-100' },
+      { name: 'Linoone', tcg_id: 'sv03-168' }, { name: 'Pawmot' }, { name: 'Missingmon' },
+      { name: 'Boss’s Orders', category: 'Trainer' },
+    ]) store.insertCard({ ...c, user_id: me });
+    const other = store.createUser({ username: 'friend', display_name: 'Friend', password_hash: '!' });
+    store.insertCard({ name: 'Froakie', user_id: other });
+    fs.mkdirSync(path.join(dataDir, 'models3d', 'regular'), { recursive: true });
+    mock.state.modelDownloads.length = 0;
+
+    const started = await call('POST', '/api/battles/models/collection');
+    assert.equal(started.status, 202);
+    assert.equal(started.body.job.running, true);
+    const job = await finished();
+    assert.equal(job.error, undefined);
+    assert.deepEqual(mock.state.modelDownloads.sort(), ['regular/100', 'regular/264', 'regular/923'], 'Voltorb once for three cards; not the friend’s Froakie');
+    assert.deepEqual(job.items.map((i) => [i.name, i.path, i.cards]), [
+      ['Linoone', 'models3d/regular/264.glb', 1], ['Pawmot', 'models3d/regular/923.glb', 1], ['Voltorb', 'models3d/regular/100.glb', 3],
+    ]);
+    assert.equal(job.cards, 6, 'the Trainer card is left out');
+    assert.equal(job.downloaded, 2);
+    assert.equal(job.failed, 1, 'Pawmot’s file is broken');
+    assert.match(job.items.find((i) => i.name === 'Pawmot').error, /isn’t a 3D model/);
+    assert.deepEqual(job.missing, ['Missingmon']);
+    assert.ok(job.bytes > 0 && job.bytes === job.items.reduce((s, i) => s + (i.bytes ?? 0), 0));
+    assert.equal(job.folder, path.resolve(dataDir, 'models3d'), 'the owner sees the real folder');
+    assert.ok(fs.existsSync(path.join(job.folder, 'regular', '100.glb')));
+
+    // Again: nothing to download.
+    mock.state.modelDownloads.length = 0;
+    await call('POST', '/api/battles/models/collection');
+    const again = await finished();
+    assert.equal(again.alreadyHad, 2);
+    assert.equal(again.downloaded, 0);
+    assert.deepEqual(mock.state.modelDownloads, ['regular/923'], 'only the broken one is retried');
+  });
+
+  test('the model list being down is reported, not shown as “no model” for everything', async () => {
+    mock.state.modelsDown = true;
+    const fresh = new Models3D({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'pokedex-models-down-')), indexUrl: mock.models3dIndexUrl, assetPrefix: mock.models3dAssetPrefix });
+    await assert.rejects(fresh.index(), /isn't available/);
+    mock.state.modelsDown = false;
+  });
+});
+
+test('3D models up to 20 MB are accepted (the largest real ones are just under 16 MB); bigger ones are not', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pokedex-models-cap-'));
+  const glb = (bytes) => Buffer.concat([Buffer.from('glTF'), Buffer.alloc(bytes - 4)]);
+  const sizes = { '1.glb': 16 * 1024 * 1024, '2.glb': 21 * 1024 * 1024 };
+  const fetchImpl = async (url) => {
+    if (url.endsWith('index.json')) {
+      return new Response(JSON.stringify({ pokemon: [1, 2].map((id) => ({ id, forms: [{ name: `P${id}`, model: `https://m.test/models/opt/regular/${id}.glb` }] })) }));
+    }
+    return new Response(glb(sizes[url.split('/').pop()]));
+  };
+  const models = new Models3D({ dataDir: dir, indexUrl: 'https://m.test/index.json', assetPrefix: 'https://m.test/', fetchImpl });
+  assert.ok(fs.existsSync(await models.file('regular', '1.glb')));
+  assert.equal(models.has('regular', '1.glb'), true);
+  await assert.rejects(models.file('regular', '2.glb'), /too large/);
+  assert.equal(models.has('regular', '2.glb'), false);
+  assert.equal(models.has('../x', '1.glb'), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

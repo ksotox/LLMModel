@@ -637,11 +637,76 @@ export function createApp({
 
   const models = models3d ?? new Models3D({ dataDir });
 
+  // A card's 3D model (its default form) or null: by name first (no network); a card whose name
+  // doesn't match (Japanese, unusual names) by its Pokédex number.
+  const modelFor = async (card) => {
+    let m = await models.forCard(card, []);
+    if (!m.available && card.tcg_id) m = await models.forCard(card, (await battleData(catalog, card).catch(() => null))?.dexIds ?? []);
+    const entry = m.available && m.forms.find((f) => f.form === m.default);
+    return entry?.file ? entry : null;
+  };
+  const isPokemonCategory = (c) => !c.category || /pok[eé]mon|ポケモン/i.test(c.category);
+
+  // Every model for the Pokémon in a collection, downloaded to the server in one go (Profile &
+  // settings → 3D models). One job per user, in memory; its last result stays until a restart.
+  const modelJobs = new Map();
+  const modelsFolder = path.resolve(dataDir, 'models3d');
+  const modelJobJson = (job, req) => job && { ...job, folder: isOwner(req) ? modelsFolder : 'data/models3d' };
+  const inBatches = async (list, size, fn) => { for (let i = 0; i < list.length; i += size) await Promise.all(list.slice(i, i + size).map(fn)); };
+  const runModelJob = async (userId, job) => {
+    await models.index(); // the model list first: without it every card would look "missing"
+    const cards = [];
+    for (let page = 1; ; page++) {
+      const { cards: batch, total } = store.queryCards({ userId, group: true, page, pageSize: 500, sort: 'name' });
+      cards.push(...batch);
+      if (!batch.length || cards.length >= total) break;
+    }
+    const pokemon = cards.filter(isPokemonCategory);
+    job.cards = pokemon.reduce((n, c) => n + (c.quantity ?? 1), 0);
+    const files = new Map();
+    const missing = new Set();
+    await inBatches(pokemon, 4, async (card) => {
+      const entry = await modelFor(card);
+      if (!entry) { missing.add(card.name); return; }
+      const key = `${entry.form}/${entry.file}`;
+      if (!files.has(key)) files.set(key, { name: entry.name || card.name, form: entry.form, file: entry.file, path: `models3d/${key}`, cards: 0 });
+      files.get(key).cards += card.quantity ?? 1;
+    });
+    job.missing = [...missing].sort((a, b) => a.localeCompare(b));
+    job.items = [...files.values()].sort((a, b) => a.name.localeCompare(b.name));
+    job.total = job.items.length;
+    job.phase = 'downloading';
+    await inBatches(job.items, 4, async (item) => {
+      try {
+        if (models.has(item.form, item.file)) job.alreadyHad++;
+        else { await models.file(item.form, item.file); job.downloaded++; }
+        item.bytes = fs.statSync(path.join(modelsFolder, item.form, item.file)).size;
+        job.bytes += item.bytes;
+      } catch (err) {
+        item.error = err.message;
+        job.failed++;
+      }
+      job.done++;
+    });
+  };
+  app.get('/api/battles/models/collection', (req, res) => res.json({ job: modelJobJson(modelJobs.get(req.user.id), req) ?? null }));
+  app.post('/api/battles/models/collection', (req, res) => {
+    let job = modelJobs.get(req.user.id);
+    if (!job?.running) {
+      job = { running: true, phase: 'finding', startedAt: new Date().toISOString(), cards: 0, total: 0, done: 0, downloaded: 0, alreadyHad: 0, failed: 0, bytes: 0, items: [], missing: [] };
+      modelJobs.set(req.user.id, job);
+      runModelJob(req.user.id, job)
+        .catch((err) => { job.error = err.message; })
+        .finally(() => { job.running = false; job.phase = 'done'; job.finishedAt = new Date().toISOString(); });
+    }
+    res.status(202).json({ job: modelJobJson(job, req) });
+  });
+
   // The user's Pokémon cards for the picker (copies of the same card grouped), from the database only.
   app.get('/api/battles/fighters', (req, res) => {
     const { cards } = store.queryCards({ userId: req.user.id, group: true, pageSize: 500, sort: 'name' });
     // Each with its Pokémon's real size and build (found by name), so the Sanctuary can lay them out to scale.
-    res.json({ cards: cards.filter((c) => !c.category || /pok[eé]mon|ポケモン/i.test(c.category)).map((c) => ({ ...toJson(c), species: speciesForCardName(c.name) })) });
+    res.json({ cards: cards.filter(isPokemonCategory).map((c) => ({ ...toJson(c), species: speciesForCardName(c.name) })) });
   });
 
   // One card ready for battle: its attacks, abilities, HP, weakness… and its 3D model forms.
@@ -694,11 +759,8 @@ export function createApp({
       else todo.push([id, card]);
     }
     const lookup = async ([id, card]) => {
-      // By name first (no network); a card whose name doesn't match (Japanese, unusual names) by its Pokédex number.
-      let m = await models.forCard(card, []);
-      if (!m.available && card.tcg_id) m = await models.forCard(card, (await battleData(catalog, card).catch(() => null))?.dexIds ?? []);
-      const entry = m.available && m.forms.find((f) => f.form === m.default);
-      const file = entry?.url?.split('/').pop()?.replace(/\.glb$/, '');
+      const entry = await modelFor(card);
+      const file = entry?.file.replace(/\.glb$/, '');
       if (!file) { out[id] = null; return; }
       const saved = savedPicture(path.join(popoutDir, entry.form, file));
       out[id] = { form: entry.form, id: file, model: entry.url, picture: `/api/popout/pictures/${entry.form}/${file}`, has: Boolean(saved) };

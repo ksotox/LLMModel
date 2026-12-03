@@ -87,8 +87,8 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - Set rarities: English only; a missing one costs a price lookup per card.
 - **PokéBattles** (`js/battle/`): `engine` and `realtime` are pure. Real-time has dodge jumps, air dashes, cast
   cues and Fire rushes. `scene`, `world`, `stadiums`, `weatherFx`, `arenas` and `surface` render the game.
-  `server/battle.js` serves card rules. `server/models3d.js` caches GLBs under `data/models3d`.
-  Models may be committed (owner, 2026-11-26); built-in trainers: `public/assets/trainers`.
+  `server/battle.js`: card rules. `models3d.js` caches GLBs (≤ 20 MB) in `data/models3d/<form>/<n>.glb`;
+  Profile → 3D models gets a collection's. Trainers: `public/assets/trainers`.
 - **Sanctuary** (`#/sanctuary`, `js/sanctuary/`): meadow (`buildWorld` `sanctuary`); `player.js`, `zoo.js` pure; `sanctuaryUI.js`;
   Nature (Quaternius CC0, recoloured groves): `natureLayout.js` (pure), `nature.js`.
   `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop

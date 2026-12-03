@@ -119,6 +119,56 @@ export function accountMenu(host, user, { onSignOut, onUserChange = () => {} }) 
   clear(host, button, menu);
 }
 
+// Profile & settings → 3D models: download the model of every Pokémon in the collection to the
+// server in one go, then list where each one is kept.
+const size = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+function modelsPanel() {
+  const status = h('div', { style: { marginTop: '10px' } });
+  const button = h('button.btn.primary', { type: 'button' }, 'Download the models for my collection');
+  const panel = h('section.panel', h('h2', '3D models'),
+    h('p.muted', 'Battles and the Sanctuary download each Pokémon’s 3D model the first time it’s used. Get them all now for the Pokémon in your collection, so they open at once and work offline.'),
+    button, status);
+  const show = (job) => {
+    button.disabled = Boolean(job?.running);
+    if (!job) { clear(status); return; }
+    if (job.running) {
+      clear(status, h('p.small', job.phase === 'finding' ? `Finding the models for your ${job.cards || ''} Pokémon cards…` : `Downloading: ${job.done} of ${job.total}…`),
+        job.total ? h('progress', { max: job.total, value: job.done, style: { width: '100%' } }) : null);
+      return;
+    }
+    if (job.error) { clear(status, h('p.small.danger-text', `Couldn’t finish: ${job.error}`)); return; }
+    const files = job.items.filter((it) => !it.error).length;
+    clear(status,
+      h('p', h('strong', `${files} model${files === 1 ? '' : 's'}, ${size(job.bytes)}`),
+        ` for ${job.cards} Pokémon card${job.cards === 1 ? '' : 's'} (${job.downloaded} downloaded now, ${job.alreadyHad} already there${job.failed ? `, ${job.failed} failed` : ''}).`),
+      h('p.small', 'Kept on the server in ', h('code', job.folder), ', as ', h('code', '<form>/<Pokédex number>.glb'), '.'),
+      job.items.length ? h('details', h('summary', `Where each one is (${job.items.length})`),
+        h('table.simple-table',
+          h('thead', h('tr', h('th', 'Pokémon'), h('th', 'File, in that folder'), h('th.num', 'Size'))),
+          h('tbody', job.items.map((it) => h('tr',
+            h('td', it.name, it.form !== 'regular' ? h('span.chip', ` ${it.form}`) : ''),
+            h('td', h('code', `${it.form}/${it.file}`)),
+            h('td.num', it.error ? h('span.danger-text', it.error) : it.bytes ? size(it.bytes) : '—')))))) : null,
+      job.missing.length ? h('details', h('summary', `No 3D model yet (${job.missing.length})`),
+        h('p.small.muted', 'The Pokémon 3D API has no model for these (mostly the newest Pokémon).'),
+        h('p.small', job.missing.join(', '))) : null);
+  };
+  const poll = async () => {
+    if (!panel.isConnected && panel.dataset.started) return; // the page was left
+    panel.dataset.started = '1';
+    try {
+      const { job } = await api.collectionModels();
+      show(job);
+      if (job?.running) setTimeout(poll, 1000);
+    } catch { /* offline: try again from the button */ }
+  };
+  button.addEventListener('click', async () => {
+    try { show((await api.downloadCollectionModels()).job); setTimeout(poll, 800); } catch (err) { toast(err.message, 'error'); }
+  });
+  poll();
+  return panel;
+}
+
 export async function renderProfile(root, { user, onUserChange }) {
   const display = h('input', { type: 'text', value: user.display_name });
   const theme = h('select', h('option', { value: 'light' }, 'Light'), h('option', { value: 'dark' }, 'Dark'), h('option', { value: 'system' }, 'Match my computer'));
@@ -192,6 +242,7 @@ export async function renderProfile(root, { user, onUserChange }) {
     h('section.panel', h('h2', 'Adding cards'),
       h('label.check', heic, ' Convert iPhone HEIC photos to JPEG automatically'),
       h('p.small.muted', 'Browsers other than Safari can’t open HEIC photos. With this on, they are converted in your browser before the cards are found (it takes a few seconds per photo).')),
+    modelsPanel(),
     h('section.panel', h('h2', 'Your profile'), saveName),
     h('section.panel', h('h2', 'Password'), passwordForm),
     user.is_owner && h('section.panel', h('h2', 'Profiles'), h('p.muted', 'Everyone gets their own collection. Only you (the owner) can add or remove profiles.'), profiles),
