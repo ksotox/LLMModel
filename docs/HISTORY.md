@@ -1191,10 +1191,13 @@ check the real services with `npm run check:live`.
 ## Phase 69: Spidops made in Blender, and every card image in one ZIP
 
 - **Spidops** was in neither the Pokémon 3D API nor the backup, so it fought as its card. It's now built from
-  code in Blender (`tools/blender/spidops.py`, run with the `bpy` module) after its in-game look: upright, khaki
-  and green rounded limbs (two arms, the right one raised, and four legs), a green-capped head with small side
-  eyes, a black mask with glaring half-closed eyes, green mandibles, a green chest and waist ring, a white ribbed
-  belly with grey zigzag seams, and a web strung between its hands and a foot. Idle, Attack and Faint. 0.5 MB.
+  code in Blender (`tools/blender/spidops.py`, run with the `bpy` module), traced to the official art with a
+  pixel-aligned orthographic render and overlays, and reviewed by screenshot before any GLB: a khaki helmet
+  with a green face mask (the same on both sides, bolts on each), navy eye sockets with sleepy white crescents,
+  a curled green beard, khaki and green bamboo-banded limbs (left arm raised high, right arm out, four legs and a
+  khaki centre foot), a grey-pink four-segment belly, ink outlines (inverted hulls), and a flat web with filled
+  corners strung between the hands and a foot. Idle, Attack and Faint. 1.5 MB.
+  The web is single faces, each strand a hair in front of the last: coplanar overlaps render black.
 - Models made for this app ship in `public/assets/models3d/<form>/<file>` and are used when neither source's
   copy is on disk (`bundledDir`); `Models3D.file()` serves any copy already on disk without the model list.
   Profile → 3D models shows them as "Made for this app". The tests' "in neither source" Pokémon is now Tarountula.
