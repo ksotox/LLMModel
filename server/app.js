@@ -21,6 +21,7 @@ import { SET_CODES } from './setCodes.js';
 import { allSets, setChecklist, userSets } from './sets.js';
 import { battleData, isPokemonCard } from './battle.js';
 import { Models3D } from './models3d.js';
+import { checkZipSize, safeName, writeZip } from './zip.js';
 import { formKey, speciesForCardName, speciesInfo } from './species.js';
 import { AiModels, aiModelsRouter } from './aiModels.js';
 import { scanLabelsRouter } from './scanLabels.js';
@@ -682,8 +683,9 @@ export function createApp({
         const had = models.localPath(item.form, item.file);
         const local = had ?? await models.file(item.form, item.file); // the backup catalogue when the API lacks it
         if (had) job.alreadyHad++; else job.downloaded++;
-        item.source = models.isBackup(local) ? 'backup' : 'api';
-        item.path = path.relative(dataDir, local).split(path.sep).join('/');
+        item.source = models.isBundled(local) ? 'made' : models.isBackup(local) ? 'backup' : 'api';
+        // (A model made for this app lives with the app, not in the data folder.)
+        item.path = item.source === 'made' ? `app: public/assets/models3d/${item.form}/${item.file}` : path.relative(dataDir, local).split(path.sep).join('/');
         item.bytes = fs.statSync(local).size;
         job.bytes += item.bytes;
       } catch (err) {
@@ -857,6 +859,89 @@ export function createApp({
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="pokedex-${new Date().toISOString().slice(0, 10)}.csv"`);
     res.send(`\ufeff${[cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\r\n')}\r\n`);
+  });
+
+  // Every official card image in the collection (Profile & settings → Card images): first a job that
+  // downloads the ones the server doesn't have yet, then one ZIP. One job per user, in memory.
+  const imageJobs = new Map();
+  const officialFolder = path.resolve(dataDir, 'official');
+  const imageOnDisk = (rel) => {
+    if (!rel) return null;
+    const abs = path.resolve(dataDir, rel);
+    return abs.startsWith(officialFolder + path.sep) && fs.existsSync(abs) ? abs : null;
+  };
+  // One entry per official card (copies share it), as { card, ids }.
+  const officialCards = (userId) => {
+    const byTcg = new Map();
+    const unlinked = new Set();
+    for (const card of store.listCards({ userId, sort: 'set' })) {
+      if (!card.tcg_id) { unlinked.add(card.name); continue; }
+      if (!byTcg.has(card.tcg_id)) byTcg.set(card.tcg_id, { card, ids: [] });
+      const group = byTcg.get(card.tcg_id);
+      group.ids.push(card.id);
+      if (!imageOnDisk(group.card.official_image_path) && imageOnDisk(card.official_image_path)) group.card = card;
+    }
+    return { groups: [...byTcg.values()], unlinked: [...unlinked].sort((a, b) => a.localeCompare(b)) };
+  };
+  const runImageJob = async (userId, job) => {
+    const { groups, unlinked } = officialCards(userId);
+    job.total = groups.length;
+    job.unlinked = unlinked;
+    const noImage = [];
+    await inBatches(groups, 4, async ({ card, ids }) => {
+      const had = imageOnDisk(card.official_image_path);
+      const rel = had ? path.relative(dataDir, had).split(path.sep).join('/') : await cacheOfficialImage(card).catch(() => null);
+      if (!rel) noImage.push(`${card.name} (${[card.set_code, card.number].filter(Boolean).join(' ') || card.tcg_id})`);
+      else {
+        if (had) job.alreadyHad++; else job.downloaded++;
+        // Every copy of the card points at the image (some were added before it could be downloaded).
+        store.updateCards(ids, userId, { official_image_path: rel });
+        job.images++;
+        job.bytes += fs.statSync(path.join(dataDir, rel)).size;
+      }
+      job.done++;
+    });
+    job.noImage = noImage.sort((a, b) => a.localeCompare(b));
+  };
+  const imageJobJson = (job, req) => job && { ...job, folder: isOwner(req) ? officialFolder : 'data/official' };
+  app.get('/api/cards/images', (req, res) => res.json({ job: imageJobJson(imageJobs.get(req.user.id), req) ?? null }));
+  app.post('/api/cards/images', (req, res) => {
+    let job = imageJobs.get(req.user.id);
+    if (!job?.running) {
+      job = { running: true, startedAt: new Date().toISOString(), total: 0, done: 0, downloaded: 0, alreadyHad: 0, images: 0, bytes: 0, noImage: [], unlinked: [] };
+      imageJobs.set(req.user.id, job);
+      runImageJob(req.user.id, job)
+        .catch((err) => { job.error = err.message; })
+        .finally(() => { job.running = false; job.finishedAt = new Date().toISOString(); });
+    }
+    res.status(202).json({ job: imageJobJson(job, req) });
+  });
+  // The images the server has, as "<Set name> (<CODE>)/<number> <Name>.<ext>", in one ZIP (no download here).
+  app.get('/api/cards/images.zip', async (req, res) => {
+    const names = new Set();
+    const entries = [];
+    for (const { card } of officialCards(req.user.id).groups) {
+      const file = imageOnDisk(card.official_image_path);
+      if (!file) continue;
+      const set = safeName([card.set_name || 'Other cards', card.set_code ? `(${String(card.set_code).toUpperCase()})` : ''].filter(Boolean).join(' '));
+      const base = `${set}/${safeName([card.number, card.name].filter(Boolean).join(' '))}`;
+      const ext = path.extname(file).toLowerCase();
+      let name = base + ext;
+      for (let n = 2; names.has(name.toLowerCase()); n++) name = `${base} (${n})${ext}`;
+      names.add(name.toLowerCase());
+      entries.push({ name, file });
+    }
+    if (!entries.length) throw new HttpError(404, 'No card images on the server yet: tap “Get the images” first');
+    const total = checkZipSize(entries);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Length', String(total));
+    res.setHeader('Content-Disposition', `attachment; filename="pokedex-card-images-${new Date().toISOString().slice(0, 10)}.zip"`);
+    try {
+      await writeZip(res, entries);
+      res.end();
+    } catch {
+      res.destroy(); // the download was cancelled
+    }
   });
 
   app.get('/api/cards/:id', (req, res) => {

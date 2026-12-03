@@ -400,14 +400,16 @@ export function startMockSources({ tcgdexDown = false, ebayApproved = true } = {
         { id: 264, forms: [{ name: 'Linoone', model: model('regular', 264), formName: 'regular' }, { name: 'Elsewhere', model: 'https://example.com/models/opt/regular/9999.glb', formName: 'regular' }] },
         { id: 923, forms: [{ name: 'Pawmot', model: model('regular', 923), formName: 'regular' }] },
         { id: 656, forms: [{ name: 'Froakie', model: model('regular', 656), formName: 'regular' }] },
-        // Listed, but the files aren't there (404): Armarouge is in the backup catalogue, Spidops in neither.
+        // Listed, but the files aren't there (404): Armarouge is in the backup catalogue, Tarountula in neither,
+        // and Spidops was made for this app (public/assets/models3d/regular/918.glb).
         { id: 936, forms: [{ name: 'Armarouge', model: model('regular', 936), formName: 'regular' }] },
+        { id: 917, forms: [{ name: 'Tarountula', model: model('regular', 917), formName: 'regular' }] },
         { id: 918, forms: [{ name: 'Spidops', model: model('regular', 918), formName: 'regular' }] },
       ] });
     }
     if ((m = url.pathname.match(/^\/models3d\/assets\/models\/opt\/(\w+)\/(\d+)\.glb$/))) {
       state.modelDownloads.push(`${m[1]}/${m[2]}`);
-      if (m[2] === '936' || m[2] === '918') return json(404, { error: 'not found' });
+      if (['936', '917', '918'].includes(m[2])) return json(404, { error: 'not found' });
       res.writeHead(200, { 'content-type': 'application/octet-stream' });
       if (m[2] === '923') return res.end('<html>not a model</html>');
       return res.end(cubeGlb(m[1] === 'shiny' ? [0.95, 0.85, 0.2] : m[2] === '264' ? [0.85, 0.8, 0.7] : [0.95, 0.3, 0.2]));

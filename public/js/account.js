@@ -148,7 +148,7 @@ function modelsPanel() {
           h('tbody', job.items.map((it) => h('tr',
             h('td', it.name, it.form !== 'regular' ? h('span.chip', ` ${it.form}`) : ''),
             h('td', h('code', String(it.path ?? `models3d/${it.form}/${it.file}`).replace(/^models3d\//, ''))),
-            h('td', it.source === 'backup' ? 'Backup (Pokémon Champions)' : it.source === 'api' ? 'Pokémon 3D API' : '—'),
+            h('td', it.source === 'made' ? 'Made for this app' : it.source === 'backup' ? 'Backup (Pokémon Champions)' : it.source === 'api' ? 'Pokémon 3D API' : '—'),
             h('td.num', it.error ? h('span.danger-text', it.error) : it.bytes ? size(it.bytes) : '—')))))) : null,
       job.missing.length ? h('details', h('summary', `No 3D model yet (${job.missing.length})`),
         h('p.small.muted', 'Neither the Pokémon 3D API nor the backup catalogue (Nostalgia64’s Pokémon Champions models) has these yet; they fight as their card.'),
@@ -165,6 +165,51 @@ function modelsPanel() {
   };
   button.addEventListener('click', async () => {
     try { show((await api.downloadCollectionModels()).job); setTimeout(poll, 800); } catch (err) { toast(err.message, 'error'); }
+  });
+  poll();
+  return panel;
+}
+
+// Profile & settings → Card images: the official picture of every card in the collection, downloaded
+// to the server (the ones it doesn't have yet), then saved as one ZIP.
+function imagesPanel() {
+  const status = h('div', { style: { marginTop: '10px' } });
+  const button = h('button.btn.primary', { type: 'button' }, 'Get the images for my collection');
+  const panel = h('section.panel', h('h2', 'Card images'),
+    h('p.muted', 'The official picture of each card in your collection, in one ZIP, by set: “Set name (CODE)/number Name”. Cards whose picture the server doesn’t have yet are downloaded first.'),
+    button, status);
+  const show = (job) => {
+    button.disabled = Boolean(job?.running);
+    if (!job) { clear(status); return; }
+    if (job.running) {
+      clear(status, h('p.small', job.total ? `Getting the images: ${job.done} of ${job.total}…` : 'Finding your cards…'),
+        job.total ? h('progress', { max: job.total, value: job.done, style: { width: '100%' } }) : null);
+      return;
+    }
+    if (job.error) { clear(status, h('p.small.danger-text', `Couldn’t finish: ${job.error}`)); return; }
+    clear(status,
+      h('p', h('strong', `${job.images} image${job.images === 1 ? '' : 's'}, ${size(job.bytes)}`),
+        ` (${job.downloaded} downloaded now, ${job.alreadyHad} already there).`),
+      job.images ? h('p', h('a.btn', { href: '/api/cards/images.zip', download: '' }, '⬇ Download the ZIP')) : null,
+      h('p.small', 'Kept on the server in ', h('code', job.folder), '.'),
+      job.noImage.length ? h('details', h('summary', `No picture found (${job.noImage.length})`),
+        h('p.small.muted', 'None of the card sources had a picture of these; try again later.'),
+        h('p.small', job.noImage.join(', '))) : null,
+      job.unlinked.length ? h('details', h('summary', `Not linked to an online card (${job.unlinked.length})`),
+        h('p.small.muted', 'Open one and choose its card to get its official picture; your own photo stays.'),
+        h('p.small', job.unlinked.join(', '))) : null);
+  };
+  const poll = async () => {
+    if (!panel.isConnected && panel.dataset.started) return; // the page was left
+    panel.dataset.started = '1';
+    try {
+      const { job } = await api.cardImages();
+      show(job);
+      if (job?.running) setTimeout(poll, 1000);
+    } catch { /* offline: try again from the button */ }
+  };
+  button.addEventListener('click', async () => {
+    try { show((await api.getCardImages()).job); setTimeout(poll, 800); } catch (err) { toast(err.message, 'error'); }
   });
   poll();
   return panel;
@@ -244,6 +289,7 @@ export async function renderProfile(root, { user, onUserChange }) {
       h('label.check', heic, ' Convert iPhone HEIC photos to JPEG automatically'),
       h('p.small.muted', 'Browsers other than Safari can’t open HEIC photos. With this on, they are converted in your browser before the cards are found (it takes a few seconds per photo).')),
     modelsPanel(),
+    imagesPanel(),
     h('section.panel', h('h2', 'Your profile'), saveName),
     h('section.panel', h('h2', 'Password'), passwordForm),
     user.is_owner && h('section.panel', h('h2', 'Profiles'), h('p.muted', 'Everyone gets their own collection. Only you (the owner) can add or remove profiles.'), profiles),
