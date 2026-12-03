@@ -19,9 +19,10 @@ import { createGradingRouter, initializeGradingTable, sweepGradingOrphans } from
 import { createTrainersRouter } from './trainers.js';
 import { SET_CODES } from './setCodes.js';
 import { allSets, setChecklist, userSets } from './sets.js';
-import { battleData, isPokemonCard } from './battle.js';
+import { battleData, isPokemonCard, rawCard } from './battle.js';
+import { cardFolder, cardJson, exportKey, readme } from './collectionExport.js';
 import { Models3D } from './models3d.js';
-import { checkZipSize, safeName, writeZip } from './zip.js';
+import { safeName, writeZip, zipSize } from './zip.js';
 import { formKey, speciesForCardName, speciesInfo } from './species.js';
 import { AiModels, aiModelsRouter } from './aiModels.js';
 import { scanLabelsRouter } from './scanLabels.js';
@@ -932,10 +933,171 @@ export function createApp({
       entries.push({ name, file });
     }
     if (!entries.length) throw new HttpError(404, 'No card images on the server yet: tap “Get the images” first');
-    const total = checkZipSize(entries);
+    const total = zipSize(entries);
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Length', String(total));
     res.setHeader('Content-Disposition', `attachment; filename="pokedex-card-images-${new Date().toISOString().slice(0, 10)}.zip"`);
+    try {
+      await writeZip(res, entries);
+      res.end();
+    } catch {
+      res.destroy(); // the download was cancelled
+    }
+  });
+
+  // ---- Profile & settings → Download my collection (server/collectionExport.js) ----
+  // A job gets, for each official card, its picture, its full official data (kept in
+  // data/card-data/<key>.json, shared by every user) and its Pokémon's 3D model. The browser then
+  // draws each card's flattened 3D Pop-out picture and sends it (data/popout-cards/<user>/<key>.png,
+  // with the recipe it was drawn from, so it's redrawn only when that changes). Then one ZIP.
+  const exportJobs = new Map();
+  const cardDataDir = path.join(dataDir, 'card-data');
+  const popoutCardsDir = (userId) => path.join(dataDir, 'popout-cards', String(userId));
+  const DATA_FOR = 7 * 24 * 60 * 60 * 1000; // official data is fetched again after a week (kept if offline)
+  const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+  const writeJson = (file, value) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(value));
+    fs.renameSync(tmp, file);
+  };
+  const popoutFile = (userId, key) => {
+    const file = path.join(popoutCardsDir(userId), `${key}.png`);
+    return fs.existsSync(file) ? file : null;
+  };
+  const cardLabel = (card) => `${card.name} (${[card.set_code, card.number].filter(Boolean).join(' ') || card.tcg_id})`;
+  const runExportJob = async (userId, job) => {
+    try { await models.index(); } catch { /* no model list: cards still get their data and pictures */ }
+    const { groups, unlinked } = officialCards(userId);
+    job.total = groups.length;
+    job.missing.unlinked = unlinked;
+    const noModel = new Set();
+    await inBatches(groups, 4, async ({ card, ids }) => {
+      const key = exportKey(card.tcg_id);
+      // 1. The official picture (as the card-images job does).
+      const had = imageOnDisk(card.official_image_path);
+      const rel = had ? path.relative(dataDir, had).split(path.sep).join('/') : await cacheOfficialImage(card).catch(() => null);
+      if (rel) {
+        if (!had) store.updateCards(ids, userId, { official_image_path: rel });
+        card.official_image_path = rel;
+      } else job.missing.pictures.push(cardLabel(card));
+      // 2. Its full official data, from the source it's linked to.
+      const dataFile = path.join(cardDataDir, `${key}.json`);
+      let saved = readJson(dataFile) ?? { tcg_id: card.tcg_id };
+      if (!saved.official || !(Date.now() - Date.parse(saved.fetched_at) < DATA_FOR)) {
+        const found = await rawCard(catalog, card.tcg_id);
+        if (found?.raw) saved = { ...saved, source: found.source, fetched_at: new Date().toISOString(), official: found.raw };
+      }
+      if (!saved.official) job.missing.data.push(cardLabel(card));
+      // 3. Its Pokémon's 3D model (downloaded to the server if it isn't there yet).
+      let model = null;
+      if (isPokemonCategory(card)) {
+        const entry = await modelFor(card).catch(() => null);
+        if (entry) {
+          try {
+            const local = models.localPath(entry.form, entry.file) ?? await models.file(entry.form, entry.file);
+            model = { name: entry.name || card.name, form: entry.form, file: entry.file, source: models.isBundled(local) ? 'made' : models.isBackup(local) ? 'backup' : 'api' };
+          } catch (err) {
+            if (!err.unavailable) job.failed.push(`${cardLabel(card)}: ${err.message}`);
+          }
+        }
+        if (!model) noModel.add(card.name);
+      }
+      saved = { ...saved, model };
+      writeJson(dataFile, saved);
+      job.items.push({
+        key,
+        name: card.name,
+        card: { ...toJson(card), ids },
+        picture: Boolean(rel),
+        data: Boolean(saved.official),
+        model: model && { form: model.form, file: model.file },
+        popout: readJson(path.join(popoutCardsDir(userId), `${key}.json`))?.recipe ?? null,
+      });
+      job.done++;
+    });
+    job.missing.models = [...noModel].sort((a, b) => a.localeCompare(b));
+    for (const list of ['pictures', 'data']) job.missing[list].sort((a, b) => a.localeCompare(b));
+    job.items.sort((a, b) => a.name.localeCompare(b.name));
+  };
+  // While it runs the page only needs the counts (it polls every second); the cards come at the end.
+  const exportJobJson = (job) => job && (job.running ? { ...job, items: [] } : job);
+  app.get('/api/export', (req, res) => res.json({ job: exportJobJson(exportJobs.get(req.user.id)) ?? null }));
+  app.post('/api/export', (req, res) => {
+    let job = exportJobs.get(req.user.id);
+    if (!job?.running) {
+      job = { running: true, startedAt: new Date().toISOString(), total: 0, done: 0, items: [], failed: [], missing: { pictures: [], data: [], models: [], unlinked: [] } };
+      exportJobs.set(req.user.id, job);
+      runExportJob(req.user.id, job)
+        .catch((err) => { job.error = err.message; })
+        .finally(() => { job.running = false; job.finishedAt = new Date().toISOString(); });
+    }
+    res.status(202).json({ job: exportJobJson(job) });
+  });
+  // A card's flattened 3D Pop-out picture, drawn by the browser (public/js/exportPopout.js).
+  app.put('/api/export/popouts/:key', express.raw({ type: 'image/png', limit: '8mb' }), (req, res) => {
+    const key = String(req.params.key);
+    const known = (exportJobs.get(req.user.id)?.items ?? []).some((it) => it.key === key) // (no need to list the collection for each picture)
+      || officialCards(req.user.id).groups.some((g) => exportKey(g.card.tcg_id) === key);
+    if (!/^[\w.-]{1,120}$/.test(key) || !known) throw new HttpError(404, 'Not a card in your collection');
+    const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!(buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))) throw new HttpError(400, 'Send a PNG picture');
+    const recipe = String(req.query.recipe ?? '').slice(0, 1000);
+    const file = path.join(popoutCardsDir(req.user.id), `${key}.png`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, buf);
+    fs.renameSync(tmp, file);
+    writeJson(path.join(popoutCardsDir(req.user.id), `${key}.json`), { recipe });
+    const item = exportJobs.get(req.user.id)?.items.find((it) => it.key === key);
+    if (item) item.popout = recipe;
+    res.status(204).end();
+  });
+  // The ZIP: everything the job prepared, a folder per card (nothing is downloaded here).
+  app.get('/api/export.zip', async (req, res) => {
+    const userId = req.user.id;
+    const { groups, unlinked } = officialCards(userId);
+    const used = new Set();
+    const entries = [];
+    const count = { cards: 0, pictures: 0, popouts: 0, models: 0 };
+    const missing = { pictures: [], data: [], popouts: [], models: [], unlinked };
+    for (const { card, ids } of groups) {
+      const key = exportKey(card.tcg_id);
+      const saved = readJson(path.join(cardDataDir, `${key}.json`));
+      if (!saved) continue; // not prepared yet (added since): the next “Prepare” includes it
+      const folder = cardFolder(card, used);
+      const files = [];
+      const picture = imageOnDisk(card.official_image_path);
+      if (picture) {
+        files.push(`official${path.extname(picture).toLowerCase()}`);
+        entries.push({ name: `${folder}/${files.at(-1)}`, file: picture });
+        count.pictures++;
+      } else missing.pictures.push(cardLabel(card));
+      const popout = popoutFile(userId, key);
+      if (popout) {
+        files.push('popout.png');
+        entries.push({ name: `${folder}/popout.png`, file: popout });
+        count.popouts++;
+      } else missing.popouts.push(cardLabel(card));
+      const model = saved.model && models.localPath(saved.model.form, saved.model.file);
+      if (model) {
+        files.push('model.glb');
+        entries.push({ name: `${folder}/model.glb`, file: model });
+        count.models++;
+      } else if (isPokemonCategory(card)) missing.models.push(card.name);
+      if (!saved.official) missing.data.push(cardLabel(card));
+      const copies = ids.map((id) => store.getCard(id, userId)).filter(Boolean);
+      entries.push({ name: `${folder}/card.json`, data: `${JSON.stringify(cardJson({ card, saved, copies, files: ['card.json', ...files] }), null, 2)}\n` });
+      count.cards++;
+    }
+    if (!count.cards) throw new HttpError(404, 'Nothing prepared yet: tap “Prepare the download” first');
+    missing.models = [...new Set(missing.models)].sort((a, b) => a.localeCompare(b));
+    const date = new Date().toISOString().slice(0, 10);
+    entries.unshift({ name: 'README.txt', data: readme({ date, ...count, missing }) });
+    const total = zipSize(entries);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Length', String(total));
+    res.setHeader('Content-Disposition', `attachment; filename="pokedex-collection-${date}.zip"`);
     try {
       await writeZip(res, entries);
       res.end();

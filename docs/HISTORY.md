@@ -1205,3 +1205,16 @@ check the real services with `npm run check:live`.
   server doesn't have yet (one per official card, 4 at a time), lists unlinked cards and pictures no source
   has, then `GET /api/cards/images.zip` streams them as one stored ZIP by set (`server/zip.js`, no dependency).
 
+## Phase 70: Download my collection (card data, pop-out pictures and 3D models in one ZIP)
+- **Profile & settings → Download my collection** (`server/collectionExport.js`, routes in `app.js`): a job gets,
+  for each official card, its picture, its full official record (TCGdex or the dataset, via `battle.js`'s
+  `rawCard`, kept a week in `data/card-data/<key>.json` with the chosen model) and its Pokémon's 3D model.
+  The browser then draws each card's **flattened 3D Pop-out picture** (`public/js/exportPopout.js`: the gallery
+  tile on one transparent PNG: aura, pedestal, sparkles, the card tilted strip by strip, the model picture or
+  diorama/prepared scene) and sends it with its "recipe", so it's redrawn only when what it shows changes.
+  `GET /api/export.zip`: `README.txt` plus `Set (CODE)/number Name/` with `card.json`, `official.*`,
+  `popout.png`, `model.glb`. Unlinked cards and anything missing are listed in the README and the panel.
+- `server/zip.js` takes in-memory entries and switches to **ZIP64** past 4 GB / 65 535 files (a model is
+  copied into every card's folder); checked with Python's zipfile and Info-ZIP.
+- Gallery fix: a big card picture stretched its 3D Pop-out tile (`aspect-ratio` boxes grow to fit their
+  content); `min-height:0` on `.card-img`. The tests' 63×88 pictures never showed it.
