@@ -57,7 +57,12 @@ describe('trainer models: the API', () => {
     server.on('close', () => app.locals.store.close());
     base = `http://127.0.0.1:${server.address().port}`;
   });
-  after(() => { server.close(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+  after(async () => {
+    // Wait for the database to close first: Windows can't delete a file that is still open.
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
 
   const send = (bytes, name = 'model.glb') => {
     const form = new FormData();

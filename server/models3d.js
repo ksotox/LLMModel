@@ -175,7 +175,9 @@ export class Models3D {
 
   /** Whether a file is one made for this app (shipped with it). */
   isBundled(local) {
-    return Boolean(this.bundledDir) && !path.relative(this.bundledDir, local).startsWith('..');
+    if (!this.bundledDir) return false;
+    const rel = path.relative(this.bundledDir, local);
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel); // (another drive on Windows: absolute)
   }
 
   /**
