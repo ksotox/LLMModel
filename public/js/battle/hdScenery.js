@@ -121,6 +121,7 @@ function groundPatch(shader, maps, tint) {
 export function hdScenery({ renderer, scene, ground, stoneMat, boulders = [], trees = null, sand = null, dark = false, envSlot = 'sky-day', procEnv = null }) {
   let on = false;
   let loaded = null;
+  let loading = null;
   const swapped = []; // [material, original values]
   let unguard = null;
   const extraRocks = [];
@@ -218,7 +219,9 @@ export function hdScenery({ renderer, scene, ground, stoneMat, boulders = [], tr
     set(next) {
       on = next;
       if (on && !loaded) {
-        load().then((res) => { loaded = res; apply(); }).catch((err) => { console.warn('HD scenery unavailable:', err?.message ?? err); loaded = { env: null, ground: false }; });
+        // Once: switched on again while loading, a second load would patch the ground's shader twice
+        // (a shader that doesn't compile, so the painted ground showed instead of the photo one).
+        loading ??= load().then((res) => { loaded = res; apply(); }).catch((err) => { console.warn('HD scenery unavailable:', err?.message ?? err); loaded = { env: null, ground: false }; });
         return;
       }
       if (loaded) apply();

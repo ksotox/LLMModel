@@ -13,8 +13,8 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 
 ## Run / test
 - Node **≥ 22.5** (uses built-in `node:sqlite`). `npm install`, `npm start` → http://localhost:3000.
-- `npm test` (node:test), `npm run test:e2e` (Playwright; `SCREENSHOTS=1` refreshes docs/screenshots: restore the
-  unrelated ones after), `npm run bench:scan`. All use local mocks; CI runs them on PRs.
+- `npm test` (node:test), `npm run test:e2e` (Playwright; `SCREENSHOTS=1` refreshes screenshots: restore the
+  unrelated ones after), `npm run bench:scan`, `bench:3d`. All use local mocks; CI runs them on PRs.
 - **Desktop app (Windows):** `desktop/install.ps1` builds `Pokedex.exe` (csc.exe) into `%LOCALAPPDATA%\Pokedex`; it runs
   `launcher.mjs` (self-updating): newest commit via `.git/info/refs`, codeload zip, swap `LLMModel-main` (keeps
   `.previous`, moves `data/`, rolls back if it won't start), IPC (`/api/desktop`), Edge `--app` window.
@@ -72,11 +72,11 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - `node:sqlite` is experimental: scripts pass `--disable-warning=ExperimentalWarning`.
 - PRs target `main` (CodeRabbit skips PRs to other branches).
 
-## Current state (2026-12-03)
+## Current state (2026-12-04)
 - `main` has PRs #1–#58. **Plan: `docs/ROADMAP.md`** (M0–M2 done; reading 93%; D: map v2 planned).
 - **Real sizes** (Phase 46): `server/species.js` + `speciesData.json` (PokéAPI, `scripts/species-build.mjs`);
-  `js/creature/body.js` (pure: mode, pace, gaits, `displayHeight` sizes) + `life.js` (`autoRig`, `animate`, blink, flames).
-- Not verified live: eBay Insights API (needs approval), PokemonPriceTracker (owner's key).
+  `js/creature/body.js` (pure: mode, pace, gaits, `displayHeight`) + `life.js` (`autoRig`, `animate`, blink, flames).
+- Not verified live: eBay Insights API, PokemonPriceTracker (owner's key).
 
 ## Open items / ideas
 - Japanese cards: `TcgClient({ lang: 'ja' })`, ids `ja:SV2a-100`; no pull chance or dataset/tcgcsv/PPT fallbacks.
@@ -88,7 +88,7 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - **PokéBattles** (`js/battle/`): `engine` and `realtime` are pure. Real-time has dodge jumps, air dashes, cast
   cues and Fire rushes. `scene`, `world`, `stadiums`, `weatherFx`, `arenas` and `surface` render the game.
   `models3d.js`: GLBs ≤ 20 MB, `data/models3d/<form>/<n>.glb`; 404s: Nostalgia64 (`backup/`), then ours
-  (`tools/blender`, `assets/models3d`). Profile: 3D models, card ZIP, all-in-one ZIP (`collectionExport.js`, `exportPopout.js`).
+  (`tools/blender`, `assets/models3d`). Profile: models, card ZIP, all-in-one ZIP (`collectionExport.js`, `exportPopout.js`).
 - **Sanctuary** (`#/sanctuary`, `js/sanctuary/`): meadow (`buildWorld` `sanctuary`); `player.js`, `zoo.js` pure; `sanctuaryUI.js`;
   Nature (Quaternius CC0, recoloured groves): `natureLayout.js` (pure), `nature.js`.
   `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop
@@ -96,7 +96,7 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   `settingsMenu.js` (`pokedex.gameSettings`): keys (`actionFor`/`held`), mouse look (lock on 1st key/click; drag opt.),
   `world.setOptions`, FPS·CPU·GPU readout (`createGpuTimer`). e2e uses drag look before clicks.
 - `battle/perf.js`: dynamic res. (Auto only; ≥5%, ≤1 change/4 s), crash-safe start; drops `postfx.js` first. `warmUp`,
-  `precompile` (hidden too), `shaderChecks` (off for players), `shaderGuard.js` (Apple: no High passes). `hdScenery.js`. Nature: `meshHeight`, budgeted refill. Walk 290 m; `seat.js`; Land key; `paths.js` + `meadowHills`. `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
+  `precompile` (hidden too), `shaderChecks` (off for players), `shaderGuard.js` (Apple: no High passes). `hdScenery.js` (once). Nature: `meshHeight`, refill budget, 64 m culled blocks; grass `viewCone`; phones 512 px textures. Walk 290 m; `seat.js`; Land key; `paths.js` + `meadowHills`. `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
   `#/sanctuary/reef` (`reefSanctuary.js`, `stepSwimmer`), battle arena `reef`, caustics; `ambience.js` sound.
 - **3D Pop-out** (gallery): `pokemon-popout.js` (owner's package, 4 prepared scenes) + `popoutRender.js` (model
   drawn once per form/id, data/popout). A copy's **diorama** wins: `server/cardDioramas.js` (27 in `assets/card-effects`,
@@ -105,8 +105,8 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   → optional Python `services/grading/app.py` (127.0.0.1:8765, MIT Viridian, `scripts/grading-setup.*`). Label every
   result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
   advice. Back centering needs `third_party/viridian/data/refs/card_back.jpg` (not shipped).
-- Pull rates: SV and Mega Evolution only.
-- Forgotten owner password: no reset (delete `users`/`sessions` rows).
+- Pull rates: SV and Mega only.
+- Forgotten password: no reset (delete `users`/`sessions` rows).
 
 ## Conventions
 - Plain, friendly UI text. The README is written for a non-developer.

@@ -2,7 +2,9 @@
 // laid out by natureLayout.js. Trees near you are the full models; further out each is a card showing a
 // baked view of it from the nearest angle (scripts/bake-sanctuary-nature.mjs), so a whole forest stays
 // cheap. Bushes, ferns and flowers are drawn near you; grass clumps fill every cell round you as you go.
-// Leaves and grass sway in the wind. Everything is instanced: one draw per model part.
+// Leaves and grass sway in the wind. Everything is instanced: one draw per model part, and the sets with
+// many triangles one draw per BLOCK of land, so the blocks out of view (and outside the sun's shadow box)
+// aren't drawn at all.
 //
 // buildNature(plan, opts) → { group, ready (Promise<boolean>: false when the files are missing; the world
 // keeps its own woods), setLevel(level, { grass }), update(camera, seconds), solid(x, z, pad), dispose() }.
@@ -110,6 +112,84 @@ function slot(group, geometry, material, { shadows = false, cast = false } = {})
   return s;
 }
 
+/** Metres a side of the blocks the heavy sets are split into (a multiple of the grass cells). */
+export const BLOCK = 64;
+/** A set is split into blocks once it has more triangles than this (each block it spans is one more draw). */
+export const SPLIT_TRIANGLES = 24000;
+const SWAY_PAD = 2; // metres the wind may push leaves and grass beyond their model's own bounds
+export const blockOf = (x, z) => `${Math.floor(x / BLOCK)},${Math.floor(z / BLOCK)}`;
+
+/**
+ * Items ({ x, y, z, scale }) by BLOCK: [{ key, list, minX, minY, minZ, maxX, maxY, maxZ, scale }], with
+ * each block's extent (the items' own spots) and largest scale. Pure.
+ */
+export function byBlock(items) {
+  const blocks = new Map();
+  for (const it of items) {
+    const key = blockOf(it.x, it.z);
+    let b = blocks.get(key);
+    if (!b) blocks.set(key, (b = { key, list: [], minX: Infinity, minY: Infinity, minZ: Infinity, maxX: -Infinity, maxY: -Infinity, maxZ: -Infinity, scale: 0 }));
+    b.list.push(it);
+    grow(b, it.x, it.y, it.z);
+    b.scale = Math.max(b.scale, it.scale);
+  }
+  return [...blocks.values()];
+}
+
+function grow(b, x, y, z) {
+  if (x < b.minX) b.minX = x;
+  if (x > b.maxX) b.maxX = x;
+  if (y < b.minY) b.minY = y;
+  if (y > b.maxY) b.maxY = y;
+  if (z < b.minZ) b.minZ = z;
+  if (z > b.maxZ) b.maxZ = z;
+}
+
+/**
+ * A model part's instances over the land: one InstancedMesh while it has few triangles, else one per
+ * block, each with bounds round its own instances, so three.js culls them (in the view, the lake's mirror
+ * and the sun's shadow map) like any other object. set(blocks): [{ key, n, write(dst, at), minX… maxZ,
+ * reach }] where write puts the block's n matrices into the Float32Array `dst` from instance `at`, and
+ * `reach` is how far (m) the part reaches from an instance's own spot.
+ */
+function blockedSet(group, geometry, material, opts) {
+  const tris = (geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3;
+  const pieces = new Map(); // block key ('all' when not split) → slot
+  const fill = (key, blocks, bounded) => {
+    if (!pieces.has(key)) pieces.set(key, slot(group, geometry, material, opts));
+    const sl = pieces.get(key);
+    let n = 0;
+    for (const b of blocks) n += b.n;
+    sl.room(n);
+    if (!sl.mesh) return;
+    let at = 0;
+    for (const b of blocks) { b.write(sl.mesh.instanceMatrix.array, at); at += b.n; }
+    sl.done(n);
+    sl.mesh.visible = n > 0;
+    sl.mesh.frustumCulled = bounded;
+    if (bounded) {
+      const [b] = blocks;
+      const sphere = (sl.mesh.boundingSphere ??= new THREE.Sphere());
+      sphere.center.set((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2);
+      sphere.radius = Math.hypot(b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ) / 2 + b.reach + SWAY_PAD;
+    }
+  };
+  return {
+    set(blocks) {
+      let total = 0;
+      for (const b of blocks) total += b.n;
+      const used = new Set();
+      if (total * tris > SPLIT_TRIANGLES) {
+        for (const b of blocks) if (b.n) { fill(b.key, [b], true); used.add(b.key); }
+      } else if (total) { fill('all', blocks, false); used.add('all'); }
+      for (const [key, sl] of pieces) if (!used.has(key) && sl.mesh?.visible) { sl.done(0); sl.mesh.visible = false; }
+    },
+    /** Its meshes that are drawn, added to `out`. */
+    shown(out) { for (const sl of pieces.values()) if (sl.mesh?.visible) out.push(sl.mesh); },
+    dispose() { for (const sl of pieces.values()) sl.mesh?.dispose(); },
+  };
+}
+
 const isIdentity = (m) => m.elements.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-9);
 const GRID = 32; // metres a side of the trees' and plants' lookup cells
 const gridOf = (items) => {
@@ -152,6 +232,9 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
   let treeGrid = gridOf(plan.trees);
   const plantGrid = gridOf(plan.plants);
   const plantModels = [...new Set(plan.plants.map((it) => it.model))];
+  const stoneGrid = gridOf(plan.stones);
+  const stoneModels = [...new Set(plan.stones.map((it) => it.model))];
+  const small = new Set([...GRASS_MODELS, ...plantModels, ...stoneModels]); // (left out of the lake's mirror)
   // The near ring the far cards fold away in (shared by every far card's shader).
   const nearRing = { centre: { value: new THREE.Vector2(1e9, 1e9) }, radius: { value: 0 } };
 
@@ -164,11 +247,23 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
 
   let parts = null; // model → [{ geometry, material, local: Matrix4, identity }]
   let far = null; // model → { geometry, material, height }
-  const slots = new Map(); // `${model}:${part}`, `cast:…` or `far:${model}` → slot
+  const slots = new Map(); // `far:${model}` → slot (the far cards)
   const slotFor = (key, geometry, material, opts) => {
     if (!slots.has(key)) slots.set(key, slot(group, geometry, material, opts));
     return slots.get(key);
   };
+  const sets = new Map(); // `${model}:${part}` or `cast:…` → blockedSet
+  const setFor = (key, part, opts) => {
+    if (!sets.has(key)) sets.set(key, blockedSet(group, part.geometry, part.material, opts));
+    return sets.get(key);
+  };
+  /** A part's blocks of items (byBlock), ready for blockedSet.set(). */
+  const itemBlocks = (blocks, part) => blocks.map((b) => ({
+    ...b,
+    n: b.list.length,
+    reach: part.reach * b.scale,
+    write: (dst, at) => { for (let i = 0; i < b.list.length; i++) place(b.list[i], m).multiply(part.local).toArray(dst, (at + i) * 16); },
+  }));
   const levelNow = () => NATURE_LEVELS[level] ?? NATURE_LEVELS.standard;
 
   // Grass, cell by cell: each cell's clumps worked out once, kept as ready matrices per model.
@@ -181,9 +276,15 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
       by.get(it.model).push(it);
     }
     const out = new Map();
+    out.meta = { minY: Infinity, maxY: -Infinity, scale: 0 }; // (the cell's bounds, for its block's)
     for (const [model, list] of by) {
       const arr = new Float32Array(list.length * 16);
-      list.forEach((it, k) => place(it, m).toArray(arr, k * 16));
+      list.forEach((it, k) => {
+        place(it, m).toArray(arr, k * 16);
+        out.meta.minY = Math.min(out.meta.minY, it.y);
+        out.meta.maxY = Math.max(out.meta.maxY, it.y);
+        out.meta.scale = Math.max(out.meta.scale, it.scale);
+      });
       out.set(model, arr);
     }
     return out;
@@ -222,36 +323,40 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
 
   const writeGrass = (cx, cz) => {
     const L = levelNow();
-    const lists = new Map(GRASS_MODELS.map((g) => [g, []]));
-    let counts = new Map(GRASS_MODELS.map((g) => [g, 0]));
+    const lists = new Map(GRASS_MODELS.map((g) => [g, new Map()])); // model → block key → its cells' clumps
     for (const c of cellsRound(cx, cz, L.grass)) {
       const k = cellKey(c.i, c.j);
       if (!cells.has(k)) { grassDirty = true; continue; } // (comes in a frame or two later)
       const cell = touch(k);
       const lighter = c.d > L.grass * GRASS_NEAR; // further out, the lighter clumps (they look the same that small)
+      const key = blockOf((c.i + 0.5) * GRASS_CELL, (c.j + 0.5) * GRASS_CELL);
       for (const [model, arr] of cell) {
-        const shown = lighter ? FAR_GRASS[model] ?? model : model;
-        lists.get(shown).push(arr);
-        counts.set(shown, counts.get(shown) + arr.length / 16);
+        const blocks = lists.get(lighter ? FAR_GRASS[model] ?? model : model);
+        let b = blocks.get(key);
+        if (!b) blocks.set(key, (b = { key, arrays: [], n: 0, minX: Infinity, minY: Infinity, minZ: Infinity, maxX: -Infinity, maxY: -Infinity, maxZ: -Infinity, scale: 0 }));
+        b.arrays.push(arr);
+        b.n += arr.length / 16;
+        grow(b, c.i * GRASS_CELL, cell.meta.minY, c.j * GRASS_CELL);
+        grow(b, (c.i + 1) * GRASS_CELL, cell.meta.maxY, (c.j + 1) * GRASS_CELL);
+        b.scale = Math.max(b.scale, cell.meta.scale);
       }
     }
     for (const model of GRASS_MODELS) {
-      const n = counts.get(model);
+      const blocks = [...lists.get(model).values()];
       (parts[model] ?? []).forEach((part, k) => {
-        const sl = slotFor(`${model}:${k}`, part.geometry, part.material);
-        sl.room(n);
-        if (!sl.mesh) return;
-        const dst = sl.mesh.instanceMatrix.array;
-        let at = 0;
-        for (const arr of lists.get(model)) {
-          if (part.identity) dst.set(arr, at * 16);
-          else for (let i = 0; i < arr.length / 16; i++) m.fromArray(arr, i * 16).multiply(part.local).toArray(dst, (at + i) * 16);
-          at += arr.length / 16;
-        }
-        sl.done(n);
+        setFor(`${model}:${k}`, part).set(blocks.map((b) => ({
+          ...b,
+          reach: part.reach * b.scale,
+          write: (dst, at) => {
+            for (const arr of b.arrays) {
+              if (part.identity) dst.set(arr, at * 16);
+              else for (let i = 0; i < arr.length / 16; i++) m.fromArray(arr, i * 16).multiply(part.local).toArray(dst, (at + i) * 16);
+              at += arr.length / 16;
+            }
+          },
+        })));
       });
     }
-    counts = null;
   };
 
   /** Near trees (models) and the trees close enough to cast shadows, and the plants, round (cx, cz). */
@@ -260,6 +365,7 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
     const near = new Map();
     const cast = new Map();
     const plants = new Map();
+    const stones = new Map();
     const reach = Math.ceil(Math.max(L.near, L.plants) / GRID) + 1;
     const gi = Math.floor(cx / GRID);
     const gj = Math.floor(cz / GRID);
@@ -277,22 +383,25 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
           if (!plants.has(it.model)) plants.set(it.model, []);
           plants.get(it.model).push(it);
         }
+        // Stepping stones too (all of them over the whole land were a fifth of every frame's triangles).
+        for (const it of stoneGrid.get(`${i},${j}`) ?? []) {
+          if (Math.hypot(it.x - cx, it.z - cz) > L.plants) continue;
+          if (!stones.has(it.model)) stones.set(it.model, []);
+          stones.get(it.model).push(it);
+        }
       }
     }
-    const fillModels = (sets, all, prefix = '', opts = undefined) => {
+    const fillModels = (found, all, prefix = '', opts = undefined) => {
       for (const model of all) {
-        const list = sets.get(model) ?? [];
-        (parts[model] ?? []).forEach((part, k) => {
-          slotFor(`${prefix}${model}:${k}`, part.geometry, part.material, opts).fill(list.length, (i, mesh) => {
-            mesh.setMatrixAt(i, place(list[i], m).multiply(part.local));
-          });
-        });
+        const blocks = byBlock(found.get(model) ?? []);
+        (parts[model] ?? []).forEach((part, k) => setFor(`${prefix}${model}:${k}`, part, opts).set(itemBlocks(blocks, part)));
       }
     };
     const treeModels = Object.keys(far);
     fillModels(near, treeModels);
     fillModels(cast, treeModels, 'cast:', { cast: true });
     fillModels(plants, plantModels);
+    fillModels(stones, stoneModels);
     nearRing.centre.value.set(cx, cz);
     nearRing.radius.value = L.near;
   };
@@ -340,7 +449,11 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
         }
         owned.push(o.geometry);
         const local = inverse.clone().multiply(o.matrixWorld);
-        parts[holder.name].push({ geometry: o.geometry, material: mat, local, identity: isIdentity(local) });
+        // How far the part reaches from an instance's spot (at scale 1): for its block's bounds.
+        if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+        const { center, radius } = o.geometry.boundingSphere;
+        const reach = new THREE.Vector3().setFromMatrixPosition(local).length() + local.getMaxScaleOnAxis() * (center.length() + radius);
+        parts[holder.name].push({ geometry: o.geometry, material: mat, local, identity: isIdentity(local), reach });
       });
     }
     // Far cards: one per tree model, its atlas baked from the same model.
@@ -356,17 +469,12 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
       far[model] = { geometry: card, material, height: tree.height };
     }));
     if (disposed) return false;
-    // Rocks and stepping stones: all of them, always (cheap).
-    for (const list of [plan.rocks, plan.stones]) {
-      const by = new Map();
-      for (const it of list) { if (!by.has(it.model)) by.set(it.model, []); by.get(it.model).push(it); }
-      for (const [model, items] of by) {
-        (parts[model] ?? []).forEach((part, k) => {
-          slotFor(`${model}:${k}`, part.geometry, part.material, { shadows: list === plan.rocks }).fill(items.length, (i, mesh) => {
-            mesh.setMatrixAt(i, place(items[i], m).multiply(part.local));
-          });
-        });
-      }
+    // Rocks: all of them, always (in blocks: only those in view, or in the sun's shadow box, are drawn).
+    const rocks = new Map();
+    for (const it of plan.rocks) { if (!rocks.has(it.model)) rocks.set(it.model, []); rocks.get(it.model).push(it); }
+    for (const [model, items] of rocks) {
+      const blocks = byBlock(items);
+      (parts[model] ?? []).forEach((part, k) => setFor(`${model}:${k}`, part, { shadows: true }).set(itemBlocks(blocks, part)));
     }
     writeFar();
     treesAt = null;
@@ -440,12 +548,32 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
     /** The grass clumps and plants (the lake's mirror leaves them out: a whole extra draw, unseen in the water). */
     smallMeshes(out = []) {
       out.length = 0;
-      for (const [key, sl] of slots) {
-        if (!sl.mesh) continue;
+      for (const [key, set] of sets) {
         const model = key.slice(0, key.indexOf(':'));
-        if (GRASS_MODELS.includes(model) || plantModels.includes(model)) out.push(sl.mesh);
+        if (small.has(model)) set.shown(out);
       }
       return out;
+    },
+    /**
+     * One instance of every model part (each material once), to compile all their shaders before any is
+     * needed: the plants and grass far from where you start would otherwise stall the frame they first
+     * appear in. Add it to the scene for the compile, then remove it and dispose its meshes.
+     */
+    warmGroup() {
+      const g = new THREE.Group();
+      const seen = new Set();
+      for (const list of Object.values(parts ?? {})) {
+        for (const part of list) {
+          if (seen.has(part.material)) continue;
+          seen.add(part.material);
+          const mesh = new THREE.InstancedMesh(part.geometry, part.material, 1);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.frustumCulled = false;
+          g.add(mesh);
+        }
+      }
+      return g;
     },
     /** (Tests and tools) how many grass cells are worked out and kept. */
     get cachedCells() { return cells.size; },
@@ -453,6 +581,7 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
       disposed = true;
       group.removeFromParent();
       for (const sl of slots.values()) sl.mesh?.dispose();
+      for (const set of sets.values()) set.dispose();
       for (const o of owned) o.dispose?.();
     },
   };

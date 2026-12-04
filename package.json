@@ -15,6 +15,7 @@
     "test:e2e": "node --disable-warning=ExperimentalWarning tests/e2e/run.js",
     "check:live": "node --disable-warning=ExperimentalWarning scripts/check-live.js",
     "bench:scan": "node --disable-warning=ExperimentalWarning scripts/bench-scan.mjs",
+    "bench:3d": "node --disable-warning=ExperimentalWarning scripts/bench-3d.mjs",
     "test:scanner": "node --disable-warning=ExperimentalWarning tests/e2e/scanner.js"
   },
   "dependencies": {

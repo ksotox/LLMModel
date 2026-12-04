@@ -24,6 +24,7 @@ import { planNature } from '../sanctuary/natureLayout.js';
 import { HABITATS } from '../sanctuary/zoo.js';
 import { buildPaths, WIDTH as PATH_WIDTH } from '../sanctuary/paths.js';
 import { addGroundLayers, hdScenery } from './hdScenery.js';
+import { viewCone } from './viewCone.js';
 
 const QUALITY_KEY = 'pokedex.battleGraphics';
 
@@ -931,12 +932,13 @@ function grassField(count, { inner, outer, dark, view, sunDir, colors, seed = 7,
       uGround: { value: follow?.ground.tex ?? null },
       uGroundBox: { value: follow?.ground.box ?? new THREE.Vector4() },
       uPush: { value: Array.from({ length: PUSHERS }, () => new THREE.Vector4(0, 0, 0, 0)) },
+      uView: { value: new THREE.Vector3(0, -1, -2) }, // the camera's view along the ground (viewCone.js)
     }]),
     defines: follow ? { FOLLOW: 1 } : {},
     vertexShader: `
       attribute vec3 iOffset; attribute vec4 iParams; uniform float uTime;
       uniform vec2 uCentre; uniform float uTile; uniform vec2 uRing; uniform sampler2D uGround; uniform vec4 uGroundBox;
-      uniform vec4 uPush[${PUSHERS}];
+      uniform vec4 uPush[${PUSHERS}]; uniform vec3 uView;
       varying float vH, vVar, vGust; varying vec3 vW, vNh;
       #include <common>
       #include <fog_pars_vertex>
@@ -963,6 +965,10 @@ function grassField(count, { inner, outer, dark, view, sunDir, colors, seed = 7,
           // Its place in the world: the tile repeats, so it's always the same blade at the same spot.
           vec2 rel = mod(iOffset.xz - uCentre + uTile * 0.5, uTile) - uTile * 0.5;
           vec2 xz = uCentre + rel;
+          // Behind or beside the view: off the screen, so skip the rest (the noise and ground lookups).
+          vec2 seen = xz - cameraPosition.xz;
+          float away = length(seen);
+          if (away > 3.0 && dot(seen, uView.xy) < uView.z * away) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
           vec2 g = ground(xz);
           float r = length(rel);
           // The near field thins out from 20 m; a far ring fades in there and out at its own edge.
@@ -1461,9 +1467,13 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
         nature.group.visible = true;
         nature.setLevel(current === 'high' ? 'high' : 'standard', { grass: options.grass });
         nature.update(camera, 0, focus);
+        const warm = nature.warmGroup(); // (every part's shaders, not only those round the start)
+        nature.group.add(warm);
         const compiling = renderer.compileAsync?.(nature.group, camera, scene);
         nature.group.visible = false;
         await compiling?.catch(() => {});
+        nature.group.remove(warm);
+        for (const mesh of warm.children) mesh.dispose();
       }
       natureReady = true;
       if (current) showNature();
@@ -1606,6 +1616,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   };
   let last = null;
   const frustum = new THREE.Frustum();
+  const cone = { x: 0, z: -1, cos: -2 }; // (the camera's view along the ground, for the grass)
   const projView = new THREE.Matrix4();
   const sphere = new THREE.Sphere();
 
@@ -1659,10 +1670,16 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
       nature?.update(camera, seconds, focus);
       if (!grass) return;
       grass.uniforms.uTime.value = seconds;
-      if (grass.follow) grass.uniforms.uCentre.value.set(camera.position.x, camera.position.z);
+      if (grass.follow) {
+        grass.uniforms.uCentre.value.set(camera.position.x, camera.position.z);
+        camera.updateMatrixWorld();
+        viewCone(camera, 10, cone);
+        grass.uniforms.uView.value.set(cone.x, cone.z, cone.cos);
+      }
       if (grassFar) {
         grassFar.uniforms.uTime.value = seconds;
         grassFar.uniforms.uCentre.value.set(camera.position.x, camera.position.z);
+        grassFar.uniforms.uView.value.copy(grass.uniforms.uView.value);
       }
       water.uniforms.uTime.value = seconds;
       if (air.points.visible) air.update(seconds, dt);

@@ -436,7 +436,7 @@ Open **Sanctuary** in the top bar to walk among your own Pokémon in the meadow.
     - shadows and extra effects (High only);
     - a frame limit (a steady 60 can feel smoother than an uneven 100).
   - **Performance:** a readout in the bottom-left corner. It shows:
-    - frames a second and the slowest frames;
+    - frames a second, the "1% low" (the frame rate of the slowest 1% of frames: far below the average means the game stutters) and the slowest frames;
     - the CPU's time per frame;
     - the graphics card's (GPU) time per frame.
 

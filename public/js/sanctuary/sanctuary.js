@@ -140,6 +140,7 @@ function start3d(root, cards, world3d) {
   // ---- the world ----
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.info.autoReset = false; // (reset once a frame: the readout and npm run bench:3d count the whole frame)
   shaderChecks(renderer);
   renderer.domElement.className = 'sanc-canvas';
   el.prepend(renderer.domElement);
@@ -1003,6 +1004,7 @@ function start3d(root, cards, world3d) {
     world.setFocus?.(P.x, P.z);
     world.update(t);
     if (meter.timingGpu) gpuTimer.begin();
+    renderer.info.reset(); // (counted over the whole frame: shadows, the passes and the picture)
     world.render();
     if (meter.timingGpu) gpuTimer.end();
     cpuMs = performance.now() - cpuStart;
@@ -1038,5 +1040,5 @@ function start3d(root, cards, world3d) {
   };
   window.addEventListener('hashchange', leave);
   // For the walkthrough test: where things are.
-  el.sanctuary = { player, creatures, plan, look, travel, camera, get trainerModel() { return trainer.hasModel; }, effects: world.effects, lift: { line: lift.line, stops: liftStops, start: startLift, get ride() { return ride; } }, riding: { start: startRide, end: endRide, get mount() { return mount; } } };
+  el.sanctuary = { player, creatures, plan, look, travel, camera, drawn: renderer.info.render, get trainerModel() { return trainer.hasModel; }, effects: world.effects, lift: { line: lift.line, stops: liftStops, start: startLift, get ride() { return ride; } }, riding: { start: startRide, end: endRide, get mount() { return mount; } } };
 }

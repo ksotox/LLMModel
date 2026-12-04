@@ -22,6 +22,8 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/fetch-realism-assets.mjs
+      - run: npm ci --ignore-scripts && npm rebuild sharp
+      - run: node scripts/half-textures.mjs # (the 512 px copies phones load)
       - name: Commit the assets
         run: |
           git config user.name "github-actions[bot]"

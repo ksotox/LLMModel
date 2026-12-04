@@ -33,13 +33,30 @@ const loadTex = (url, srgb) => textureLoader.loadAsync(url).then((t) => {
   return t;
 });
 
+/**
+ * Whether to load the half-size (512 px) photo textures (scripts/half-textures.mjs): on phones, tablets
+ * and small machines, where they take a quarter of the graphics memory (about 32 MB instead of 128 MB)
+ * and look the same on the smaller screen. Pure, for the tests.
+ */
+export function halfTextures({ narrow = false, cores = 8, touch = 0, platform = '' } = {}) {
+  return narrow || cores <= 4 || /iPhone|iPad|iPod/.test(platform) || (/Mac/.test(platform) && touch > 1); // (an iPad says "Mac")
+}
+const half = () => {
+  try {
+    return halfTextures({ narrow: matchMedia('(max-width: 900px)').matches, cores: navigator.hardwareConcurrency ?? 8, touch: navigator.maxTouchPoints ?? 0, platform: navigator.platform ?? '' });
+  } catch { return false; }
+};
+/** A map at the size for this device (the full one if the half-size copy is missing). */
+const loadMap = (base, map, srgb, small) => (small ? loadTex(`${base}${map}-512.jpg`, srgb).catch(() => loadTex(`${base}${map}.jpg`, srgb)) : loadTex(`${base}${map}.jpg`, srgb));
+
 /** A surface's maps: { color, normal, rough }, or null. */
 export function surface(slot) {
   return once(`surface:${slot}`, async () => {
     const m = await realismManifest();
     if (!m?.assets?.[slot]) return null;
     const base = `${REALISM_BASE}${slot}/`;
-    const [color, normal, rough] = await Promise.all([loadTex(`${base}color.jpg`, true), loadTex(`${base}normal.jpg`), loadTex(`${base}rough.jpg`)]);
+    const small = half();
+    const [color, normal, rough] = await Promise.all([loadMap(base, 'color', true, small), loadMap(base, 'normal', false, small), loadMap(base, 'rough', false, small)]);
     return { color, normal, rough, tile: SURFACES[slot] ?? 4 };
   });
 }
