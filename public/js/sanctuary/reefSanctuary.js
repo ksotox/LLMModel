@@ -98,6 +98,7 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.info.autoReset = false; // (reset once a frame)
   shaderChecks(renderer);
   el.prepend(renderer.domElement);
   const scene = new THREE.Scene();
@@ -427,6 +428,7 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
     ambience.update({ speed: swimmer.moving, depth: 1 - swimmer.y / REEF.top });
     reef.update(t, camera, swimmer);
     if (meter.timingGpu) gpuTimer.begin();
+    renderer.info.reset(); // (counted over the whole frame)
     effects.render(scene, camera);
     if (meter.timingGpu) gpuTimer.end();
     cpuMs = performance.now() - cpuStart;
@@ -458,5 +460,5 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
     renderer.dispose();
   };
   window.addEventListener('hashchange', leave);
-  el.reef = { swimmer, creatures, look };
+  el.reef = { swimmer, creatures, look, drawn: renderer.info.render };
 }

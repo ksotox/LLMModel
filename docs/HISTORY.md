@@ -1218,3 +1218,21 @@ check the real services with `npm run check:live`.
   copied into every card's folder); checked with Python's zipfile and Info-ZIP.
 - Gallery fix: a big card picture stretched its 3D Pop-out tile (`aspect-ratio` boxes grow to fit their
   content); `min-height:0` on `.card-img`. The tests' 63×88 pictures never showed it.
+
+## Phase 71: a smoother Sanctuary (fewer triangles, smaller textures, no double ground shader)
+- The engine comparison (three.js WebGL and WebGPU, Babylon.js, PlayCanvas, same scene) showed the gap was
+  settings, not the engine: kept three.js. This phase is the smoothness half; an Ultra level comes next.
+- `npm run bench:3d` (Playwright): a fixed walk through the Sanctuary and a swim in the Reef, printing median,
+  p99 and slowest frame, 1% low, draws and triangles. Standard, 640×360, SwiftShader: about 2.8–3.5 M
+  triangles a frame before, 2.2–3.0 M after; frames about 10% faster there.
+- Nature (`nature.js` `blockedSet`): sets over 24k triangles go per 64 m block with their own bounds, so
+  three.js culls them in the view, the mirror and the sun's shadow map (all the rocks were drawn into the
+  shadow map every frame). Stepping stones (480k triangles over the whole map) only within the plants' distance.
+- Grass blades behind the camera are skipped in the vertex shader (`viewCone.js`, tested at every pitch).
+- Phones, iPads and small machines load 512 px photo textures (`halfTextures`): 32 MB instead of 128 MB.
+- Every nature material's shaders are compiled before the nature shows (`warmGroup`), not when a far plant
+  first appears. The F3 readout adds the "1% low".
+- Fix: the photo ground's shader was patched twice when High was switched on while it loaded
+  ("'aLayers' : redefinition"), so the painted ground showed instead (`hdScenery.js` loads once).
+- Not done: KTX2 textures (building the Basis encoder was not allowed here; the half-size copies stand in)
+  and a cached shadow map (the culled shadow pass took most of its cost; animated Pokémon need it every frame).

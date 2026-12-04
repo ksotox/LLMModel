@@ -420,7 +420,9 @@ describe('Sanctuary: smooth looking, and keeping 3D pages smooth', () => {
     assert.equal(s.long, 2);
     assert.equal(s.worst, 20);
     assert.ok(s.fps > 130 && s.fps < 145);
-    assert.deepEqual(frameStats([]), { fps: 0, worst: 0, p95: 0, long: 0, refresh: 0 });
+    assert.equal(s.low1, 50, '1% low: the slowest frame of 140 (20 ms) is 50 fps');
+    assert.equal(s.p99, 14);
+    assert.deepEqual(frameStats([]), { fps: 0, low1: 0, worst: 0, p95: 0, p99: 0, long: 0, refresh: 0 });
   });
 
   test('the High passes: only on High, and gone for good once dropped', async () => {

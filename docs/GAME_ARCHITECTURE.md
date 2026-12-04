@@ -200,6 +200,9 @@ buildWorld / buildReef  →  scene graph  →  world.render()
 | Light tricks | `surface.js`: sky environment map, contact shadows, `addSurfaceDepth`; `addCaustics` | |
 | Post-processing | `postfx.js` `createEffects` | The render target is "screen-like" (`isXRRenderTarget` + sRGB), so custom shaders look the same with and without passes |
 | Performance | `perf.js` | Slow frames: drop the effects, then lower the pixel ratio (down to 60%). A crashed load starts one level lower |
+| Culling | `sanctuary/nature.js` `blockedSet`, `battle/viewCone.js` | Nature sets over 24k triangles are drawn per 64 m block with bounds round their instances, so three.js skips the blocks out of view, out of the mirror and out of the sun's shadow box. Stepping stones are drawn within the plants' distance. The meadow's grass blades behind the camera are skipped in their vertex shader (`uView`, from `viewCone`) before the wind and ground lookups |
+| Texture size | `assets.js` `halfTextures` | Phones, iPads, narrow windows and ≤4-core machines load the 512 px copies of the photo textures (`scripts/half-textures.mjs`): a quarter of the graphics memory |
+| Measuring | `frameMeter.js` (F3), `npm run bench:3d` | The readout's "1% low" is the frame rate of the slowest 1% of frames. `bench:3d` walks a fixed path through the Sanctuary and the Reef and prints median, 99th-percentile and slowest frame, 1% low, draws and triangles (`--level`, `--size`, `--software`, `--json`) |
 
 **When you add a shader:** if it writes final colour itself (`toneMapped: false`), it must give the same result on the screen and in a screen-like target. Then it works with postfx and the mirror unchanged. Check by comparing the High and Standard screenshots of the same view.
 
@@ -232,6 +235,7 @@ buildWorld / buildReef  →  scene graph  →  world.render()
   - a showcase, turn-based and real-time battles, and the Reef arena weather lock;
   - the Sanctuary: walk, travel, the wheel, gamepad and High graphics with no WebGL errors;
   - diving into the Reef and surfacing.
+- **Frame times:** `npm run bench:3d` before and after a change, on the same machine (see Graphics pipeline).
 - **Screenshots:** `SCREENSHOTS=1 npm run test:e2e` refreshes `docs/screenshots`. Afterwards, restore any tracked shots you didn't mean to change.
 
 ## Ideas this design makes easy
