@@ -37,8 +37,8 @@ const THUMB = 72;
 export function pieceName(model) {
   const m = /^(CommonTree|Pine|TwistedTree|DeadTree)_(\d)(?:_(\w+))?$/.exec(model);
   if (m) {
-    const kind = { CommonTree: 'Tree', Pine: 'Pine', TwistedTree: 'Twisted tree', DeadTree: 'Dead tree' }[m[1]];
-    return `${kind} ${m[2]}${m[3] ? ` (${m[3].toLowerCase()})` : ''}`;
+    if (m[1] === 'TwistedTree' || m[1] === 'DeadTree') return m[1] === 'TwistedTree' ? 'Twisted tree' : 'Dead tree'; // (one of each)
+    return `${m[1] === 'Pine' ? 'Pine' : 'Tree'} ${m[2]}${m[3] ? ` (${m[3].toLowerCase()})` : ''}`;
   }
   return {
     Bush_Common: 'Bush', Bush_Common_Flowers: 'Flowering bush', Fern_1: 'Fern', Plant_1_Big: 'Big plant', Mushroom_Common: 'Mushrooms',
@@ -106,12 +106,12 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   const help = h('p.forge-help');
   const panel = h('aside.forge-panel', { hidden: true, 'aria-label': 'Map editor' },
     h('div.forge-head', h('strong', '✎ Edit map'), h('button.btn.small', { type: 'button', onclick: () => close() }, '✕ Done')),
+    h('div.forge-row', undoBtn, redoBtn, saveBtn, discardBtn),
+    status,
+    selBox,
     h('div.forge-row', selectBtn, h('label.forge-snap', 'Snap ', snapSel)),
     palette,
-    selBox,
-    h('div.forge-row', undoBtn, redoBtn, saveBtn, discardBtn),
     h('div.forge-row', versionsSel, restoreBtn),
-    status,
     help);
   el.append(panel);
 
@@ -203,7 +203,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
       if (!list.length) continue;
       palette.append(h('h3', title), h('div.forge-grid', list.map((model) => {
         const canvas = h('canvas', { width: THUMB, height: THUMB });
-        const b = h('button.forge-piece', { type: 'button', title: pieceName(model), dataset: { model }, 'aria-pressed': 'false', onclick: () => choose(model) }, canvas, h('span', pieceName(model)));
+        const b = h('button.forge-piece', { type: 'button', title: pieceName(model), dataset: { model }, 'aria-pressed': 'false', onclick: () => choose(model) }, canvas, h('span', pieceName(model).replace(/ \((autumn|lilac)\)$/, '')) /* (the heading says which) */);
         pieceButtons.set(model, b);
         thumbQueue.push({ model, canvas });
         return b;
