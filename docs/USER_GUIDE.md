@@ -426,6 +426,13 @@ Open **Sanctuary** in the top bar to walk among your own Pokémon in the meadow.
   - **Battle:** opens PokéBattles with that Pokémon already chosen.
 - **Trainer:** **👤 Trainer** changes your trainer's colours (three to choose from). Your choice is remembered.
 - **Graphics:** the same High, Standard and Basic settings as PokéBattles.
+- **✎ Edit map (owner only):** shape the Sanctuary's forest yourself, like a map editor in a game. Only the owner profile sees the button (top right; not on phones), and it needs Graphics on Standard or High.
+  - **Fly:** WASD, **Space** up, **C** (or Ctrl) down, **Shift** faster. Hold the **right mouse button** and drag to look; the wheel flies forward and back.
+  - **Place:** pick a tree, bush, plant, rock or stepping stone on the left. A see-through preview follows the mouse (red where it can't go: too steep, in the lake or on the ski lift, against a trunk, or an area that's full). Click to place it. **Q/E** or the wheel turn it, **[ ]** make it smaller or bigger. **Esc** stops placing.
+  - **Change:** click any tree or rock (yours or the forest's) to select it. Drag the arrows to move it, **2** for the turning ring (**1** back to arrows), **Q/E** turn, **[ ]** size, **Delete** removes it.
+  - **Snap** lines pieces up on a 0.5, 1 or 2 m grid (and turns in 15° steps).
+  - **Ctrl+Z** undo, **Ctrl+Y** redo. **Save** (or Ctrl+S): everyone who opens the Sanctuary sees your map. **Discard changes** goes back to your last save; **Earlier saves** keeps your last 20 saves to go back to.
+  - Only your changes are saved (`data/maps/`), on top of the forest the game makes; back that folder up with the rest of `data/`.
 - **⚙ Settings** (top right, or **P**):
   - **Controls:** change any key. Click the key next to an action, then press the new one (**Esc** cancels). A key does one thing, so taking it for one action takes it off another. **Reset keys** puts them back.
   - **Mouse:** follow the mouse (the default) or left-click and drag to look; sensitivity; invert up and down.

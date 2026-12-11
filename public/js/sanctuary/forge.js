@@ -1,0 +1,614 @@
+// ✎ Edit map: the owner's map editor for the Sanctuary (after Halo's Forge). Fly about, place trees,
+// bushes, plants, rocks and stepping stones from the nature pack, select one to move, turn, resize or
+// delete it, undo and redo, and save: everyone then sees the edited map.
+//
+// What is saved is only the owner's changes on top of the generated nature (sanctuary/mapEdits.js, kept by
+// server/maps.js). Only the owner gets the button (the server says who may edit, and refuses anyone else's
+// save); touch screens get none, but show the edited map like everyone.
+//
+// createForge(kit) → { button, load(), open(), close(), active, frame(dt), dispose(), test }
+//   load(): fetch the saved edits and draw them (every visit, for everyone).
+//   frame(dt): while open, the fly camera, the preview and the live nature (the Sanctuary's loop calls it
+//   instead of moving the trainer).
+
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { api } from '../api.js';
+import { h } from '../ui.js';
+import { held, keyLabel, mouseTurn } from '../game/settings.js';
+import { MAX_SLOPE, TRUNK } from './natureLayout.js';
+import {
+  addItem, applyEdits, blockKey, blockLimit, blockLoad, changeCount, createHistory, deleteItem, emptyMap,
+  groundHit, kindOf, MAP_LIMITS, pickAlongRay, placeable, sinkFor, updateItem,
+} from './mapEdits.js';
+
+const MANIFEST_URL = '/assets/sanctuary-nature/manifest.json';
+/** The palette, in order: a heading and the manifest roles it shows. */
+export const PALETTE = [
+  ['Trees', ['tree']], ['Autumn trees', ['autumn']], ['Lilac trees', ['lilac']], ['Pines', ['pine']],
+  ['Twisted and dead', ['twisted', 'dead']], ['Bushes', ['bush']], ['Ferns, plants, mushrooms', ['fern', 'plant', 'mushroom']],
+  ['Rocks', ['rock']], ['Stepping stones', ['stone']],
+];
+const SNAPS = [['Off', 0], ['0.5 m', 0.5], ['1 m', 1], ['2 m', 2]];
+const TURN = Math.PI / 12; // 15°
+const FLY = 14; // m/s (×3 with sprint)
+const THUMB = 72;
+
+/** A friendly name for a pack model: 'CommonTree_3_Autumn' → 'Tree 3 (autumn)'. */
+export function pieceName(model) {
+  const m = /^(CommonTree|Pine|TwistedTree|DeadTree)_(\d)(?:_(\w+))?$/.exec(model);
+  if (m) {
+    if (m[1] === 'TwistedTree' || m[1] === 'DeadTree') return m[1] === 'TwistedTree' ? 'Twisted tree' : 'Dead tree'; // (one of each)
+    return `${m[1] === 'Pine' ? 'Pine' : 'Tree'} ${m[2]}${m[3] ? ` (${m[3].toLowerCase()})` : ''}`;
+  }
+  return {
+    Bush_Common: 'Bush', Bush_Common_Flowers: 'Flowering bush', Fern_1: 'Fern', Plant_1_Big: 'Big plant', Mushroom_Common: 'Mushrooms',
+    Rock_Medium_1: 'Rock 1', Rock_Medium_2: 'Rock 2', RockPath_Round_Wide: 'Stepping stone', Pebble_Round_1: 'Pebble',
+  }[model] ?? model.replace(/_/g, ' ');
+}
+
+/** The saved edits and the pack's roles and triangle counts (the map shows unedited if either fails). */
+export async function loadMapEdits() {
+  const [saved, manifest] = await Promise.all([
+    api.sanctuaryMap().catch(() => ({ map: emptyMap(), canEdit: false })),
+    fetch(MANIFEST_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  ]);
+  return { map: saved.map ?? emptyMap(), canEdit: Boolean(saved.canEdit), roles: manifest?.roles ?? {}, triangles: manifest?.triangles ?? {} };
+}
+
+export function createForge({ THREE, el, renderer, scene, camera, world, settings, touch, toast }) {
+  let data = null; // { map, canEdit, roles, triangles }
+  let models = new Map(); // placeable model → role
+  let history = null;
+  let saved = emptyMap(); // what the server has
+  let plan = null; // the edited plan drawn now
+  let load = new Map(); // triangles per block of `plan`
+  let limit = Infinity;
+  let skipped = 0;
+  let pendingDraw = false;
+  let active = false;
+  let tool = null; // null: Select; else the model being placed
+  let snap = 0;
+  let selected = null; // { item, kind }
+  let ghost = null; // { model, group, materials, dispose }
+  let ghostTurn = 0;
+  let ghostScale = 1;
+  let ghostAt = null; // { x, z, problem }
+  let lookDrag = null;
+  const mouse = new THREE.Vector2(0, 0);
+  let mouseIn = false;
+  const keys = new Set();
+  const fly = { x: 0, y: 0, z: 0, yaw: 0, pitch: -0.5 };
+  const raycaster = new THREE.Raycaster();
+
+  // ---- the panel ----
+  const button = h('button.btn.small', { type: 'button', hidden: true, onclick: () => open() }, '✎ Edit map');
+  const status = h('p.forge-status');
+  const selectBtn = h('button.btn.small.forge-tool', { type: 'button', 'aria-pressed': 'true', onclick: () => choose(null) }, '⬚ Select');
+  const snapSel = h('select', { 'aria-label': 'Snap to grid', onchange: () => { snap = Number(snapSel.value); applySnap(); } },
+    SNAPS.map(([label, v]) => h('option', { value: String(v) }, label)));
+  const palette = h('div.forge-palette');
+  const pieceButtons = new Map(); // model → button
+  const selName = h('strong');
+  const selBox = h('div.forge-selected', { hidden: true },
+    h('p', 'Selected: ', selName),
+    h('div.forge-row',
+      h('button.btn.small', { type: 'button', onclick: () => gizmo.setMode('translate'), title: 'Move (1)' }, '✥ Move'),
+      h('button.btn.small', { type: 'button', onclick: () => gizmo.setMode('rotate'), title: 'Turn (2)' }, '⟳ Turn'),
+      h('button.btn.small', { type: 'button', onclick: () => resizeSelected(1 / 1.1), title: 'Smaller ([)' }, '−'),
+      h('button.btn.small', { type: 'button', onclick: () => resizeSelected(1.1), title: 'Bigger (])' }, '+'),
+      h('button.btn.small.danger-text', { type: 'button', onclick: () => deleteSelected(), title: 'Delete' }, '🗑 Delete')));
+  const undoBtn = h('button.btn.small', { type: 'button', onclick: () => undo(), title: 'Ctrl+Z' }, '↶ Undo');
+  const redoBtn = h('button.btn.small', { type: 'button', onclick: () => redo(), title: 'Ctrl+Y' }, '↷ Redo');
+  const saveBtn = h('button.btn.small.primary', { type: 'button', onclick: () => save() }, 'Save');
+  const discardBtn = h('button.btn.small', { type: 'button', onclick: () => discard() }, 'Discard changes');
+  const versionsSel = h('select', { 'aria-label': 'Earlier saves' }, h('option', { value: '' }, 'Earlier saves…'));
+  const restoreBtn = h('button.btn.small', { type: 'button', onclick: () => restore() }, 'Go back to it');
+  const help = h('p.forge-help');
+  const panel = h('aside.forge-panel', { hidden: true, 'aria-label': 'Map editor' },
+    h('div.forge-head', h('strong', '✎ Edit map'), h('button.btn.small', { type: 'button', onclick: () => close() }, '✕ Done')),
+    h('div.forge-row', undoBtn, redoBtn, saveBtn, discardBtn),
+    status,
+    selBox,
+    h('div.forge-row', selectBtn, h('label.forge-snap', 'Snap ', snapSel)),
+    palette,
+    h('div.forge-row', versionsSel, restoreBtn),
+    help);
+  el.append(panel);
+
+  // ---- the selection's handles (three.js TransformControls) ----
+  const proxy = new THREE.Object3D();
+  proxy.name = 'forge-selection';
+  scene.add(proxy);
+  const gizmo = new TransformControls(camera, renderer.domElement);
+  gizmo.showY = false; // (moved over the ground; the height follows it)
+  gizmo.setSize(0.9);
+  const gizmoHelper = gizmo.getHelper();
+  gizmoHelper.visible = false;
+  scene.add(gizmoHelper);
+  gizmo.enabled = false;
+  gizmo.addEventListener('mouseDown', () => {
+    if (!selected) return;
+    // While it moves, the piece itself leaves the drawn map (its preview follows the handles).
+    const { item, kind } = selected;
+    world.natureReplace({ ...plan, [kind]: plan[kind].filter((it) => it !== item) });
+  });
+  gizmo.addEventListener('objectChange', () => {
+    if (!selected) return;
+    proxy.position.y = world.groundAt(proxy.position.x, proxy.position.z) - sinkFor(selected.kind, selected.item.model, selected.item.scale);
+  });
+  gizmo.addEventListener('mouseUp', () => {
+    if (!selected) return;
+    commitChange(selected.item, { x: proxy.position.x, z: proxy.position.z, turn: proxy.rotation.y });
+  });
+  let selGhost = null; // the selected piece's preview on the handles
+  const applySnap = () => {
+    gizmo.translationSnap = snap || null;
+    gizmo.rotationSnap = snap ? TURN : null;
+  };
+
+  const cleanup = [];
+  const on = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); cleanup.push(() => target.removeEventListener(type, fn, opts)); };
+
+  // ---- the document ----
+  const draw = () => {
+    ({ plan, skipped } = applyEdits(world.natureBasePlan, history.current, { groundAt: world.groundAt, roles: data.roles }));
+    load = blockLoad(plan, data.triangles);
+    pendingDraw = true;
+  };
+  const change = (next) => {
+    history.do(next);
+    draw();
+    showStatus();
+  };
+  const showStatus = () => {
+    if (!history) return;
+    const n = changeCount(history.current);
+    const at = ghostAt ?? (selected ? selected.item : null);
+    const full = at && Number.isFinite(limit) ? Math.round(((load.get(blockKey(at.x, at.z)) ?? 0) / limit) * 100) : null;
+    status.textContent = [
+      `${n} change${n === 1 ? '' : 's'}`,
+      full == null ? null : `this area ${full}% full`,
+      history.dirty ? 'not saved yet' : 'saved',
+      skipped ? `${skipped} older change${skipped === 1 ? '' : 's'} no longer match (the forest moved in an update)` : null,
+    ].filter(Boolean).join(' · ');
+    undoBtn.disabled = !history.canUndo;
+    redoBtn.disabled = !history.canRedo;
+    saveBtn.disabled = !history.dirty;
+    discardBtn.disabled = !history.dirty;
+  };
+
+  // ---- loading: everyone sees the owner's map ----
+  const load_ = async () => {
+    data = await loadMapEdits();
+    models = placeable(data.roles);
+    saved = data.map;
+    history = createHistory(saved);
+    if (changeCount(saved)) {
+      draw();
+      world.natureReplace(plan);
+      pendingDraw = false;
+      if (skipped) console.info(`Sanctuary map: ${skipped} saved change(s) no longer match the generated forest`);
+    }
+    button.hidden = !data.canEdit || touch;
+    return data;
+  };
+
+  // ---- the palette (pictures drawn once from the pack's own models) ----
+  let thumbQueue = [];
+  let thumbKit = null;
+  const buildPalette = () => {
+    if (palette.childElementCount) return;
+    for (const [title, roles] of PALETTE) {
+      const list = roles.flatMap((r) => data.roles[r] ?? []);
+      if (!list.length) continue;
+      palette.append(h('h3', title), h('div.forge-grid', list.map((model) => {
+        const canvas = h('canvas', { width: THUMB, height: THUMB });
+        const b = h('button.forge-piece', { type: 'button', title: pieceName(model), dataset: { model }, 'aria-pressed': 'false', onclick: () => choose(model) }, canvas, h('span', pieceName(model).replace(/ \((autumn|lilac)\)$/, '')) /* (the heading says which) */);
+        pieceButtons.set(model, b);
+        thumbQueue.push({ model, canvas });
+        return b;
+      })));
+    }
+  };
+  /** One picture a frame (each is a small render of the model). */
+  const drawThumb = () => {
+    const job = thumbQueue[0];
+    if (!job) return;
+    const g = world.natureModel(job.model);
+    if (!g) return; // (the pack is still loading)
+    thumbQueue.shift();
+    if (!thumbKit) {
+      const s = new THREE.Scene();
+      s.add(new THREE.HemisphereLight(0xffffff, 0x445533, 2.2));
+      const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+      sun.position.set(3, 5, 4);
+      s.add(sun);
+      const target = new THREE.WebGLRenderTarget(THUMB * 2, THUMB * 2); // (drawn at twice the size, then scaled down: smooth edges)
+      target.texture.colorSpace = THREE.SRGBColorSpace;
+      thumbKit = { scene: s, cam: new THREE.PerspectiveCamera(30, 1, 0.05, 200), target, pixels: new Uint8Array(THUMB * THUMB * 16) };
+    }
+    const { scene: s, cam, target, pixels } = thumbKit;
+    s.add(g.group);
+    g.group.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(g.group);
+    const size = box.getSize(new THREE.Vector3());
+    const centre = box.getCenter(new THREE.Vector3());
+    const reach = Math.max(size.x, size.y, size.z) || 1;
+    cam.position.set(centre.x + reach * 1.3, centre.y + reach * 0.6, centre.z + reach * 1.6);
+    cam.lookAt(centre);
+    const before = renderer.getRenderTarget();
+    const clearColour = renderer.getClearColor(new THREE.Color());
+    const clearAlpha = renderer.getClearAlpha();
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(s, cam);
+    renderer.readRenderTargetPixels(target, 0, 0, THUMB * 2, THUMB * 2, pixels);
+    renderer.setRenderTarget(before);
+    renderer.setClearColor(clearColour, clearAlpha);
+    g.dispose();
+    const ctx = job.canvas.getContext('2d');
+    const img = ctx.createImageData(THUMB * 2, THUMB * 2);
+    for (let y = 0; y < THUMB * 2; y++) img.data.set(pixels.subarray((THUMB * 2 - 1 - y) * THUMB * 8, (THUMB * 2 - y) * THUMB * 8), y * THUMB * 8); // (GL rows are bottom-up)
+    const big = h('canvas', { width: THUMB * 2, height: THUMB * 2 });
+    big.getContext('2d').putImageData(img, 0, 0);
+    ctx.clearRect(0, 0, THUMB, THUMB);
+    ctx.drawImage(big, 0, 0, THUMB, THUMB);
+  };
+
+  // ---- tools ----
+  const setGhost = (model) => {
+    ghost?.dispose();
+    ghost = null;
+    if (!model) return;
+    ghost = world.natureModel(model, { ghost: true });
+    if (ghost) { ghost.model = model; scene.add(ghost.group); }
+  };
+  const choose = (model) => {
+    tool = model;
+    select(null);
+    selectBtn.setAttribute('aria-pressed', String(!model));
+    for (const [m, b] of pieceButtons) b.setAttribute('aria-pressed', String(m === model));
+    ghostTurn = 0;
+    ghostScale = 1;
+    setGhost(model);
+    showHelp();
+  };
+  /** Why a piece can't go at (x, z), or null. */
+  const problemAt = (model, x, z, scale, ignore = null) => {
+    const kind = kindOf(model, models);
+    if (Math.hypot(x, z) > MAP_LIMITS.radius) return 'Outside the map';
+    const trunk = (TRUNK[model] ?? 0) * scale;
+    if (world.natureWet(x, z, trunk)) return 'Not in the lake or on the ski lift';
+    if (kind === 'trees' || kind === 'rocks') {
+      const g = world.groundAt;
+      if (Math.hypot(g(x + 1, z) - g(x - 1, z), g(x, z + 1) - g(x, z - 1)) / 2 > MAX_SLOPE) return 'Too steep here';
+      if (trunk && !ignore && world.natureSolid(x, z, trunk)) return 'Too close to a trunk or rock';
+    }
+    const k = blockKey(x, z);
+    const extra = ignore && blockKey(ignore.x, ignore.z) === k ? 0 : (data.triangles[model] ?? 0);
+    if ((load.get(k) ?? 0) + extra > limit) return 'This area is full (more would slow phones down)';
+    return null;
+  };
+  const snapped = (v) => (snap ? Math.round(v / snap) * snap : v);
+  const place = (x, z) => {
+    if (!tool) return false;
+    x = snapped(x);
+    z = snapped(z);
+    const problem = problemAt(tool, x, z, ghostScale);
+    if (problem) { toast(problem); return false; }
+    change(addItem(history.current, { model: tool, x, z, scale: ghostScale, turn: ghostTurn }).doc);
+    return true;
+  };
+  const select = (hit) => {
+    selected = hit;
+    selGhost?.dispose();
+    selGhost = null;
+    if (!hit) {
+      gizmo.detach();
+      gizmoHelper.visible = false;
+      selBox.hidden = true;
+      showStatus();
+      return;
+    }
+    const { item } = hit;
+    proxy.position.set(item.x, item.y, item.z);
+    proxy.rotation.set(0, item.turn, 0);
+    proxy.scale.setScalar(item.scale);
+    selGhost = world.natureModel(item.model, { ghost: true });
+    if (selGhost) { for (const m of selGhost.materials) m.emissive?.setHex(0x1d4ed8); proxy.add(selGhost.group); }
+    gizmo.attach(proxy);
+    gizmoHelper.visible = true;
+    selName.textContent = pieceName(item.model);
+    selBox.hidden = false;
+    showStatus();
+  };
+  /** Change a piece (an edit of the document), keeping it selected. */
+  const commitChange = (item, changes) => {
+    const kind = selected?.kind ?? kindOf(item.model, models);
+    if (changes.x != null) {
+      const x = snapped(changes.x);
+      const z = snapped(changes.z);
+      const problem = problemAt(item.model, x, z, changes.scale ?? item.scale, item);
+      if (problem) { toast(problem); world.natureReplace(plan); select({ item, kind }); return; }
+      Object.assign(changes, { x, z });
+    }
+    const { doc, id } = updateItem(history.current, item, changes);
+    change(doc);
+    const now = plan[kind].find((it) => it.id === id);
+    select(now ? { item: now, kind } : null);
+  };
+  const resizeSelected = (k) => {
+    if (selected) commitChange(selected.item, { scale: selected.item.scale * k });
+  };
+  const turnSelected = (a) => {
+    if (selected) commitChange(selected.item, { turn: selected.item.turn + a });
+  };
+  const deleteSelected = () => {
+    if (!selected) return;
+    const { item } = selected;
+    select(null);
+    change(deleteItem(history.current, item));
+  };
+  const undo = () => { select(null); history.undo(); draw(); showStatus(); };
+  const redo = () => { select(null); history.redo(); draw(); showStatus(); };
+
+  // ---- saving ----
+  const save = async () => {
+    if (!history.dirty) return;
+    saveBtn.disabled = true;
+    try {
+      const { map } = await api.saveSanctuaryMap({ baseVersion: saved.version, removed: history.current.removed, added: history.current.added });
+      saved = map;
+      history.markSaved(map);
+      toast('Map saved: everyone sees it now');
+      loadVersions();
+    } catch (err) {
+      toast(err.message || 'The map couldn’t be saved');
+    }
+    showStatus();
+  };
+  const discard = () => {
+    if (!history.dirty) return;
+    select(null);
+    change(saved);
+    history.markSaved(saved);
+    showStatus();
+  };
+  const loadVersions = async () => {
+    try {
+      const { versions } = await api.sanctuaryMapVersions();
+      versionsSel.replaceChildren(h('option', { value: '' }, versions.length ? 'Earlier saves…' : 'No earlier saves yet'),
+        ...versions.map((v) => h('option', { value: String(v.version) },
+          `Save ${v.version} · ${v.savedAt ? new Date(v.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''} · ${v.changes} change${v.changes === 1 ? '' : 's'}`)));
+    } catch { /* (the list is optional) */ }
+  };
+  const restore = async () => {
+    const v = versionsSel.value;
+    if (!v) { toast('Choose an earlier save first'); return; }
+    if (history.dirty && !confirm('Go back to that save? Your unsaved changes are lost.')) return;
+    try {
+      const { map } = await api.restoreSanctuaryMap(v);
+      saved = map;
+      select(null);
+      history.reset(map);
+      draw();
+      toast(`Back to save ${v} (saved as a new version)`);
+      loadVersions();
+    } catch (err) {
+      toast(err.message || 'That save couldn’t be restored');
+    }
+    showStatus();
+  };
+
+  // ---- opening and closing ----
+  const open = () => {
+    if (active || !data?.canEdit) return;
+    if (!world.natureShown) { toast('Switch Graphics to Standard or High to edit the map'); return; }
+    active = true;
+    el.classList.add('forging');
+    panel.hidden = false;
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    limit = blockLimit(world.natureBasePlan, data.triangles);
+    if (!plan) draw();
+    // The fly camera starts where the view is, a little higher, looking down at the ground ahead.
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    fly.yaw = Math.atan2(-dir.x, -dir.z);
+    fly.pitch = -0.45;
+    fly.x = camera.position.x;
+    fly.z = camera.position.z;
+    fly.y = Math.max(camera.position.y, world.groundAt(fly.x, fly.z) + 10);
+    gizmo.enabled = true;
+    buildPalette();
+    applySnap();
+    showHelp();
+    showStatus();
+    loadVersions();
+  };
+  const close = () => {
+    if (!active) return;
+    if (history.dirty && !confirm('Leave the editor without saving? Your changes are thrown away.')) return;
+    if (history.dirty) { history.reset(saved); draw(); }
+    choose(null);
+    select(null);
+    active = false;
+    gizmo.enabled = false;
+    keys.clear();
+    lookDrag = null;
+    el.classList.remove('forging');
+    panel.hidden = true;
+  };
+  const showHelp = () => {
+    const b = settings().bindings;
+    const k = (a) => keyLabel(b[a]?.[0]);
+    help.textContent = `${k('forward')}${k('left')}${k('back')}${k('right')} fly · ${k('jump')} up · ${k('dive')} down · ${k('sprint')} faster · right-drag to look · `
+      + (tool ? 'click to place · Q/E or wheel turn · [ ] size · Esc stop placing'
+        : 'click a piece to select · 1 move · 2 turn · Q/E turn · [ ] size · Delete · Ctrl+Z undo · Ctrl+Y redo');
+  };
+
+  // ---- input (only while open) ----
+  const ndc = (e) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  };
+  const rayFrom = (v) => {
+    raycaster.setFromCamera(v, camera);
+    return raycaster.ray;
+  };
+  on(renderer.domElement, 'pointerdown', (e) => {
+    if (!active) return;
+    ndc(e);
+    if (e.button === 2) { lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); return; }
+    if (e.button !== 0 || gizmo.axis) return; // (a click on the handles is theirs)
+    if (tool) { const at = groundHit(rayFrom(mouse).origin, rayFrom(mouse).direction, world.groundAt); if (at) place(at.x, at.z); return; }
+    const ray = rayFrom(mouse);
+    select(pickAlongRay(plan, ray.origin, ray.direction));
+  });
+  on(renderer.domElement, 'pointermove', (e) => {
+    if (!active) return;
+    ndc(e);
+    mouseIn = true;
+    if (lookDrag && e.pointerId === lookDrag.id) {
+      const t = mouseTurn(e.clientX - lookDrag.x, e.clientY - lookDrag.y, settings().mouse, 2);
+      fly.yaw += t.yaw;
+      fly.pitch = Math.max(-1.45, Math.min(1.2, fly.pitch - t.pitch));
+      lookDrag.x = e.clientX;
+      lookDrag.y = e.clientY;
+    }
+  });
+  const endLook = (e) => { if (lookDrag?.id === e.pointerId) lookDrag = null; };
+  on(renderer.domElement, 'pointerup', endLook);
+  on(renderer.domElement, 'pointercancel', endLook);
+  on(renderer.domElement, 'pointerleave', () => { mouseIn = false; });
+  on(renderer.domElement, 'contextmenu', (e) => { if (active) e.preventDefault(); });
+  on(renderer.domElement, 'wheel', (e) => {
+    if (!active) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (tool) { ghostTurn += Math.sign(e.deltaY) * TURN; return; }
+    // Otherwise the wheel flies forward and back along the view.
+    const step = -Math.sign(e.deltaY) * 3;
+    fly.x += -Math.sin(fly.yaw) * Math.cos(fly.pitch) * step;
+    fly.y += Math.sin(fly.pitch) * step;
+    fly.z += -Math.cos(fly.yaw) * Math.cos(fly.pitch) * step;
+  }, { passive: false, capture: true });
+  on(window, 'keydown', (e) => {
+    if (!active || e.target?.closest?.('input, select, textarea')) return;
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+    if (ctrl && e.code === 'KeyY') { e.preventDefault(); redo(); return; }
+    if (ctrl && e.code === 'KeyS') { e.preventDefault(); save(); return; }
+    if (e.code === 'Escape') { e.preventDefault(); if (tool) choose(null); else if (selected) select(null); else close(); return; }
+    if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); deleteSelected(); return; }
+    if (e.code === 'Digit1') { gizmo.setMode('translate'); return; }
+    if (e.code === 'Digit2') { gizmo.setMode('rotate'); return; }
+    if (e.code === 'KeyQ' || e.code === 'KeyE') {
+      const a = (e.code === 'KeyQ' ? 1 : -1) * TURN;
+      if (tool) ghostTurn += a; else turnSelected(a);
+      return;
+    }
+    if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+      const k = e.code === 'BracketRight' ? 1.1 : 1 / 1.1;
+      if (tool) ghostScale = Math.min(MAP_LIMITS.scaleMax, Math.max(MAP_LIMITS.scaleMin, ghostScale * k)); else resizeSelected(k);
+      return;
+    }
+    if (!ctrl) keys.add(e.code);
+  });
+  on(window, 'keyup', (e) => keys.delete(e.code));
+  on(window, 'blur', () => keys.clear());
+
+  // ---- each frame while open ----
+  const v = new THREE.Vector3();
+  // Point the camera along the fly view. (Also called straight away by the test hook, so clicks never
+  // wait for a frame: in CI's software renderer one frame can take seconds.)
+  const aim = () => {
+    camera.position.set(fly.x, fly.y, fly.z);
+    v.set(fly.x - Math.sin(fly.yaw) * Math.cos(fly.pitch), fly.y + Math.sin(fly.pitch), fly.z - Math.cos(fly.yaw) * Math.cos(fly.pitch));
+    camera.lookAt(v);
+    camera.updateMatrixWorld();
+  };
+  const frame = (dt) => {
+    if (!active) return;
+    const b = settings().bindings;
+    const is = (a) => held(a, keys, b);
+    const speed = FLY * (is('sprint') ? 3 : 1) * dt;
+    const f = (is('forward') ? 1 : 0) - (is('back') ? 1 : 0);
+    const r = (is('right') ? 1 : 0) - (is('left') ? 1 : 0);
+    const u = (is('jump') ? 1 : 0) - (is('dive') ? 1 : 0);
+    fly.x += (-Math.sin(fly.yaw) * f + Math.cos(fly.yaw) * r) * speed;
+    fly.z += (-Math.cos(fly.yaw) * f - Math.sin(fly.yaw) * r) * speed;
+    fly.y += u * speed;
+    const d = Math.hypot(fly.x, fly.z);
+    if (d > 300) { fly.x *= 300 / d; fly.z *= 300 / d; }
+    fly.y = Math.min(260, Math.max(world.groundAt(fly.x, fly.z) + 1.5, fly.y));
+    aim();
+    if (pendingDraw) { pendingDraw = false; world.natureReplace(plan); }
+    drawThumb();
+    // The preview of the piece being placed, on the ground under the cursor.
+    if (ghost) {
+      const ray = rayFrom(mouse);
+      const at = mouseIn ? groundHit(ray.origin, ray.direction, world.groundAt) : null;
+      ghost.group.visible = Boolean(at);
+      if (at) {
+        const x = snapped(at.x);
+        const z = snapped(at.z);
+        const problem = problemAt(ghost.model, x, z, ghostScale);
+        const kind = kindOf(ghost.model, models);
+        ghost.group.position.set(x, world.groundAt(x, z) - sinkFor(kind, ghost.model, ghostScale), z);
+        ghost.group.rotation.set(0, ghostTurn, 0);
+        ghost.group.scale.setScalar(ghostScale);
+        if (ghostAt?.problem !== problem) for (const m of ghost.materials) m.emissive?.setHex(problem ? 0xcc0000 : 0x000000);
+        const moved = !ghostAt || blockKey(ghostAt.x, ghostAt.z) !== blockKey(x, z);
+        ghostAt = { x, z, problem };
+        if (moved) showStatus();
+      } else ghostAt = null;
+    }
+  };
+
+  return {
+    button,
+    load: load_,
+    open,
+    close,
+    get active() { return active; },
+    frame,
+    dispose() {
+      for (const off of cleanup) off();
+      ghost?.dispose();
+      selGhost?.dispose();
+      gizmo.detach();
+      gizmo.dispose();
+      gizmoHelper.removeFromParent();
+      proxy.removeFromParent();
+      thumbKit?.target.dispose();
+      panel.remove();
+    },
+    /** For the walkthrough test. */
+    test: {
+      get plan() { return plan ?? world.naturePlan; },
+      get doc() { return history?.current; },
+      get selected() { return selected?.item ?? null; },
+      get thumbsLeft() { return thumbQueue.length; },
+      /** Where (x, z) on the ground shows on the page (client pixels), or null when off screen. */
+      screenOf(x, z, up = 0) {
+        const p = new THREE.Vector3(x, world.groundAt(x, z) + up, z).project(camera);
+        if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return null;
+        const rect = renderer.domElement.getBoundingClientRect();
+        return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height };
+      },
+      /** Put the fly camera at (x, z), `height` m above the ground, looking at (tx, tz). */
+      lookFrom(x, z, height, tx, tz) {
+        const y = world.groundAt(x, z) + height;
+        Object.assign(fly, { x, y, z, yaw: Math.atan2(-(tx - x), -(tz - z)) });
+        fly.pitch = Math.max(-1.45, Math.atan2(world.groundAt(tx, tz) - y, Math.hypot(tx - x, tz - z)));
+        aim();
+      },
+      /** Why `model` can't be placed at (x, z), or null. */
+      problem: (model, x, z) => problemAt(model, x, z, 1),
+      /** Move the selection by (dx, dz) as a drag of its handles would. */
+      moveSelected(dx, dz) {
+        if (selected) commitChange(selected.item, { x: selected.item.x + dx, z: selected.item.z + dz, turn: selected.item.turn });
+      },
+    },
+  };
+}

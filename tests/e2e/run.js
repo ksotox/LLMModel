@@ -794,8 +794,97 @@ try {
   await tap(13);
   await page.locator('.sanc-card h3', { hasText: who }).waitFor();
   await page.evaluate(() => { delete navigator.getGamepads; });
-  // The Reef: dive down (the 🌊 Reef button), swim, and come back up.
   await page.getByRole('button', { name: 'Close' }).click();
+
+  step('Sanctuary ✎ Edit map: place a pine, move it, undo and redo, remove a rock, save');
+  let removedRock = null;
+  {
+    // (In CI's software renderer a Standard frame of the Sanctuary takes seconds, and clicks wait for one:
+    // give every action in this step more time. A real GPU draws it many times a second.)
+    page.setDefaultTimeout(180000);
+    const forge = (fn, arg) => page.evaluate(fn, arg);
+    if (await page.getByLabel('Graphics quality').inputValue() === 'basic') await page.getByLabel('Graphics quality').selectOption('standard', { timeout: 120000 });
+    await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.natureShown, null, { timeout: 120000 });
+    await page.getByRole('button', { name: '✎ Edit map' }).click();
+    const panel = page.getByRole('complementary', { name: 'Map editor' });
+    await panel.waitFor();
+    assert.ok(await page.locator('.sanc-help').isHidden(), 'the walking help makes way for the editor');
+    // A clear spot in the meadow (no trunk near, not steep, not in the lake), seen from above.
+    const spot = await forge(() => {
+      const s = document.querySelector('.sanc').sanctuary;
+      const trees = s.naturePlan.trees;
+      for (let r = 34; r < 140; r += 5) {
+        for (let a = 0; a < Math.PI * 2; a += 0.4) {
+          const x = Math.round(Math.cos(a) * r);
+          const z = Math.round(Math.sin(a) * r);
+          if (!s.forge.problem('Pine_1', x, z) && !trees.some((t) => Math.hypot(t.x - x, t.z - z) < 9)) return { x, z };
+        }
+      }
+      return null;
+    });
+    assert.ok(spot, 'a clear spot');
+    const view = async (x, z, height, tx, tz) => {
+      await forge(([a, b, c, d, e]) => document.querySelector('.sanc').sanctuary.forge.lookFrom(a, b, c, d, e), [x, z, height, tx, tz]);
+      await page.waitForTimeout(600); // (a frame or two)
+    };
+    const screen = (x, z, up = 0) => forge(([a, b, c]) => document.querySelector('.sanc').sanctuary.forge.screenOf(a, b, c), [x, z, up]);
+    await view(spot.x + 5, spot.z + 5, 11, spot.x, spot.z);
+    await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.forge.thumbsLeft === 0, null, { timeout: 300000 });
+    await page.locator('.forge-piece[data-model="Pine_1"]').click();
+    let at = await screen(spot.x, spot.z);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.forge.doc.added.length === 1, null, { timeout: 10000 });
+    const placed = await forge(() => document.querySelector('.sanc').sanctuary.forge.doc.added[0]);
+    assert.equal(placed.model, 'Pine_1');
+    assert.ok(Math.hypot(placed.x - spot.x, placed.z - spot.z) < 0.6, `placed where clicked: ${placed.x}, ${placed.z}`);
+    await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.naturePlan.trees.some((t) => t.id === 'a1'), null, { timeout: 10000 });
+    const beside = await screen(spot.x + 2.5, spot.z - 1.5);
+    await page.mouse.move(beside.x, beside.y); // (the preview of the next one, beside it)
+    await page.waitForTimeout(600);
+    await shot('47-map-editor');
+    // Select it (Esc stops placing; a click picks it), move it, then undo and redo the move.
+    await page.keyboard.press('Escape');
+    at = await screen(spot.x, spot.z, 1.5);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.forge.selected?.id === 'a1', null, { timeout: 10000 });
+    await panel.getByText('Selected: Pine 1').waitFor();
+    await page.waitForTimeout(400);
+    await shot('47-map-editor-select');
+    await forge(() => document.querySelector('.sanc').sanctuary.forge.moveSelected(3, 0));
+    const x = () => forge(() => document.querySelector('.sanc').sanctuary.forge.doc.added[0].x);
+    assert.ok(Math.abs((await x()) - placed.x - 3) < 0.01, 'moved 3 m');
+    await page.keyboard.press('Control+KeyZ');
+    assert.ok(Math.abs((await x()) - placed.x) < 0.01, 'undone');
+    await page.keyboard.press('Control+KeyY');
+    assert.ok(Math.abs((await x()) - placed.x - 3) < 0.01, 'redone');
+    // Remove one of the generated rocks: picked from straight above, then Delete.
+    const rock = await forge(() => {
+      const s = document.querySelector('.sanc').sanctuary;
+      const { trees, rocks } = s.naturePlan;
+      return rocks.filter((r) => !trees.some((t) => Math.hypot(t.x - r.x, t.z - r.z) < 6)).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+    });
+    await view(rock.x + 0.4, rock.z + 0.4, 9, rock.x, rock.z);
+    at = await screen(rock.x, rock.z, 0.3);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForFunction((m) => document.querySelector('.sanc').sanctuary.forge.selected?.model === m, rock.model, { timeout: 10000 });
+    await page.keyboard.press('Delete');
+    await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.forge.doc.removed.length === 1, null, { timeout: 10000 });
+    // Save: everyone sees it from now on.
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await page.locator('.sanc-toast', { hasText: 'Map saved' }).waitFor();
+    const saved = await forge(() => fetch('/api/maps/sanctuary').then((r) => r.json()));
+    assert.equal(saved.map.version, 1);
+    assert.equal(saved.map.added.length, 1);
+    assert.equal(saved.map.removed.length, 1);
+    assert.match(await panel.locator('.forge-status').innerText(), /2 changes .*saved/);
+    await panel.getByRole('button', { name: '✕ Done' }).click();
+    await panel.waitFor({ state: 'hidden' });
+    removedRock = rock;
+    page.setDefaultTimeout(30000);
+  }
+
+  // The Reef: dive down (the 🌊 Reef button), swim, and come back up.
   await page.getByRole('button', { name: '🌊 Reef' }).click();
   await page.locator('.sanc.reef canvas').waitFor({ timeout: 90000 }).catch(async (err) => {
     throw new Error(`The Reef didn't open. Page: ${(await page.locator('#view').innerText()).slice(0, 400)} Errors: ${errors.join(' | ')}`, { cause: err });
@@ -812,6 +901,11 @@ try {
   await page.getByRole('button', { name: '⬆ Surface' }).click();
   await page.locator('.sanc:not(.reef) canvas').waitFor({ timeout: 90000 });
   await page.waitForFunction(() => document.querySelector('.sanc')?.sanctuary?.player.mode === 'swim', null, { timeout: 60000 });
+  // The map opened again with the saved edits: the pine is there, the rock gone.
+  await page.waitForFunction((r) => {
+    const p = document.querySelector('.sanc').sanctuary.naturePlan;
+    return p.trees.some((t) => t.id === 'a1' && t.model === 'Pine_1') && !p.rocks.some((x) => x.model === r.model && Math.hypot(x.x - r.x, x.z - r.z) < 0.01);
+  }, removedRock, { timeout: 60000 });
   // Back in the lake: meet the Pokémon again and go to a battle with it.
   await sanc(() => {
     const { player, creatures } = document.querySelector('.sanc').sanctuary;

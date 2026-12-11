@@ -1,4 +1,4 @@
-// npm run bench:3d [-- --level high|standard|basic] [--size 1280x720] [--software] [--json]
+// npm run bench:3d [-- --level high|standard|basic] [--size 1280x720] [--software] [--json] [--edits 500]
 //
 // Frame times in the 3D pages, the same way every time, to compare before and after a change:
 // a small collection, then a fixed walk through the Sanctuary (meadow, forest, along the lake,
@@ -7,7 +7,8 @@
 //
 // The numbers depend on the machine: compare runs on the same one. `--software` draws without the
 // graphics card (SwiftShader, as on the cloud machines): much slower, so it defaults to Standard at
-// 640×360, and only good for comparing.
+// 640×360, and only good for comparing. `--edits N`: N extra trees placed along the walk with the map editor
+// (✎ Edit map), to see what an edited map costs.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -40,6 +41,18 @@ try {
   form.append('cards', JSON.stringify(['Pikachu', 'Charizard', 'Bulbasaur', 'Squirtle', 'Eevee', 'Gyarados', 'Psyduck', 'Snorlax'].map((name) => ({ name }))));
   const added = await fetch(`${base}/api/cards`, { method: 'POST', body: form, headers: { origin: base } });
   if (!added.ok) throw new Error(`Adding the cards: ${added.status} ${await added.text()}`);
+  const edits = Number(opt('edits', 0));
+  if (edits > 0) {
+    // Trees in rings round the plaza (where the walk goes), the way the editor saves them.
+    const models = ['Pine_1', 'CommonTree_1', 'CommonTree_3', 'Pine_2'];
+    const trees = Array.from({ length: Math.min(2000, edits) }, (_, i) => {
+      const a = i * 2.39996;
+      const d = 24 + (i % 40) * 4;
+      return { id: `a${i + 1}`, model: models[i % 4], x: Math.round(Math.cos(a) * d * 100) / 100, z: Math.round(Math.sin(a) * d * 100) / 100, scale: 1.5, turn: a % 6 };
+    });
+    const res = await fetch(`${base}/api/maps/sanctuary`, { method: 'PUT', headers: { 'content-type': 'application/json', origin: base }, body: JSON.stringify({ baseVersion: 0, removed: [], added: trees }) });
+    if (!res.ok) throw new Error(`Saving the map edits: ${res.status} ${await res.text()}`);
+  }
 
   browser = await chromium.launch({ args: software ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] : ['--ignore-gpu-blocklist', '--enable-gpu'] });
   const page = await browser.newPage({ viewport: { width, height } });

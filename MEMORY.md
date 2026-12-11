@@ -65,7 +65,7 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - OpenCV.js 4.12 module is a *thenable*: wrap it as `{cv}` before resolving, or `await` hangs.
   Free every `cv.Mat` after use (an earlier `approx.rows` use-after-free crashed).
 - tcgcsv.com answered **401** to the owner's PC: the client sends `USER_AGENT` (`server/prices.js`). Promo pictures:
-  guessed dataset URLs, then (with a key) PokemonPriceTracker's (`tracker.pictureUrls`, budget-checked).
+  guessed dataset URLs, then (with a key) PokemonPriceTracker's (`tracker.pictureUrls`).
 - Updater data safety (keep): backup to `<app>.backups/` before each swap; a failed `data/` move undoes it; a `data/`
   left in `.previous` goes to `<app>.rescued-data-*`.
 - Cross-site mutating `/api` requests are refused (Origin/Sec-Fetch-Site check, `server/app.js`).
@@ -73,7 +73,7 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - PRs target `main` (CodeRabbit skips PRs to other branches).
 
 ## Current state (2026-12-11)
-- `main` has PRs #1–#60. **Plan: `docs/ROADMAP.md`** (M0–M2 done; reading 93%; D: map v2 planned).
+- `main` has PRs #1–#61. **Plan: `docs/ROADMAP.md`** (reading 93%; D planned; E1 done).
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
 - Not verified live: eBay Insights API, PokemonPriceTracker (owner's key).
 
@@ -85,17 +85,18 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   Bulk: typed list `codeLookup.js`; set mode `scan/setMode.js` (`setHint` never 'high' alone; picture alone:
   a hint); quick pass first; OCR pool.
 - Variant suggestion (`printings.js`, `foil.js`): never auto-applied unless certain.
-- Set rarities: English only; a missing one costs a price lookup.
+- Set rarities: English only.
 - **PokéBattles** (`js/battle/`): `engine` and `realtime` are pure. Real-time has dodge jumps, air dashes, cast
   cues and Fire rushes. `scene`, `world`, `stadiums`, `weatherFx`, `arenas` and `surface` render the game.
   `models3d.js`: GLBs ≤ 20 MB, `data/models3d/<form>/<n>.glb`; 404s: Nostalgia64 (`backup/`), then ours
   (`tools/blender`, `assets/models3d`). Profile: models, card ZIP, all-in-one ZIP (`collectionExport.js`, `exportPopout.js`).
 - **Sanctuary** (`#/sanctuary`, `js/sanctuary/`): meadow (`buildWorld` `sanctuary`); `player.js`, `zoo.js` pure; `sanctuaryUI.js`;
-  Nature (Quaternius CC0, recoloured groves): `natureLayout.js` (pure), `nature.js`.
+  Nature (Quaternius CC0, recoloured groves): `natureLayout.js` (pure), `nature.js` (`replacePlan`).
+  ✎ Edit map (owner): `forge.js`, `mapEdits.js` (pure, changes only), `server/maps.js`.
   `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop
   (`stepSkydive`); hands: `rigDriver` IK (`reachArm`); `creature/armSwing.js`. ⚙ `game/settings.js` (pure) +
   `settingsMenu.js` (`pokedex.gameSettings`): keys (`actionFor`/`held`), mouse look (lock on 1st key/click; drag opt.),
-  `world.setOptions`, FPS·CPU·GPU readout (`createGpuTimer`). e2e uses drag look before clicks.
+  `world.setOptions`, FPS·CPU·GPU readout (`createGpuTimer`).
 - `battle/perf.js`: dynamic res. (Auto only; ≥5%, ≤1 change/4 s), crash-safe start; drops `postfx.js` first. `warmUp`,
   `precompile` (hidden too), `shaderChecks` (off for players), `shaderGuard.js` (Apple: no High passes). `hdScenery.js` (once). Nature: `meshHeight`, refill budget, 64 m culled blocks; grass `viewCone`; phones 512 px textures. Walk 290 m; `seat.js`; Land key; `paths.js` + `meadowHills`. `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
   `#/sanctuary/reef` (`reefSanctuary.js`, `stepSwimmer`), battle arena `reef`, caustics; `ambience.js` sound.
@@ -105,7 +106,7 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - **Pre-grading (experimental):** `server/grading/` (`card_grading_reports`, photos in `data/uploads/grading/`)
   → optional Python `services/grading/app.py` (127.0.0.1:8765, MIT Viridian, `scripts/grading-setup.*`). Label every
   result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
-  advice. Back centering needs `third_party/viridian/data/refs/card_back.jpg` (not shipped).
+  advice. Back centering needs Viridian's `card_back.jpg` (not shipped).
 - Pull rates: SV and Mega only.
 - Forgotten password: no reset (delete `users`/`sessions` rows).
 
