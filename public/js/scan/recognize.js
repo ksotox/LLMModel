@@ -13,12 +13,16 @@ export async function recognizeCut(cut, img, quad, cancelled = () => false, { se
   const identify = (texts) => api.identify(setHint ? { ...texts, setHint } : texts);
   // A short first pass (the sharpest few reads of the name and the set line): most clear cards are
   // sure from it, and the full set of reads runs only when they aren't.
-  let readings = await readCardText(cut.canvas, { quick: true });
+  // A quick 'high' counts only when the name read agrees with the card: with no name to check it, one
+  // misread digit of a few reads could point at another card.
+  const quick = await readCardText(cut.canvas, { quick: true });
+  let readings = { names: quick.names, lines: quick.lines };
   let result = await identify(readings);
+  if (result.confidence === 'high' && !result.nameChecked) result = { ...result, confidence: 'medium' };
   let canvas = cut.canvas;
   const attempts = [{ confidence: result.confidence, readings, orientation: 0, grow: .004, quick: true }];
   if (score(result) < 3 && !cancelled()) {
-    const full = await readCardText(cut.canvas);
+    const full = await readCardText(cut.canvas, { after: quick });
     const retry = await identify(full);
     attempts.push({ confidence: retry.confidence, readings: full, orientation: 0, grow: .004 });
     if (score(retry) >= score(result)) { result = retry; readings = full; }

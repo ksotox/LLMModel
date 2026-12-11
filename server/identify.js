@@ -313,5 +313,7 @@ export async function identifyCard(catalog, { names = [], lines = [], codes = []
     candidates: scored.slice(0, 12).map((s) => s.card),
     read,
     confidence,
+    // The name read off the card agrees with the match (not just its number, code or total).
+    nameChecked: confidence !== 'low' && (best.sim ?? 0) >= 0.8,
   };
 }

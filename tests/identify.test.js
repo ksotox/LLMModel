@@ -122,6 +122,9 @@ describe('identifying the card', () => {
     // The same Voltorb number in another set (SVI 066/198): the named set picks the right one.
     const svi = await identifyCard(catalog, { names: ['Voltorb'], lines: ['066'], setHint: { setId: 'sv01', code: 'SVI', total: 198 } });
     assert.equal(svi.match?.tcgId, 'sv01-066');
+    // Whether the name read agrees with the match (a quick first pass is trusted only then).
+    assert.equal(named.nameChecked, true);
+    assert.equal(bare.nameChecked, false);
   });
 
   test('a number that points at a different card does not win against the name', async () => {

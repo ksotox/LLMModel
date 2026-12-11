@@ -214,8 +214,8 @@ const TRAINER_NAME = [0.04, 0.085, 0.74, 0.135]; // Trainer and Energy cards pri
  * first, short pass (the sharpest reads of the set line and name); when it identifies the card
  * surely, the full set of reads isn't needed.
  */
-export function readCardText(card, { quick = false } = {}) {
-  return withWorker((worker) => (quick ? readCardTextQuick(card, worker) : readCardTextNow(card, worker)));
+export function readCardText(card, { quick = false, after = null } = {}) {
+  return withWorker((worker) => (quick ? readCardTextQuick(card, worker) : readCardTextNow(card, worker, after?.reused)));
 }
 
 const LINE_CHARS = `${UPPER}${UPPER.toLowerCase()}0123456789/- `;
@@ -242,10 +242,13 @@ async function readCardTextQuick(card, worker) {
     await read(area(card, NAME_LINE, { scale: 1.5 })),
     await read(area(card, NAME_TIGHT, { scale: 2 })),
   ];
-  return { names: names.filter(Boolean), lines: lines.filter(Boolean) };
+  // The reads the full pass would make exactly the same way: it reuses them (`after`), so a quick pass
+  // that wasn't enough costs only its two other reads.
+  const reused = { code: lines[2], name: names[0], tight: names[1] };
+  return { names: names.filter(Boolean), lines: lines.filter(Boolean), reused };
 }
 
-async function readCardTextNow(card, worker) {
+async function readCardTextNow(card, worker, reused = null) {
   const read = reader(worker);
   const line = LINE_CHARS;
   const found = locateSetLine(card); // the set line where its text is (the fixed band can clip it)
@@ -256,16 +259,16 @@ async function readCardTextNow(card, worker) {
     await read(area(card, found, { scale: 2 }), line),
     await read(area(card, found, { scale: 3, binary: true }), line),
     await read(area(card, found, { scale: 4, sharpen: true, binary: true }), line),
-    await read(area(card, CODE_BOX, { scale: 3, invert: true }), CODE_CHARS),
+    reused ? reused.code : await read(area(card, CODE_BOX, { scale: 3, invert: true }), CODE_CHARS),
     await read(area(card, CODE_BOX, { scale: 3, invert: true, binary: true }), CODE_CHARS),
   ];
   // Only a whole "58/102" from the bottom right counts: stray digits there are holo sparkle.
   const oldNumber = await read(area(card, locateLine(card, NUMBER_RIGHT_SEARCH, 0.02, 0.937), { scale: 4, sharpen: true }), '0123456789/ ');
   if (/\d+\s*\/\s*\d+/.test(oldNumber)) lines.push(oldNumber);
   const names = [
-    await read(area(card, NAME_LINE, { scale: 1.5 })),
+    reused ? reused.name : await read(area(card, NAME_LINE, { scale: 1.5 })),
     await read(area(card, NAME_LINE, { scale: 2.5, binary: true })),
-    await read(area(card, NAME_TIGHT, { scale: 2 })),
+    reused ? reused.tight : await read(area(card, NAME_TIGHT, { scale: 2 })),
     await read(area(card, TRAINER_NAME, { scale: 1.5 })),
     await read(area(card, locateLine(card, OLD_NAME_SEARCH, 0.04, 0.1), { scale: 2 })),
   ];
