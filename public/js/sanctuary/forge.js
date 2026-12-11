@@ -519,6 +519,14 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
 
   // ---- each frame while open ----
   const v = new THREE.Vector3();
+  // Point the camera along the fly view. (Also called straight away by the test hook, so clicks never
+  // wait for a frame: in CI's software renderer one frame can take seconds.)
+  const aim = () => {
+    camera.position.set(fly.x, fly.y, fly.z);
+    v.set(fly.x - Math.sin(fly.yaw) * Math.cos(fly.pitch), fly.y + Math.sin(fly.pitch), fly.z - Math.cos(fly.yaw) * Math.cos(fly.pitch));
+    camera.lookAt(v);
+    camera.updateMatrixWorld();
+  };
   const frame = (dt) => {
     if (!active) return;
     const b = settings().bindings;
@@ -533,10 +541,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     const d = Math.hypot(fly.x, fly.z);
     if (d > 300) { fly.x *= 300 / d; fly.z *= 300 / d; }
     fly.y = Math.min(260, Math.max(world.groundAt(fly.x, fly.z) + 1.5, fly.y));
-    camera.position.set(fly.x, fly.y, fly.z);
-    v.set(fly.x - Math.sin(fly.yaw) * Math.cos(fly.pitch), fly.y + Math.sin(fly.pitch), fly.z - Math.cos(fly.yaw) * Math.cos(fly.pitch));
-    camera.lookAt(v);
-    camera.updateMatrixWorld();
+    aim();
     if (pendingDraw) { pendingDraw = false; world.natureReplace(plan); }
     drawThumb();
     // The preview of the piece being placed, on the ground under the cursor.
@@ -596,6 +601,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
         const y = world.groundAt(x, z) + height;
         Object.assign(fly, { x, y, z, yaw: Math.atan2(-(tx - x), -(tz - z)) });
         fly.pitch = Math.max(-1.45, Math.atan2(world.groundAt(tx, tz) - y, Math.hypot(tx - x, tz - z)));
+        aim();
       },
       /** Why `model` can't be placed at (x, z), or null. */
       problem: (model, x, z) => problemAt(model, x, z, 1),

@@ -799,6 +799,9 @@ try {
   step('Sanctuary ✎ Edit map: place a pine, move it, undo and redo, remove a rock, save');
   let removedRock = null;
   {
+    // (In CI's software renderer a Standard frame of the Sanctuary takes seconds, and clicks wait for one:
+    // give every action in this step more time. A real GPU draws it many times a second.)
+    page.setDefaultTimeout(180000);
     const forge = (fn, arg) => page.evaluate(fn, arg);
     if (await page.getByLabel('Graphics quality').inputValue() === 'basic') await page.getByLabel('Graphics quality').selectOption('standard', { timeout: 120000 });
     await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.natureShown, null, { timeout: 120000 });
@@ -826,7 +829,7 @@ try {
     };
     const screen = (x, z, up = 0) => forge(([a, b, c]) => document.querySelector('.sanc').sanctuary.forge.screenOf(a, b, c), [x, z, up]);
     await view(spot.x + 5, spot.z + 5, 11, spot.x, spot.z);
-    await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.forge.thumbsLeft === 0, null, { timeout: 60000 });
+    await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.forge.thumbsLeft === 0, null, { timeout: 300000 });
     await page.locator('.forge-piece[data-model="Pine_1"]').click();
     let at = await screen(spot.x, spot.z);
     await page.mouse.move(at.x, at.y);
@@ -878,6 +881,7 @@ try {
     await panel.getByRole('button', { name: '✕ Done' }).click();
     await panel.waitFor({ state: 'hidden' });
     removedRock = rock;
+    page.setDefaultTimeout(30000);
   }
 
   // The Reef: dive down (the 🌊 Reef button), swim, and come back up.
