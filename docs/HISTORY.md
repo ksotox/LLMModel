@@ -1259,3 +1259,8 @@ check the real services with `npm run check:live`.
   height (about 70 cm with a 4K iPhone camera, 35 cm at 1080p); below that the finder's minimum size (1.2% of the view)
   drops them at 1×, and at 2× zoom the print is too small to read.
 
+
+## Phase 73: map editor plan (roadmap only)
+- `docs/ROADMAP.md` gains Workstream E, a Halo Forge-style map editor for the owner: E1 Sanctuary object editor
+  (stored edits over the generated map, owner-only routes, undo/redo, per-block budget), E2 battle arena editor,
+  E3 terrain, paths and water, E4 extras. Nothing built yet.

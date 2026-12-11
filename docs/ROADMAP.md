@@ -341,6 +341,40 @@ Rough in-game mockups (prototype meshes dropped into the running game, not shipp
 - Keep today's 8 habitats, the lake and Reef entry, the lift and flight.
 - Every new surface goes through `meshHeight`, so props sit on the ground as drawn.
 
+## Workstream E: Map editor ("Forge")
+
+Added 2026-12-11 at the owner's request, after Halo's Forge mode: an **Edit map** mode only the owner can open, to
+fly around the Sanctuary or a battle arena, place, move, rotate, resize or delete things, and save. Everyone who
+plays then sees that version. Nothing here is built yet.
+
+### E0. How it fits today's code
+- The Sanctuary is generated: `planNature()` (`natureLayout.js`) returns plain lists `{ model, x, y, z, scale, turn }`;
+  habitats (`planHabitats`) and `paths.js` work the same way.
+- **Only the owner's changes are stored**, as an edits list applied on top of the generated map: *added*
+  `{ model, x, z, scale, turn }`, *removed* (the generated item nearest a spot), *moved* (from, to). Game updates then
+  don't wipe the work, and the file stays small.
+- After an edit only the touched 64 m block is rebuilt, and its colliders (`solidIndex`, `solidAt`).
+- Battle arenas are already data (`arenas.js`) plus 3D code (`stadiums.js`): custom arenas are new entries made
+  from a base stadium plus edits.
+- If D1 lands first, the editor writes on top of `mapPlan.js` the same way.
+
+### E milestones (one draft PR each, in this order)
+| # | Milestone | Contains | Done when |
+|---|---|---|---|
+| E1 | Sanctuary object editor | Owner-only ✎ **Edit map** (server checks `is_owner`, like profile management). `GET /api/maps/sanctuary` (everyone), `PUT` (owner): `data/maps/sanctuary.json`, last 20 versions kept, known models only, inside the map, ≤ 2,000 edits. Pure `sanctuary/mapEdits.js`: `applyEdits(plan, edits)`, nearest-item matching for removals, undo/redo. `sanctuary/forge.js`: fly camera (WASD, mouse look from `game/settings.js`, Space/Shift up/down), a palette of nature and habitat pieces with thumbnails, a ghost preview on the slope (red when too steep or blocked), `TransformControls` (G, R, S; Delete), snap 0.5/1/2 m or free, Ctrl+Z/Ctrl+Y, Save and Discard. A per-block triangle budget ("this area: 70% full") refuses pieces that would make the iPhone stutter | Unit tests for `applyEdits`, undo/redo, matching, the routes (owner-only, limits, versions) and budget sums; e2e: place, move, undo, redo, save, reload; another profile sees the tree but no button; `bench:3d` within 5% |
+| E2 | Battle arena editor | **New arena** from Meadow, Night, Floating, League, Beach or Reef; same tools, around the battle area only; the fighting space is kept clear (pieces there refused). Saved as `data/maps/arenas/<id>.json` and listed in battle setup for everyone. Solid pieces become obstacles in real-time battles: circle and box colliders in `realtime.js` (pure) | Tests: pieces refused in the fighting space, collisions in `realtime.js`; e2e makes an arena and starts a battle in it |
+| E3 | Terrain, paths, water (1–2 PRs, the hardest) | An editable height layer over the `heightAt` formula (1 m grid, edited areas only); brushes raise, lower, flatten, smooth; grass and trees in touched blocks follow the ground. Draw dirt paths by clicking points (`paths.js` lines). Move or resize the lake, add ponds; swimming and the water shader follow | Walking, `meshHeight` and nature agree with the edited ground (tests); no slope over `MOVE.maxClimb` on drawn paths |
+| E4 | Extras (any, as wanted) | Where each Pokémon roams and spawn points; named map versions ("Winter layout") with switch and roll back; export/import a map file; placeable signs with the owner's text | Per extra |
+
+**Rules for E:**
+- Only the owner edits; the server checks it, not just the hidden button.
+- Store edits, never the whole generated map; keep the edit logic pure and tested in Node.
+- Every placed piece goes through `meshHeight` and the per-block budget.
+- Send the owner screenshots of the editor before merging each milestone.
+
+**Not planned:** live co-editing as in Halo (needs real-time multiplayer, which the game doesn't have); editing on
+the iPhone (maps show there, but editing needs a mouse and keyboard).
+
 ## Folded-in stages from the earlier plan
 - **G. Battle graphics remainder:**
   - Pokémon about 1.7 units tall and closer together; this goes into C1's `camera.js` work;
