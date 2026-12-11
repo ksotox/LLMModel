@@ -98,6 +98,11 @@ export function summarize(results) {
       numberPlain: pct(reads.filter((r) => r.numberPlain).length, reads.length),
       numberZoomed: pct(reads.filter((r) => r.numberZoomed).length, reads.length),
       readMs: median(reads.map((r) => r.ms)),
+      // --app: the Scan page's own pipeline.
+      appCorrect: reads.some((r) => r.app) ? pct(reads.filter((r) => r.app?.correct).length, reads.length) : null,
+      appConfidentWrong: reads.filter((r) => r.app && r.app.sure && !r.app.correct).length,
+      appMs: reads.some((r) => r.app) ? median(reads.filter((r) => r.app).map((r) => r.app.ms)) : null,
+      appTotalMs: reads.reduce((s, r) => s + (r.app?.ms ?? 0), 0),
     };
   };
   const groups = {};
@@ -116,6 +121,7 @@ export function checkTargets(summary) {
     { target: 'touching cards: ≥ 90% found, each on its own', value: g['synthetic-touching']?.recall ?? null, ok: (g['synthetic-touching']?.recall ?? 0) >= 0.9 },
     { target: 'the zoomed code reads get the number right at least as often', value: summary.all.numberZoomed, ok: !summary.all.read || (summary.all.numberZoomed ?? 0) >= (summary.all.numberPlain ?? 0) },
     { target: 'confident but wrong = 0', value: summary.all.confidentWrong, ok: summary.all.confidentWrong === 0 },
+    ...(summary.all.appMs != null ? [{ target: 'the Scan page pipeline: confident but wrong = 0', value: summary.all.appConfidentWrong, ok: summary.all.appConfidentWrong === 0 }] : []),
     { target: 'no main-thread task over 100 ms while finding cards', value: summary.all.longestTask, ok: summary.all.longestTask <= 100 },
   ];
 }

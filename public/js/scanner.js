@@ -6,11 +6,16 @@ import { loadImage, cutCard, canvasToBlob } from './images.js';
 import { recognizeCut } from './scan/recognize.js';
 import { printingFields, PRINTING_DEFAULTS } from './printing.js';
 import { artworkHash, compareArtwork } from './scan/matching.js';
-import { agreedMatch, hashDistance, repeatOf, recognitionStatus, validationReport } from './scan/core.js';
+import { agreedMatch, hashDistance, repeatOf, recognitionStatus, setModeVerdict, validationReport } from './scan/core.js';
 import { sessionStore } from './scan/storage.js';
+import { buildSetIndex, matchInSet, setHintOf } from './scan/setMode.js';
+import { ocrParallel } from './ocr.js';
 
 const pendingSaves = new Map();
 const QUICK_KEY = 'pokedex.quickScan';
+const SET_KEY = 'pokedex.scanSet';
+const LIMIT = 1000; // distinct scans in one session (each keeps a small JPEG cut-out in the browser)
+const MAX_TYPED = 500; // lines looked up at once (server/codeLookup.js)
 
 /** A short, soft two-note chime: a card was added. */
 function chime() {
@@ -100,6 +105,95 @@ export async function renderScanner(root, meta, navigate) {
     try { await sessionStore(userKey, { entries, target: target.value }); if (version === persistVersion) root.dataset.sessionSaved = 'true'; }
     catch { message.textContent = 'Browser storage is unavailable or full. Keep this page open until you save or export your scan.'; }
   };
+  // Set mode (scan/setMode.js): every card in the pile is from one set.
+  let setIndex = null;
+  let setBuild = null;
+  let setList = [];
+  const setNote = h('span.muted', { role: 'status' });
+  const setPick = h('select', { 'aria-label': 'Set these cards are from', onchange: () => chooseSet(setPick.value) }, h('option', { value: '' }, 'Any set (a mixed pile)'));
+  async function loadSets() {
+    try {
+      const { sets } = await api.allSets('en');
+      setList = sets;
+      const keep = setPick.value || (() => { try { return localStorage.getItem(SET_KEY) ?? ''; } catch { return ''; } })();
+      clear(setPick, h('option', { value: '' }, 'Any set (a mixed pile)'), [...sets].reverse().map((s) => h('option', { value: s.setId }, `${s.name}${s.code && s.code !== s.setId ? ` (${s.code})` : ''}`)));
+      if (keep && sets.some((s) => s.setId === keep)) { setPick.value = keep; chooseSet(keep); }
+    } catch { setNote.textContent = 'The set list could not be loaded (offline?). Scanning still works without it.'; }
+  }
+  function chooseSet(setId) {
+    try { localStorage.setItem(SET_KEY, setId); } catch { /* */ }
+    setBuild?.abort();
+    setIndex = null;
+    const set = setList.find((s) => s.setId === setId);
+    if (!set) { setNote.textContent = ''; return; }
+    const build = new AbortController();
+    setBuild = build;
+    setNote.textContent = `Getting the pictures of ${set.name}…`;
+    buildSetIndex(set, { signal: build.signal, progress: (done, total) => { if (setBuild === build) setNote.textContent = `Getting the pictures of ${set.name}… ${done} / ${total}`; } })
+      .then((index) => {
+        if (setBuild !== build || disposed) return;
+        setIndex = index;
+        setNote.textContent = `${index.name}: cards are matched within this set (${index.refs.length} of ${index.cards.length} pictures ready).`;
+      })
+      .catch(() => { if (setBuild === build) setNote.textContent = `The ${set.name} checklist could not be loaded. Scanning works without it.`; });
+  }
+  /** A reading's verdict: the artwork checked against the set (set mode) or the candidates' pictures. */
+  async function judge(recognized) {
+    const hash = artworkHash(recognized.canvas);
+    const { result } = recognized;
+    if (!setIndex) {
+      const image = await compareArtwork(hash, result.candidates);
+      const contradicted = image.evidence === 'supports' && result.match && image.bestId !== result.match.tcgId;
+      return { hash, image, match: result.match, candidates: result.candidates, confidence: result.confidence, status: recognitionStatus(result, image), confirmed: result.confidence === 'high' && !contradicted };
+    }
+    const image = matchInSet(hash, setIndex);
+    const verdict = setModeVerdict(result, image);
+    const candidates = verdict.match && !result.candidates.some((c) => c.tcgId === verdict.match.tcgId) ? [verdict.match, ...result.candidates] : result.candidates;
+    return { hash, image, ...verdict, candidates };
+  }
+  const stale = (version) => disposed || version !== generation;
+  // The tray is drawn at most once a frame while several cards are read at once.
+  let trayFrame = 0;
+  const scheduleTray = () => { if (!trayFrame) trayFrame = requestAnimationFrame(() => { trayFrame = 0; if (!disposed) renderTray(); }); };
+
+  // "Add by card number": a typed or pasted list (server/codeLookup.js).
+  const codesBox = h('textarea', { rows: 6, spellcheck: false, 'aria-label': 'Card numbers, one per line', placeholder: 'PAL 66\nPAL 67 x2 rev\nsv03-168\n151 25/165' });
+  const codesNote = h('p.muted', { role: 'status' }, 'One card per line: the set code and number from the bottom of the card (PAL 66), or a catalog ID (sv02-066). Add x3 for copies, rev or holo for the finish. You can paste a column from a spreadsheet.');
+  const codesButton = h('button.btn.primary', { onclick: addTyped }, 'Find these cards');
+  async function addTyped() {
+    const lines = codesBox.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) { codesNote.textContent = 'Type at least one card number, like PAL 66.'; return; }
+    if (lines.length > MAX_TYPED) { codesNote.textContent = `Up to ${MAX_TYPED} lines at a time: find these, then paste the rest.`; return; }
+    codesButton.disabled = true;
+    codesNote.textContent = `Looking up ${lines.length} line${lines.length === 1 ? '' : 's'}…`;
+    try {
+      const { results } = await api.identifyCodes(lines);
+      if (disposed) return;
+      let added = 0;
+      let toChoose = 0;
+      const left = [];
+      for (const r of results) {
+        if (r.status !== 'exact' && r.status !== 'choose') { left.push(r.line); continue; }
+        const variant = r.variant ?? 'normal';
+        const same = r.match && entries.find((e) => e.typed && !e.saved && !e.attempted && e.match?.tcgId === r.match.tcgId && e.variant === variant);
+        if (same) { same.quantity = Math.min(60, same.quantity + r.qty); added += r.qty; continue; }
+        if (entries.length >= LIMIT) { left.push(r.line); continue; }
+        entries.push({ id: scanId(), typed: r.line, hash: null, blob: null, quality: { problems: [] }, readings: null, attempts: [], match: r.match, candidates: r.candidates,
+          predictedId: r.match?.tcgId ?? null, expectedId: '', confidence: r.match ? 'typed' : 'low', image: { evidence: 'unavailable' },
+          status: r.match ? 'typed: exact match' : 'typed: choose the card', elapsedMs: 0, variant, ...PRINTING_DEFAULTS, quantity: r.qty, reviewed: Boolean(r.match), saved: false });
+        added += r.qty;
+        if (!r.match) toChoose++;
+      }
+      codesBox.value = left.join('\n');
+      codesNote.textContent = `Added ${added} card${added === 1 ? '' : 's'} to the list below${toChoose ? ` (${toChoose} to choose from)` : ''}.${left.length ? ` ${left.length} line${left.length === 1 ? '' : 's'} not found ${left.length === 1 ? 'is' : 'are'} left in the box: check the code and number.` : ''}`;
+      await persist();
+      renderTray();
+    } catch (err) {
+      codesNote.textContent = `Couldn't look them up: ${err.message}`;
+    } finally {
+      codesButton.disabled = false;
+    }
+  }
   function controls() {
     start.disabled = busy || saving || active; pause.disabled = !active; upload.disabled = busy || saving || active;
     if (clearSession) clearSession.disabled = busy || saving;
@@ -206,41 +300,66 @@ export async function renderScanner(root, meta, navigate) {
     if (quick.checked) { await quickRead(img, quads[0], version); return; }
     await scanImage(img, version, true, quads);
   }
-  /** Read the cards in `img` (a photo, or a live frame with its outlines `known` already found). */
+  /** Read one card of a photo: { entry } to add, { repeat } (a card already in the list), or null. */
+  async function readQuad(img, quad, i, total, version, live) {
+    const started = performance.now();
+    const cut = await cutCard(img, quad, 'scan-card');
+    if (stale(version)) return null;
+    if (live && cut.quality.problems.length) { message.textContent = `Move closer or adjust the light: ${cut.quality.problems.join(', ')}.`; return null; }
+    const seen = repeatOf(entries, artworkHash(cut.canvas));
+    if (seen) return { repeat: seen };
+    message.textContent = `Reading card ${i + 1} of ${total}…`;
+    let readings, attempts, verdict, blob = cut.blob, hash = artworkHash(cut.canvas);
+    try {
+      const recognized = await recognizeCut(cut, img, quad, () => stale(version), { setHint: setHintOf(setIndex) });
+      ({ readings, attempts, blob } = recognized);
+      verdict = await judge(recognized);
+      hash = verdict.hash;
+    } catch (err) {
+      verdict = { match: null, candidates: [], confidence: 'low', image: { evidence: 'unavailable', error: err.message }, status: 'needs review', confirmed: false };
+    }
+    if (stale(version)) return null;
+    return { entry: { id: scanId(), hash, blob, quality: cut.quality, readings, attempts, match: verdict.match, candidates: verdict.candidates,
+      predictedId: verdict.match?.tcgId ?? null, expectedId: '', confidence: verdict.confidence, image: verdict.image, status: verdict.status,
+      elapsedMs: Math.round(performance.now() - started), variant: 'normal', ...PRINTING_DEFAULTS, quantity: 1,
+      reviewed: Boolean(verdict.confirmed && verdict.match && autoCheck.checked), saved: false } };
+  }
+  /**
+   * Read the cards in `img` (a photo, or a live frame with its outlines `known` already found): as
+   * many at once as there are OCR workers (ocr.js), added to the list in the photo's order.
+   */
   async function scanImage(img, version, live, known = null) {
     const quads = known ?? await findCards(img);
-    if (disposed || version !== generation) return;
+    if (stale(version)) return;
     if (!quads.length) { message.textContent = 'No card outlines found. Move closer, leave space, or use Add cards to adjust a photo manually.'; return; }
     const states = [];
-    for (const [i, quad] of quads.entries()) {
-      if (disposed || version !== generation || entries.length >= 300) break;
-      const started = performance.now();
-      const cut = await cutCard(img, quad, 'scan-card');
-      if (disposed || version !== generation) return;
-      if (live && cut.quality.problems.length) { message.textContent = `Move closer or adjust the light: ${cut.quality.problems.join(', ')}.`; continue; }
-      let hash = artworkHash(cut.canvas);
-      const seen = repeatOf(entries, hash);
-      if (seen) { states[i] = seen.reviewed; repeatCount++; continue; }
-      message.textContent = `Reading card ${i + 1} of ${quads.length}…`;
-      let readings, result, image, attempts, capturedBlob = cut.blob;
-      try {
-        const recognized = await recognizeCut(cut, img, quad, () => disposed || version !== generation);
-        ({ readings, result, attempts } = recognized);
-        capturedBlob = recognized.blob; hash = artworkHash(recognized.canvas);
-        image = await compareArtwork(hash, result.candidates);
-      } catch (err) {
-        result = { confidence: 'low', candidates: [], match: null }; image = { evidence: 'unavailable', error: err.message };
+    const results = new Array(quads.length);
+    let next = 0;
+    let flushed = 0;
+    const flush = async () => {
+      while (flushed < quads.length && results[flushed] !== undefined) {
+        const i = flushed++;
+        const r = results[i];
+        if (!r || stale(version)) continue;
+        const repeated = r.repeat ?? repeatOf(entries, r.entry.hash, r.entry.match);
+        if (repeated) { states[i] = repeated.reviewed; repeatCount++; continue; }
+        if (entries.length >= LIMIT) continue;
+        entries.push(r.entry);
+        states[i] = r.entry.reviewed;
+        await persist();
+        scheduleTray();
       }
-      if (disposed || version !== generation) return;
-      const repeated = repeatOf(entries, hash, result.match);
-      if (repeated) { states[i] = repeated.reviewed; repeatCount++; continue; }
-      entries.push({ id: scanId(), hash, blob: capturedBlob, quality: cut.quality, readings, attempts, match: result.match, candidates: result.candidates,
-        predictedId: result.match?.tcgId ?? null, expectedId: '', confidence: result.confidence, image, status: recognitionStatus(result, image),
-        elapsedMs: Math.round(performance.now() - started), variant: 'normal', ...PRINTING_DEFAULTS, quantity: 1, reviewed: false, saved: false });
-      await persist(); renderTray();
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(ocrParallel(), quads.length) }, async () => {
+      while (next < quads.length) {
+        const i = next++;
+        results[i] = stale(version) || entries.length >= LIMIT ? null : await readQuad(img, quads[i], i, quads.length, version, live).catch(() => null);
+        await flush();
+      }
+    }));
+    if (stale(version)) return;
     if (live) draw(quads, states);
-    message.textContent = entries.length >= 300 ? 'Session limit reached (300 distinct scans). Save or clear this session to continue.' : `Scan retained. ${repeatCount} repeated sightings ignored. Verify the card and finish before saving; add physical copies explicitly.`;
+    message.textContent = entries.length >= LIMIT ? `Session limit reached (${LIMIT} distinct scans). Save or clear this session to continue.` : `Scan retained. ${repeatCount} repeated sightings ignored. Verify the card and finish before saving; add physical copies explicitly.`;
   }
   /** Quick add: read the card in view; add it once its readings agree, then wait for the next card. */
   async function quickRead(img, quad, version) {
@@ -254,19 +373,19 @@ export async function renderScanner(root, meta, navigate) {
     message.textContent = pending.readings.length ? `Checking the match (reading ${pending.readings.length + 1})…` : 'Reading the card…';
     const started = performance.now();
     let recognized;
-    let image;
+    let judged;
     try {
-      recognized = await recognizeCut(cut, img, quad, () => disposed || version !== generation);
-      image = await compareArtwork(artworkHash(recognized.canvas), recognized.result.candidates);
+      recognized = await recognizeCut(cut, img, quad, () => disposed || version !== generation, { setHint: setHintOf(setIndex) });
+      judged = await judge(recognized);
     } catch (err) { message.textContent = `Couldn't read it: ${err.message}`; return; }
     if (disposed || version !== generation || !pending) return;
-    const { result } = recognized;
-    pending.readings.push({ tcgId: result.match?.tcgId ?? null, confidence: result.confidence, evidence: image.evidence, bestId: image.bestId });
-    pending.last = { recognized, image, cut };
+    pending.readings.push({ tcgId: judged.match?.tcgId ?? null, confidence: judged.confidence, evidence: judged.image.evidence, bestId: judged.image.bestId });
+    pending.last = { recognized, judged, cut };
     const verdict = agreedMatch(pending.readings);
     if (!verdict.confirmed && pending.readings.length < 3) return; // read it again on the next frame
-    const { recognized: rec, image: img2 } = pending.last;
-    const match = verdict.tcgId ? (rec.result.candidates.find((c) => c.tcgId === verdict.tcgId) ?? rec.result.match) : rec.result.match;
+    const { recognized: rec, judged: last } = pending.last;
+    const img2 = last.image;
+    const match = verdict.tcgId ? (last.candidates.find((c) => c.tcgId === verdict.tcgId) ?? last.match) : last.match;
     const same = repeatOf(entries, hash, match);
     lock = hash;
     pending = null;
@@ -276,9 +395,10 @@ export async function renderScanner(root, meta, navigate) {
       await persist(); renderTray(); return;
     }
     const confirmed = verdict.confirmed && Boolean(match);
-    entries.push({ id: scanId(), hash, blob: rec.blob, quality: cut.quality, readings: rec.readings, attempts: rec.attempts, match: match ?? null, candidates: rec.result.candidates,
-      predictedId: match?.tcgId ?? null, expectedId: '', confidence: rec.result.confidence, image: img2,
-      status: confirmed ? `confirmed by ${verdict.votes} reading${verdict.votes === 1 ? '' : 's'}` : recognitionStatus(rec.result, img2),
+    if (entries.length >= LIMIT) { message.textContent = `Session limit reached (${LIMIT} distinct scans). Save or clear this session to continue.`; return; }
+    entries.push({ id: scanId(), hash, blob: rec.blob, quality: cut.quality, readings: rec.readings, attempts: rec.attempts, match: match ?? null, candidates: last.candidates,
+      predictedId: match?.tcgId ?? null, expectedId: '', confidence: last.confidence, image: img2,
+      status: confirmed ? `confirmed by ${verdict.votes} reading${verdict.votes === 1 ? '' : 's'}` : last.status,
       elapsedMs: Math.round(performance.now() - started), variant: 'normal', ...PRINTING_DEFAULTS, quantity: 1, reviewed: confirmed && autoCheck.checked, saved: false });
     if (confirmed) chime();
     draw([quad], [confirmed]);
@@ -290,7 +410,9 @@ export async function renderScanner(root, meta, navigate) {
     for (const url of urls) URL.revokeObjectURL(url); urls.clear();
     counter.textContent = `${entries.reduce((n, e) => n + e.quantity, 0)} / ${target.value} cards · ${entries.filter((e) => e.reviewed).length} reviewed`;
     clear(tray, entries.map((entry) => {
-      const url = URL.createObjectURL(entry.blob); urls.add(url);
+      // A photographed card shows its cut-out; a typed one the official picture of the card it is matched to.
+      let url = entry.match?.thumb || entry.match?.image || '';
+      if (entry.blob) { url = URL.createObjectURL(entry.blob); urls.add(url); }
       const choose = h('select', { 'aria-label': 'Matched card', disabled: entry.saved || entry.attempted || saving, onchange: () => { entry.match = entry.candidates.find((c) => c.tcgId === choose.value) ?? null; changed(entry); renderTray(); } },
         h('option', { value: '' }, 'Choose a match'), entry.candidates.map((c) => h('option', { value: c.tcgId }, `${c.name} · ${c.setCode ?? c.setName ?? ''} ${c.number ?? ''}`)));
       choose.value = entry.match?.tcgId ?? '';
@@ -299,8 +421,9 @@ export async function renderScanner(root, meta, navigate) {
       const reviewed = h('input', { type: 'checkbox', checked: entry.reviewed, disabled: entry.saved || entry.attempted || saving || !entry.match, onchange: () => { entry.reviewed = reviewed.checked; persist(); controls(); counter.textContent = `${entries.reduce((n, e) => n + e.quantity, 0)} / ${target.value} cards · ${entries.filter((e) => e.reviewed).length} reviewed`; } });
       const fieldset = h('fieldset', { disabled: entry.saved || entry.attempted || saving }, printingFields(entry, h, () => { changed(entry); reviewed.checked = false; }));
       const label = h('input', { type: 'text', value: entry.expectedId ?? '', placeholder: 'e.g. sv02-066', 'aria-label': 'Verified catalog ID for accuracy validation', onchange: () => { entry.expectedId = label.value.trim(); persist(); } });
-      return h('article.scan-card', h('img', { src: url, alt: 'Captured card', loading: 'lazy' }), h('div.scan-review',
-        h('strong', entry.saved ? 'Saved to collection' : entry.status), h('p.muted', `${entry.attempted && !entry.saved ? 'Save awaiting confirmation; retry to finish. ' : ''}${entry.confidence} OCR confidence · image evidence: ${entry.image?.evidence ?? 'unavailable'}`),
+      const how = entry.typed ? `Typed: ${entry.typed}` : `${entry.confidence} OCR confidence · image evidence: ${entry.image?.evidence ?? 'unavailable'}`;
+      return h('article.scan-card', url ? h('img', { src: url, alt: entry.blob ? 'Captured card' : `Official picture of ${entry.match?.name ?? 'the card'}`, loading: 'lazy' }) : h('div.lookup-noimg', 'No picture'), h('div.scan-review',
+        h('strong', entry.saved ? 'Saved to collection' : entry.status), h('p.muted', `${entry.attempted && !entry.saved ? 'Save awaiting confirmation; retry to finish. ' : ''}${how}`),
         entry.quality?.problems.length ? h('p', `Retake suggested: ${entry.quality.problems.join(', ')}`) : null,
         h('label.field', h('span', 'Matched card'), choose),
         h('button.btn.small', { disabled: entry.saved || entry.attempted || saving, onclick: async () => {
@@ -346,8 +469,10 @@ export async function renderScanner(root, meta, navigate) {
   clear(root, h('div.page-head', h('h1', 'Scan a deck'), h('p.muted', 'Scan visible cards as you move across the table. Cards hidden in a stack cannot be read.')),
     h('section.panel', h('div.actions', h('label', 'Deck size ', target), counter),
       h('div.actions.scan-modes', h('label', quick, ' One card at a time (quick add)'), h('label', autoCheck, ' Tick matches that agree as checked')),
+      h('div.actions.scan-set', h('label', 'All these cards are from ', setPick), setNote),
       camera, h('div.actions', start, pause, torch, zoomBox, zoomDigitalBox), message, debugLine,
       h('label.field', h('span', 'Upload deck photos'), upload)),
+    h('section.panel.scan-typed', h('h2', 'Type or paste card numbers'), codesNote, codesBox, h('div.actions', codesButton)),
     h('section.panel', h('h2', 'Review your scan'), h('p.muted', 'Similar cards are held as one scan. Use + Copy for identical copies, or Separate printing for a copy with a different finish.'),
       h('div.actions', save, h('a.btn', { href: '#/' }, 'Collection'),
         h('button.btn', { onclick: () => {
@@ -359,7 +484,8 @@ export async function renderScanner(root, meta, navigate) {
   try { const stored = await sessionStore(userKey); entries = stored?.entries ?? []; target.value = stored?.target ?? 60; } catch { message.textContent = 'Session recovery unavailable in this browser. Keep the page open until saving.'; }
   camera.classList.toggle('quick', quick.checked);
   renderTray();
-  const dispose = () => { if (disposed) return; disposed = true; stopCamera(); for (const url of urls) URL.revokeObjectURL(url); observer.disconnect(); window.removeEventListener('pagehide', dispose); document.removeEventListener('visibilitychange', hidden); };
+  loadSets();
+  const dispose = () => { if (disposed) return; disposed = true; setBuild?.abort(); cancelAnimationFrame(trayFrame); stopCamera(); for (const url of urls) URL.revokeObjectURL(url); observer.disconnect(); window.removeEventListener('pagehide', dispose); document.removeEventListener('visibilitychange', hidden); };
   const hidden = () => { if (document.hidden) stopCamera(); };
   const observer = new MutationObserver(() => { if (!root.isConnected) dispose(); });
   observer.observe(document.getElementById('view'), { childList: true });

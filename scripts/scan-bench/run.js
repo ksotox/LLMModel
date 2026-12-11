@@ -6,6 +6,7 @@ import { findCards, warpCard } from '/js/vision.js';
 import { cutCard } from '/js/images.js';
 import { readCardText } from '/js/ocr.js';
 import { readCodes } from '/js/scan/codes.js';
+import { recognizeCut } from '/js/scan/recognize.js';
 import { matchQuads, sameCard } from './metrics.js';
 import { asImage, cardFaces, drawScene, sceneList } from './synth.js';
 
@@ -29,7 +30,7 @@ const labelNumber = (card) => card.tcgIds?.[0]?.match(/-(\d+)$/)?.[1] ?? null;
 const sameNumberAs = (truth, read) => Boolean(truth && read && Number(truth) === Number(String(read).replace(/\D/g, '')));
 
 /** Score one photo: detection against the labels, then reading each card that was found. */
-async function scorePhoto({ name, group, img, cards }, { read, tolerance }) {
+async function scorePhoto({ name, group, img, cards }, { read, tolerance, app }) {
   // Long main-thread tasks while finding (the finder runs in a worker; the page should stay smooth).
   const tasks = [];
   const observer = typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedEntryTypes?.includes('longtask')
@@ -82,7 +83,17 @@ async function scorePhoto({ name, group, img, cards }, { read, tolerance }) {
         const other = await identify(turn(canvas), await readCodes(img, found[p.found], { flipped: true }).catch(() => []));
         if (other.match) result = other;
       }
+      // --app: the Scan page's own pipeline (scan/recognize.js), timed on its own, for its speed and result.
+      let appRun = null;
+      if (app) {
+        const a0 = performance.now();
+        const cut = await cutCard(img, found[p.found]);
+        const rec = await recognizeCut(cut, img, found[p.found]).catch(() => null);
+        const got = rec?.result;
+        appRun = { correct: sameCard(cards[p.truth], got?.match), sure: got?.confidence === 'high', ms: performance.now() - a0 };
+      }
       reads.push({
+        app: appRun,
         card: cards[p.truth].name,
         got: result.match ? `${result.match.name} (${result.match.tcgId})` : null,
         correct: sameCard(cards[p.truth], result.match),
@@ -102,14 +113,14 @@ async function scorePhoto({ name, group, img, cards }, { read, tolerance }) {
  * `fileUrl(file)` gives each photo's address. Options: read (default true), synthetic
  * (default true), tolerance (default 0.02 of a card's width), progress(text).
  */
-export async function runBench({ sets, fileUrl, reference, read = true, synthetic = true, tolerance = 0.02, progress = () => {} }) {
+export async function runBench({ sets, fileUrl, reference, read = true, synthetic = true, tolerance = 0.02, app = false, progress = () => {} }) {
   const results = [];
   for (const set of sets) {
     for (const photo of set.photos) {
       progress(`${set.group}: ${photo.file}`);
       const img = await loadImage(fileUrl(photo.file));
       const cards = photo.cards.map((c) => ({ ...c, corners: c.corners }));
-      results.push(await scorePhoto({ name: photo.file, group: set.group, img, cards }, { read, tolerance }));
+      results.push(await scorePhoto({ name: photo.file, group: set.group, img, cards }, { read, tolerance, app }));
     }
   }
   if (synthetic) {
@@ -119,7 +130,7 @@ export async function runBench({ sets, fileUrl, reference, read = true, syntheti
       progress(`${scene.name} (${i + 1}/${scenes.length})`);
       const { canvas, cards } = await drawScene(scene, faces, 1000 + i);
       const img = await asImage(canvas);
-      results.push(await scorePhoto({ name: scene.name, group: scene.group, img, cards }, { read, tolerance }));
+      results.push(await scorePhoto({ name: scene.name, group: scene.group, img, cards }, { read, tolerance, app }));
     }
   }
   return results;

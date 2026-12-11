@@ -72,19 +72,20 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - `node:sqlite` is experimental: scripts pass `--disable-warning=ExperimentalWarning`.
 - PRs target `main` (CodeRabbit skips PRs to other branches).
 
-## Current state (2026-12-04)
-- `main` has PRs #1–#58. **Plan: `docs/ROADMAP.md`** (M0–M2 done; reading 93%; D: map v2 planned).
-- **Real sizes** (Phase 46): `server/species.js` + `speciesData.json` (PokéAPI, `scripts/species-build.mjs`);
-  `js/creature/body.js` (pure: mode, pace, gaits, `displayHeight`) + `life.js` (`autoRig`, `animate`, blink, flames).
+## Current state (2026-12-11)
+- `main` has PRs #1–#60. **Plan: `docs/ROADMAP.md`** (M0–M2 done; reading 93%; D: map v2 planned).
+- **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
 - Not verified live: eBay Insights API, PokemonPriceTracker (owner's key).
 
 ## Open items / ideas
-- Japanese cards: `TcgClient({ lang: 'ja' })`, ids `ja:SV2a-100`; no pull chance or dataset/tcgcsv/PPT fallbacks.
+- Japanese cards: `TcgClient({ lang: 'ja' })`, ids `ja:SV2a-100`; no pull chance or dataset/tcgcsv/PPT backups.
 - **Scan deck** (`#/scan`, `scan/`): hash, review, `scan_token`; HTTPS `POKEDEX_TLS_*`. Live: ~1024 px frames (`live.js`),
   zoom, `?debug`. Touching cards: `vision/split.js`. Code reader (`scan/codes.js`) → `codes`: ≥2 agreeing reads, never
   'high' alone. 30C = TCGdex `30th` + `30th-c` (Classic: original numbers, by name). Close-ups: review only.
-- Variant suggestion (`printings.js`, `foil.js`): never auto-applied unless certain; tilt thresholds synthetic-only.
-- Set rarities: English only; a missing one costs a price lookup per card.
+  Bulk: typed list `codeLookup.js`; set mode `scan/setMode.js` (`setHint` never 'high' alone; picture alone:
+  a hint); quick pass first; OCR pool.
+- Variant suggestion (`printings.js`, `foil.js`): never auto-applied unless certain.
+- Set rarities: English only; a missing one costs a price lookup.
 - **PokéBattles** (`js/battle/`): `engine` and `realtime` are pure. Real-time has dodge jumps, air dashes, cast
   cues and Fire rushes. `scene`, `world`, `stadiums`, `weatherFx`, `arenas` and `surface` render the game.
   `models3d.js`: GLBs ≤ 20 MB, `data/models3d/<form>/<n>.glb`; 404s: Nostalgia64 (`backup/`), then ours

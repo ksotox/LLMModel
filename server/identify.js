@@ -205,16 +205,25 @@ export function ambiguousNumber(card, others, { setConfirmed = true } = {}) {
 
 /**
  * Identify a card from OCR readings: { names: [...], lines: [...], codes: [{ text, conf, kind }] }
- * (codes: the zoom-in code reader's reads, optional).
+ * (codes: the zoom-in code reader's reads, optional). `setHint`: { setId, code, total }, the set the
+ * user said the cards come from (set mode on the Scan page): it stands in for the set code and total,
+ * but as something the user said, not something read, it never makes a match 'high' on its own: the
+ * name, or a code or total actually read, still has to agree.
  * Returns { match, candidates, read, confidence } where confidence is 'high', 'medium' or 'low'.
  */
-export async function identifyCard(catalog, { names = [], lines = [], codes = [] }) {
+export async function identifyCard(catalog, { names = [], lines = [], codes = [], setHint = null }) {
   // A Japanese code ("SV2a": letters + digits) is unmistakable, so it wins over an English code
   // guessed from a fragment (a lone "SV" read off the corner can look like "SVI"). The zoomed reads
   // with letters in them count for the set code like any other reading.
   const codeLines = codes.filter((c) => c.kind !== 'digits').map((c) => c.text);
-  const setCode = findJapaneseSetCode([...lines, ...codeLines]) ?? findSetCode([...lines, ...codeLines]);
-  const { number, total, fromCodes } = findNumber(lines, setCode, codes);
+  const readCode = findJapaneseSetCode([...lines, ...codeLines]) ?? findSetCode([...lines, ...codeLines]);
+  const hintCode = setHint?.code && (SET_CODES[String(setHint.code).toUpperCase()] || isJapaneseCode(setHint.code))
+    ? (isJapaneseCode(setHint.code) ? setHint.code : String(setHint.code).toUpperCase()) : null;
+  const setCode = hintCode ?? readCode;
+  const { number, total: readTotal, fromCodes } = findNumber(lines, setCode, codes);
+  const hintTotal = setHint?.total ? String(setHint.total).padStart(3, '0') : null;
+  const total = readTotal ?? (number && hintTotal ? hintTotal : null);
+  const inHintedSet = (card) => Boolean(setHint?.setId && card.setId === setHint.setId);
   const guesses = nameCandidates(names);
   const read = { name: guesses.find((g) => hasJapanese(g)) ?? guesses[0] ?? null, setCode, number, total };
 
@@ -251,7 +260,10 @@ export async function identifyCard(catalog, { names = [], lines = [], codes = []
     const japanese = hasJapanese(card.name);
     const sameScript = guesses.filter((g) => hasJapanese(g) === japanese);
     const sim = sameScript.length ? Math.max(...sameScript.map((g) => nameSimilarity(g, card.name))) : null;
-    const setOk = Boolean(setCode && String(card.setCode ?? '').toUpperCase() === setCode.toUpperCase());
+    const setOk = Boolean(setCode && String(card.setCode ?? '').toUpperCase() === setCode.toUpperCase()) || inHintedSet(card);
+    // What was actually read off this card (not the set the user named) agreeing with it.
+    const readOk = Boolean(readCode && String(card.setCode ?? '').toUpperCase() === readCode.toUpperCase())
+      || Boolean(readTotal && card.setTotal && Number(card.setTotal) === Number(readTotal));
     // A Classic Collection card prints the number of the set it first came from, not TCGdex's: its name
     // and the printed code are the evidence, and a total that isn't the main set's own says which set.
     const classic = isRenumbered(card.setId) && setOk && (sim ?? 0) >= 0.8 && Boolean(total) && Number(total) !== Number(SET_CODES[setCode.toUpperCase()]?.total);
@@ -261,7 +273,7 @@ export async function identifyCard(catalog, { names = [], lines = [], codes = []
     const numberNear = !numberOk && nearNumber(card.number, number);
     const totalOk = Boolean(total && card.setTotal && Number(card.setTotal) === Number(total)) || classic;
     const score = (sim ?? 0) * 4 + (numberOk ? 2 : numberNear && (setOk || totalOk) ? 1 : 0) + (setOk ? 1.5 : 0) + (totalOk ? 1 : 0);
-    return { card, score, sim, numberOk, setOk, totalOk, japanese };
+    return { card, score, sim, numberOk, setOk, totalOk, readOk, japanese };
   }).sort((a, b) => b.score - a.score);
 
   const best = scored[0];
@@ -282,6 +294,9 @@ export async function identifyCard(catalog, { names = [], lines = [], codes = []
   // A number only the zoomed reads give (none of the ordinary readings agree) is never enough for an
   // automatic match on its own: the name read has to agree too.
   if (confidence === 'high' && fromCodes && (best.sim ?? 0) < 0.6) confidence = 'medium';
+  // The set the user named is not evidence read off the card: with it, the name or a code or total
+  // actually read must agree too.
+  if (confidence === 'high' && setHint && (best.sim ?? 0) < 0.6 && !best.readOk) confidence = 'medium';
   if (confidence === 'high') {
     // The search may have stopped at the one card the number pointed to: look up the same name's
     // other printings (in the matched card's own set, or anywhere when it has no code) before
@@ -298,5 +313,7 @@ export async function identifyCard(catalog, { names = [], lines = [], codes = []
     candidates: scored.slice(0, 12).map((s) => s.card),
     read,
     confidence,
+    // The name read off the card agrees with the match (not just its number, code or total).
+    nameChecked: confidence !== 'low' && (best.sim ?? 0) >= 0.8,
   };
 }

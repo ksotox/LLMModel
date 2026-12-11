@@ -1236,3 +1236,26 @@ check the real services with `npm run check:live`.
   ("'aLayers' : redefinition"), so the painted ground showed instead (`hdScenery.js` loads once).
 - Not done: KTX2 textures (building the Basis encoder was not allowed here; the half-size copies stand in)
   and a cached shadow map (the culled shadow pass took most of its cost; animated Pokémon need it every frame).
+
+## Phase 72: bulk scanning (add by card number, set mode, quicker reading)
+- Asked: scan hundreds of cards faster and match them by their card ids, with the official picture.
+- **Type or paste card numbers** (Scan page): one card per line, `PAL 66`, `PAL 066/193 x3 rev`, `sv02-066`,
+  `SV2a 100`, `151 25/165`, `Paldea Evolved 66`, `Pikachu PAL 66`, up to 500 lines (`server/codeLookup.js`,
+  `POST /api/identify/codes`). Exact lines come in ticked with their official picture; several fits → choose; lines
+  not found stay in the box. A typed name that disagrees with the number never picks a card.
+- **Set mode** ("All these cards are from"): the set's checklist pictures are hashed once (`scan/setMode.js`,
+  `scan-image?small=1`), each card's artwork is ranked against the whole set, and `/api/identify` gets a `setHint`
+  that stands in for the code and total but never makes a match 'high' on its own (the name, or a code or total
+  actually read, must agree). Number + picture agreeing confirms; the picture alone only suggests (`setModeVerdict`).
+- **Quicker reading:** a quick first pass (5 reads) trusted only when the name read agrees (`nameChecked`); otherwise
+  the full pass reuses its identical reads. An OCR worker pool (`ocrPoolSize`: 1 on phones, 2, or 3 on 8+ cores) reads
+  the cards of a photo in parallel, added in photo order; the tray redraws at most once a frame; 1000 cards a session.
+- Measured (same browser, old and new alternating, 98 cards): per card 156 s → 151 s (clear reference photos about 30%
+  faster); photos with 3+ cards 111 s → 71 s with 2 workers; correct 91 → 92; confident but wrong 0 → 0.
+  `bench:scan --app` (new) times the Scan page's own pipeline: 93–94% correct, 0 confident but wrong.
+- Problem hit: the first quick pass matched a sleeved Punk Helmet as another card with 'high' (092 read as 032, no
+  name read); fixed by the name check above.
+- Distance test (real faces shrunk into a 4K frame, the live finder and reader): reads every card down to ~380 px card
+  height (about 70 cm with a 4K iPhone camera, 35 cm at 1080p); below that the finder's minimum size (1.2% of the view)
+  drops them at 1×, and at 2× zoom the print is too small to read.
+

@@ -910,6 +910,34 @@ try {
   await page.getByLabel('One card at a time (quick add)').uncheck(); // (and remembered: back to deck scanning)
   assert.equal(await page.evaluate(() => localStorage.getItem('pokedex.quickScan')), '0');
 
+  step('scan by card number: a typed list becomes the cards with their official pictures, saved in one go');
+  await page.getByLabel('Card numbers, one per line').fill('OBF 167 x2\nPAL 67\nMEW 999');
+  await page.getByRole('button', { name: 'Find these cards' }).click();
+  await page.locator('.scan-card', { hasText: 'Typed: OBF 167 x2' }).waitFor();
+  await page.getByText('Added 3 cards to the list below. 1 line not found is left in the box').waitFor();
+  assert.equal(await page.getByLabel('Card numbers, one per line').inputValue(), 'MEW 999', 'the line not found stays to fix');
+  const typed = page.locator('.scan-card', { hasText: 'Typed:' });
+  assert.equal(await typed.count(), 2);
+  await page.waitForFunction(() => [...document.querySelectorAll('.scan-card img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 15000 });
+  assert.equal(await typed.first().getByText('2 physical copies').count(), 1);
+  // Set mode: the set's pictures are fetched once, to match photographed cards within it.
+  await page.getByLabel('Set these cards are from').selectOption('sv02');
+  await page.getByText(/Paldea Evolved: cards are matched within this set/).waitFor({ timeout: 30000 });
+  await shot('21-scan-by-number');
+  const ownedNow = () => page.evaluate(async () => (await (await fetch('/api/lookup?setCode=OBF&number=167')).json()).results[0].owned);
+  const before = await ownedNow();
+  await page.getByRole('button', { name: 'Save reviewed cards' }).click();
+  // (Electrode is in the collection already from earlier steps: the app asks before adding more copies.)
+  const asked = page.locator('dialog').getByRole('button', { name: 'Add copies' });
+  await asked.or(page.getByText('Reviewed cards saved to your collection')).first().waitFor();
+  if (await asked.isVisible()) await asked.click();
+  await page.getByText('Reviewed cards saved to your collection').waitFor();
+  assert.equal(await ownedNow(), before + 2, 'both copies saved');
+  await page.getByLabel('Set these cards are from').selectOption('');
+  await page.getByRole('button', { name: 'Clear session' }).click();
+  await page.locator('dialog').getByRole('button', { name: 'Clear session' }).click();
+  await page.locator('.scan-card').first().waitFor({ state: 'detached' });
+
   step('scanner tests (owner): mark the cards in your own photo, save it for the benchmark, delete it');
   await page.goto(`${base}/#/profile`);
   await page.getByRole('link', { name: 'Open scanner tests' }).click();
