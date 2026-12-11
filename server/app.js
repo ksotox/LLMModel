@@ -14,6 +14,7 @@ import { direction, gradeFromTitle, listingMatchesCard, soldStats } from './sold
 import { createAuth, hashPassword, checkPassword, publicUser, validateProfile, visitorKey } from './auth.js';
 import { CONDITIONS, openDb, PACK_KINDS, STATUSES, VARIANTS } from './db.js';
 import { identifyCard } from './identify.js';
+import { lookupCodes, MAX_LINES as MAX_CODE_LINES } from './codeLookup.js';
 import { gzipStatic } from './gzipStatic.js';
 import { createGradingRouter, initializeGradingTable, sweepGradingOrphans } from './grading/router.js';
 import { createTrainersRouter } from './trainers.js';
@@ -589,18 +590,38 @@ export function createApp({
     // The zoom-in code reader's reads: { text, conf (0–100), kind ('line' or 'digits') }.
     const codes = (Array.isArray(req.body?.codes) ? req.body.codes : []).filter((c) => typeof c?.text === 'string').slice(0, 16)
       .map((c) => ({ text: c.text.slice(0, 120), conf: Math.max(0, Math.min(100, Number(c.conf) || 0)), kind: c.kind === 'digits' ? 'digits' : 'line' }));
-    const result = await identifyCard(catalog, { names: texts(req.body?.names), lines: texts(req.body?.lines), codes });
+    // Set mode: the set the user said the cards come from ({ setId, code, total }).
+    const hint = req.body?.setHint;
+    const setHint = hint && typeof hint === 'object' && typeof hint.setId === 'string' ? {
+      setId: hint.setId.slice(0, 40), code: typeof hint.code === 'string' ? hint.code.slice(0, 12) : null,
+      total: Number.isInteger(hint.total) && hint.total > 0 && hint.total < 1000 ? hint.total : null,
+    } : null;
+    const result = await identifyCard(catalog, { names: texts(req.body?.names), lines: texts(req.body?.lines), codes, setHint });
     const owned = store.ownedCounts(result.candidates.map((c) => c.tcgId), req.user.id);
     const withOwned = (c) => c && { ...c, owned: owned[c.tcgId] ?? 0 };
     res.json({ ...result, match: withOwned(result.match), candidates: result.candidates.map(withOwned) });
+  });
+
+  // "Add by card number": a typed or pasted list, one card per line (server/codeLookup.js).
+  app.post('/api/identify/codes', async (req, res) => {
+    const lines = (Array.isArray(req.body?.lines) ? req.body.lines : []).filter((l) => typeof l === 'string').map((l) => l.slice(0, 200));
+    if (!lines.length) throw new HttpError(400, 'Type at least one card number');
+    if (lines.length > MAX_CODE_LINES) throw new HttpError(400, `Up to ${MAX_CODE_LINES} lines at a time`);
+    const results = await lookupCodes(catalog, lines);
+    const ids = results.flatMap((r) => r.candidates.map((c) => c.tcgId));
+    const owned = store.ownedCounts([...new Set(ids)], req.user.id);
+    const withOwned = (c) => c && { ...c, owned: owned[c.tcgId] ?? 0 };
+    res.json({ results: results.map((r) => ({ ...r, match: withOwned(r.match), candidates: r.candidates.map(withOwned) })) });
   });
 
   // Only catalog-owned image addresses, never a client-supplied download URL.
   app.get('/api/catalog/cards/:id/scan-image', async (req, res) => {
     const details = await catalog.details(req.params.id);
     if (!details) throw new HttpError(404, 'Card not found');
-    const urls = [details.official_image_url, ...await catalog.fallbackImages(details).catch(() => [])].filter(Boolean);
-    for (const url of urls.slice(0, 3)) {
+    // ?small=1: TCGdex's small picture first (set mode hashes a whole set's pictures; the hash is 36×32 px).
+    const small = req.query.small === '1' && /\/high\.png$/.test(details.official_image_url ?? '') ? details.official_image_url.replace(/\/high\.png$/, '/low.webp') : null;
+    const urls = [small, details.official_image_url, ...await catalog.fallbackImages(details).catch(() => [])].filter(Boolean);
+    for (const url of urls.slice(0, small ? 4 : 3)) {
       try {
         const image = await catalog.download(url);
         if (!/^image\/(png|jpeg|webp)$/.test(image.contentType) || image.buffer.length > 8 * 1024 * 1024) continue;

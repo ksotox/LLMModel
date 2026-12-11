@@ -55,3 +55,23 @@ export function agreedMatch(readings) {
   const rival = [...votes.values()].filter((v) => v === count).length > 1;
   return { tcgId, votes: count, confirmed: !contradicted && !rival && (strong || count >= 2) };
 }
+
+/**
+ * Set mode: a reading and the set's closest picture (scan/setMode.js matchInSet) together (pure).
+ *   • the reading's card and the picture agree: confirmed (text and artwork are two separate checks);
+ *   • nothing was read, but the picture clearly points at one card of the set: that card as a
+ *     suggestion to check, never ticked for you;
+ *   • otherwise the reading as it is (a picture that points elsewhere still blocks it).
+ * Returns { match, confidence, confirmed, status }.
+ */
+export function setModeVerdict(result, image) {
+  const supports = image?.evidence === 'supports';
+  if (result.match && supports && image.bestId === result.match.tcgId && result.confidence !== 'low') {
+    return { match: result.match, confidence: 'high', confirmed: true, status: 'number and picture agree' };
+  }
+  if (!result.match && supports && image.card) {
+    return { match: image.card, confidence: 'low', confirmed: false, status: 'suggested by the picture: check it' };
+  }
+  const contradicted = supports && result.match && image.bestId !== result.match.tcgId;
+  return { match: result.match ?? null, confidence: result.confidence, confirmed: result.confidence === 'high' && !contradicted, status: recognitionStatus(result, image) };
+}

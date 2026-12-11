@@ -12,6 +12,7 @@
 // data/scan-bench/results/.
 //
 // Options: --quick (find cards only, don't read them), --strict (exit 1 when a target is missed),
+//          --app (also time the Scan page's own pipeline, scan/recognize.js, card by card),
 //          --tolerance 0.02 (how close, as a fraction of a card's width, counts as found).
 
 import fs from 'node:fs';
@@ -27,6 +28,7 @@ const value = (name, fallback) => {
 };
 const read = !flag('quick');
 const tolerance = value('tolerance', 0.02);
+const app = flag('app');
 
 const fmtPct = (v) => (v == null ? '—' : `${(v * 100).toFixed(0)}%`);
 const fmtMs = (v) => (v == null ? '—' : v >= 1000 ? `${(v / 1000).toFixed(1)} s` : `${Math.round(v)} ms`);
@@ -38,6 +40,11 @@ function table(summary) {
     s.read, fmtPct(s.correct), s.confidentWrong, fmtPct(s.numberPlain), fmtPct(s.numberZoomed), fmtMs(s.readMs)].map(String));
   for (const [g, s] of Object.entries(summary.groups)) add(g, s);
   add('ALL', summary.all);
+  if (summary.all.appMs != null) {
+    rows[0].push('app correct', 'app sure+wrong', 'app time');
+    const all = [...Object.values(summary.groups), summary.all];
+    rows.slice(1).forEach((r, i) => r.push(fmtPct(all[i].appCorrect), String(all[i].appConfidentWrong), fmtMs(all[i].appMs)));
+  }
   const widths = rows[0].map((_, i) => Math.max(...rows.map((r) => String(r[i]).length)));
   return rows.map((r) => r.map((c, i) => String(c).padEnd(widths[i])).join('  ')).join('\n');
 }
@@ -51,7 +58,7 @@ try {
   const results = await harness.page.evaluate(async (opts) => {
     const { runBench } = await import('/__bench/mod/run.js');
     return runBench({ ...opts, fileUrl: (f) => `/__bench/file/${f}`, progress: (t) => window.benchProgress(t) });
-  }, { sets, reference, read, tolerance });
+  }, { sets, reference, read, tolerance, app });
 
   const summary = summarize(results);
   const targets = checkTargets(summary);

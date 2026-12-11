@@ -5,7 +5,6 @@
 
 import { textBand, textBands } from './vision/textline.js';
 
-let workerPromise = null;
 let japaneseWorker = null;
 
 function loadScript(src) {
@@ -18,23 +17,61 @@ function loadScript(src) {
   });
 }
 
-/** One shared OCR worker (its English model is ~10 MB, cached by the browser after first use). */
-function ocrWorker() {
-  workerPromise ??= (async () => {
-    if (!window.Tesseract) await loadScript('/vendor/tesseract/tesseract.min.js');
-    const worker = await window.Tesseract.createWorker('eng', 1, {
-      workerPath: '/vendor/tesseract/worker.min.js',
-      corePath: '/vendor/tesseract-core',
-      langPath: '/vendor/tessdata',
-      gzip: true,
-    });
-    return { worker };
-  })().catch((err) => {
-    workerPromise = null;
-    throw err;
-  });
-  return workerPromise;
+/**
+ * How many OCR workers to run at once (pure, for the tests): each holds its own copy of the ~10 MB
+ * English model and works on its own core, so several cards are read at the same time. Phones and
+ * tablets keep one (their memory is tight with the card finder loaded too).
+ */
+export function ocrPoolSize({ cores = 4, mobile = false } = {}) {
+  if (mobile || cores <= 3) return 1;
+  return cores >= 8 ? 3 : 2;
 }
+
+const isMobile = () => typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent ?? '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+const POOL_SIZE = typeof navigator === 'undefined' ? 1 : ocrPoolSize({ cores: navigator.hardwareConcurrency || 4, mobile: isMobile() });
+
+async function makeWorker() {
+  if (!window.Tesseract) await loadScript('/vendor/tesseract/tesseract.min.js');
+  return window.Tesseract.createWorker('eng', 1, {
+    workerPath: '/vendor/tesseract/worker.min.js',
+    corePath: '/vendor/tesseract-core',
+    langPath: '/vendor/tessdata',
+    gzip: true,
+  });
+}
+
+// The English OCR workers (the model is cached by the browser after first use): made as they are
+// needed, up to POOL_SIZE; a reading waits for a free one.
+const pool = { idle: [], waiting: [], made: 0 };
+async function acquire() {
+  if (pool.idle.length) return pool.idle.pop();
+  if (pool.made < POOL_SIZE) {
+    pool.made++;
+    try {
+      return await makeWorker();
+    } catch (err) {
+      pool.made--;
+      throw err;
+    }
+  }
+  return new Promise((resolve) => pool.waiting.push(resolve));
+}
+function release(worker) {
+  const next = pool.waiting.shift();
+  if (next) next(worker);
+  else pool.idle.push(worker);
+}
+/** Run `fn(worker)` on a free OCR worker (one reading's reads stay on the same worker, in order). */
+async function withWorker(fn) {
+  const worker = await acquire();
+  try {
+    return await fn(worker);
+  } finally {
+    release(worker);
+  }
+}
+/** How many cards can be read at once on this device. */
+export const ocrParallel = () => POOL_SIZE;
 
 /** A second worker for Japanese names, loaded only when a Japanese card turns up (~2 MB model). */
 function japaneseOcr() {
@@ -177,19 +214,15 @@ const TRAINER_NAME = [0.04, 0.085, 0.74, 0.135]; // Trainer and Energy cards pri
  * first, short pass (the sharpest reads of the set line and name); when it identifies the card
  * surely, the full set of reads isn't needed.
  */
-let readQueue = Promise.resolve();
 export function readCardText(card, { quick = false } = {}) {
-  const task = readQueue.then(() => (quick ? readCardTextQuick(card) : readCardTextNow(card)));
-  readQueue = task.catch(() => {});
-  return task;
+  return withWorker((worker) => (quick ? readCardTextQuick(card, worker) : readCardTextNow(card, worker)));
 }
 
 const LINE_CHARS = `${UPPER}${UPPER.toLowerCase()}0123456789/- `;
 // The code box: letters, and digits for codes like 30C.
 const CODE_CHARS = `${UPPER}0123456789 `;
 
-async function reader() {
-  const { worker } = await ocrWorker();
+function reader(worker) {
   return async (canvas, whitelist = '', psm = '7') => {
     await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: whitelist });
     const { data } = await worker.recognize(canvas);
@@ -197,8 +230,8 @@ async function reader() {
   };
 }
 
-async function readCardTextQuick(card) {
-  const read = await reader();
+async function readCardTextQuick(card, worker) {
+  const read = reader(worker);
   const found = locateSetLine(card);
   const lines = [
     await read(area(card, found, { scale: 3, sharpen: true }), LINE_CHARS),
@@ -212,8 +245,8 @@ async function readCardTextQuick(card) {
   return { names: names.filter(Boolean), lines: lines.filter(Boolean) };
 }
 
-async function readCardTextNow(card) {
-  const read = await reader();
+async function readCardTextNow(card, worker) {
+  const read = reader(worker);
   const line = LINE_CHARS;
   const found = locateSetLine(card); // the set line where its text is (the fixed band can clip it)
   const lines = [
@@ -258,8 +291,7 @@ async function readCardTextNow(card) {
  * whitelist Tesseract reports 0).
  */
 export function readStrips(jobs) {
-  const task = readQueue.then(async () => {
-    const { worker } = await ocrWorker();
+  return withWorker(async (worker) => {
     const out = [];
     for (const { canvas, whitelist, psm = '7' } of jobs) {
       await worker.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: whitelist });
@@ -268,8 +300,6 @@ export function readStrips(jobs) {
     }
     return out;
   });
-  readQueue = task.catch(() => {});
-  return task;
 }
 
 /**
@@ -282,8 +312,8 @@ export function readStrips(jobs) {
  */
 const CARD_WORDS = /^(weakness|resistance|retreat|illus|ability|basic|stage|evolves|pokemon|pokémon|nintendo|creatures|game|freak|from|the|and)$/i;
 export function readCloseUp(img) {
-  const task = readQueue.then(async () => {
-    const read = await reader();
+  return withWorker(async (worker) => {
+    const read = reader(worker);
     const W = img.naturalWidth || img.width;
     const H = img.naturalHeight || img.height;
     // At the photo's own resolution (up to 3200 px: a phone photo's detail is what makes the tiny
@@ -321,6 +351,4 @@ export function readCloseUp(img) {
     const names = all.flatMap((t) => t.split(' ')).filter((w) => /^[A-Z][a-zé'.-]{2,13}$/.test(w) && !CARD_WORDS.test(w)).slice(0, 12);
     return { names, lines };
   });
-  readQueue = task.catch(() => {});
-  return task;
 }

@@ -58,6 +58,7 @@ export const api = {
   desktopRestart: () => request('POST', '/api/desktop/restart'),
   lookup: (params) => request('GET', `/api/lookup${qs(params)}`),
   identify: (texts) => request('POST', '/api/identify', texts),
+  identifyCodes: (lines) => request('POST', '/api/identify/codes', { lines }),
 
   cards: (params = {}) => request('GET', `/api/cards${qs(params)}`).then((r) => r.cards),
   card: (id) => request('GET', `/api/cards/${id}`),

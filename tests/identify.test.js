@@ -105,6 +105,25 @@ describe('identifying the card', () => {
     }
   });
 
+  test('set mode: the set the user named stands in for the code, never for the name', async () => {
+    const PAL = { setId: 'sv02', code: 'PAL', total: 193 };
+    // Only the number came out (no code, no total): with the name it is the card.
+    const named = await identifyCard(catalog, { names: ['Voltorb'], lines: ['066'], setHint: PAL });
+    assert.equal(named.match?.tcgId, 'sv02-066');
+    assert.equal(named.confidence, 'high');
+    // No name read and nothing of the code read: the number alone in the named set is only a suggestion.
+    const bare = await identifyCard(catalog, { names: [], lines: ['066'], setHint: PAL });
+    assert.equal(bare.match?.tcgId, 'sv02-066');
+    assert.equal(bare.confidence, 'medium', 'the named set is not read evidence');
+    // A name that disagrees with the number still blocks a match.
+    const wrong = await identifyCard(catalog, { names: ['Electrode'], lines: ['066'], setHint: PAL });
+    assert.notEqual(wrong.confidence, 'high');
+    assert.notEqual(wrong.match?.tcgId, 'sv02-066');
+    // The same Voltorb number in another set (SVI 066/198): the named set picks the right one.
+    const svi = await identifyCard(catalog, { names: ['Voltorb'], lines: ['066'], setHint: { setId: 'sv01', code: 'SVI', total: 198 } });
+    assert.equal(svi.match?.tcgId, 'sv01-066');
+  });
+
   test('a number that points at a different card does not win against the name', async () => {
     // Set + number say Heracross (PAL 006), but the name clearly says Voltorb.
     const result = await identifyCard(catalog, { names: ['Voltorb'], lines: ['PAL 006/193'] });
