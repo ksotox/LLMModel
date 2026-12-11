@@ -924,10 +924,15 @@ try {
   await page.getByLabel('Set these cards are from').selectOption('sv02');
   await page.getByText(/Paldea Evolved: cards are matched within this set/).waitFor({ timeout: 30000 });
   await shot('21-scan-by-number');
+  const ownedNow = () => page.evaluate(async () => (await (await fetch('/api/lookup?setCode=OBF&number=167')).json()).results[0].owned);
+  const before = await ownedNow();
   await page.getByRole('button', { name: 'Save reviewed cards' }).click();
+  // (Electrode is in the collection already from earlier steps: the app asks before adding more copies.)
+  const asked = page.locator('dialog').getByRole('button', { name: 'Add copies' });
+  await asked.or(page.getByText('Reviewed cards saved to your collection')).first().waitFor();
+  if (await asked.isVisible()) await asked.click();
   await page.getByText('Reviewed cards saved to your collection').waitFor();
-  const owned = await page.evaluate(async () => (await (await fetch('/api/lookup?setCode=OBF&number=167')).json()).results[0].owned);
-  assert.equal(owned, 2, 'both copies saved');
+  assert.equal(await ownedNow(), before + 2, 'both copies saved');
   await page.getByLabel('Set these cards are from').selectOption('');
   await page.getByRole('button', { name: 'Clear session' }).click();
   await page.locator('dialog').getByRole('button', { name: 'Clear session' }).click();

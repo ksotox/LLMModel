@@ -211,7 +211,8 @@ In 3D Pop-out, a card with its own diorama shows it: the card on a glowing pedes
 **Hundreds of cards, fastest first:**
 1. **Type or paste card numbers.** Under the camera, in **Type or paste card numbers**, write one card per line: the set code and number from the bottom left of the card (`PAL 66`, `OBF 167/197`), a catalog ID (`sv02-066`), a Japanese code (`SV2a 100`) or a set name (`151 25`). Add `x3` for three copies and `rev` or `holo` for the finish. You can paste a column straight from a spreadsheet, up to 500 lines at a time. **Find these cards** puts each one in the list with its official picture, ticked as checked when the line fits exactly one card. A line that fits several cards lets you choose. A line that isn't found stays in the box to fix.
 2. **Scan a sorted pile with the camera.** Pick the set under **All these cards are from**. The app fetches that set's pictures once, then needs only the number off each card. A card whose number and picture agree is ticked as checked. The picture alone only suggests a card, for you to check.
-3. **Mixed piles** work as before, just faster: a short first read, the longer one only when it's unsure, and on a computer two or three cards read at once.
+3. **How close?** Each card needs to be about 400 pixels tall in the camera picture. That is up to about 60 cm (2 ft) away with a 4K camera, or 30 cm (1 ft) with a 1080p one. Start closer and move back while outlines keep turning green; `?debug` in the address shows your camera's picture size.
+4. **Mixed piles** work as before, just faster: a short first read, the longer one only when it's unsure, and on a computer two or three cards read at once.
 
 How it works:
 - **Steady cards only.** Cards are read once they have held still for half a second.
