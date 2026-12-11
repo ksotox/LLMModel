@@ -152,6 +152,9 @@ flowchart LR
 | `sanctuary/rig.js` | Pure: `findRig` (bones by name), `trainerState(player)`, `gait(state, phase)` angles. New pose: add a case to `gait` |
 | `server/trainers.js` | `/api/trainers`: upload, list, serve, delete a person's own .glb trainer models (uploads in data/trainers; the built-in Ash, Iris and May in public/assets/trainers) |
 | `sanctuary/sanctuaryUI.js` | The owner's module: the radial wheel (Follow / Pet / Card / Battle), the trainer chooser (`pokedex.trainer`) and the stamina ring |
+| `sanctuary/mapEdits.js` | Pure: the owner's map edits on top of the generated nature (`{ version, removed: [{ model, x, z }], added: [{ id, model, x, z, scale, turn }] }`). `applyEdits` (removals match a generated piece within 0.6 m; heights from the ground), `addItem`/`updateItem`/`deleteItem`, `createHistory` (undo/redo), `blockLoad`/`blockLimit` (triangles per 64 m block, 1.3× the busiest generated one), `groundHit`/`pickAlongRay` |
+| `sanctuary/forge.js` | ✎ Edit map: `loadMapEdits` (every visit draws the saved edits), the fly camera, palette (pictures rendered from the pack), ghost preview, `TransformControls`, snap, undo, save, earlier saves. While open, the Sanctuary's loop calls `forge.frame(dt)` instead of moving the trainer |
+| `server/maps.js` | `/api/maps/sanctuary`: everyone reads, the owner saves (`validSanctuaryMap`: known models, inside 290 m, ≤ 2,000 each); `data/maps/sanctuary.json` + the 20 saves before in `data/maps/history/` |
 
 ### Movement model (shared idea for land and water)
 - **Pure stepping:** `stepX(entity, input, dt, world)` mutates the entity. `world` answers questions such as height at (x, z), water depth and solid at (x, z). Swap that `world` object in tests.
@@ -165,6 +168,7 @@ flowchart LR
   2. add its props in `planHabitats` and `buildHabitats`, with a sign;
   3. add a travel key in `sanctuary.js`.
 - **Tune movement:** change `MOVE` / `SWIM` in `player.js`. The tests in `tests/sanctuary.test.js` and `tests/reef.test.js` cover jump height, coyote time, sliding and tunnelling.
+- **The nature after an edit:** `nature.replacePlan(plan)` (via `world.natureReplace`) rebuilds the lookups, collisions, rocks and far cards and refills the near sets on the next frame; the habitats' trees stay separate (`addTrees`: drawn, not solid). A new placeable model: add it to the pack's manifest roles and `KIND_OF_ROLE`.
 - **New creature behaviour:** add a state to `stepCreature` (pure), then a new wheel action in `sanctuary.js` / `sanctuaryUI.js`.
 
 ## The Reef (underwater)

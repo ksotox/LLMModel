@@ -85,3 +85,22 @@ body.sanctuary-mode { overflow: hidden; }
 .settings-bind .keycap.capturing { outline: 2px solid #6ee7b7; }
 .settings-gear { font-size: 1rem; line-height: 1; }
 @media (max-width: 560px) { .settings-bind { grid-template-columns: 1fr 5.5rem 5.5rem; font-size: 0.85rem; } }
+
+/* ✎ Edit map (sanctuary/forge.js): the owner's map editor panel on the left. */
+.sanc.forging .sanc-help, .sanc.forging .sanc-plates, .sanc.forging .sanc-prompt, .sanc.forging .sanc-title { display: none; }
+.forge-panel { position: absolute; z-index: 12; top: calc(env(safe-area-inset-top, 0px) + 12px); left: calc(env(safe-area-inset-left, 0px) + 12px); bottom: 12px; width: 300px; max-width: calc(100% - 24px); overflow-y: auto; padding: 12px; border-radius: 14px; background: rgb(14 22 19 / 0.88); color: #f1f5f2; font-size: 0.82rem; user-select: none; display: flex; flex-direction: column; gap: 8px; }
+.forge-panel[hidden] { display: none; }
+.forge-head { display: flex; justify-content: space-between; align-items: center; font-size: 1rem; }
+.forge-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.forge-row p { margin: 0; }
+.forge-snap select, .forge-row select { max-width: 100%; }
+.forge-palette h3 { margin: 6px 0 4px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: #a7c4b5; }
+.forge-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.forge-piece { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; border: 1px solid rgb(255 255 255 / 0.12); border-radius: 8px; background: rgb(255 255 255 / 0.05); color: inherit; font: inherit; font-size: 0.62rem; line-height: 1.1; cursor: pointer; }
+.forge-piece canvas { width: 54px; height: 54px; }
+.forge-piece span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.forge-piece[aria-pressed="true"], .forge-tool[aria-pressed="true"] { outline: 2px solid #4ade80; background: rgb(74 222 128 / 0.18); }
+.forge-selected { padding: 8px; border-radius: 10px; background: rgb(29 78 216 / 0.25); }
+.forge-selected p { margin: 0 0 6px; }
+.forge-status { margin: 0; color: #d9f99d; }
+.forge-help { margin: 0; color: #a7c4b5; font-size: 0.72rem; }

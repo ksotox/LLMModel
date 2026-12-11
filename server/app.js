@@ -27,6 +27,7 @@ import { safeName, writeZip, zipSize } from './zip.js';
 import { formKey, speciesForCardName, speciesInfo } from './species.js';
 import { AiModels, aiModelsRouter } from './aiModels.js';
 import { scanLabelsRouter } from './scanLabels.js';
+import { mapsRouter } from './maps.js';
 import { CardDioramas, cardDioramasRouter } from './cardDioramas.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
@@ -654,6 +655,9 @@ export function createApp({
 
   // The owner's own scanner tests (photos with their cards marked), for npm run bench:scan.
   app.use('/api/scan-labels', scanLabelsRouter({ dataDir, isOwner: (req) => Boolean(req.user && store.getUser(req.user.id)?.is_owner) }));
+
+  // The owner's edits to the Sanctuary's map (✎ Edit map): everyone sees them, only the owner saves.
+  app.use('/api/maps', mapsRouter({ dataDir, isOwner: (req) => Boolean(req.user && store.getUser(req.user.id)?.is_owner) }));
 
   // Set completion: your sets, any set to browse, and one set's checklist.
   // ---- PokéBattles: 3D models and battle data from the cards ----
