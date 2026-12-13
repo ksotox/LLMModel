@@ -1306,6 +1306,8 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   let air = null;
   let woods = null;
   let nature = null; // the Sanctuary's stylized nature (sanctuary/nature.js)
+  let naturePlan = null; // its generated plan (the owner's map edits go on top: sanctuary/mapEdits.js)
+  let natureWet = null;
   let pathMat = null; // the dirt paths' surface (dressed in the photo soil on High and Standard)
   let natureReady = false;
   let trees = null;
@@ -1456,7 +1458,10 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     strips.receiveShadow = true;
     strips.renderOrder = 1;
     scene.add(strips);
-    nature = buildNature(planNature({ heightAt: groundAt, clear, paths: PATHS.lines }), { renderer, heightAt: groundAt, clear: grassClear, dark });
+    naturePlan = planNature({ heightAt: groundAt, clear, paths: PATHS.lines });
+    // Where nothing may stand, even placed by the owner's map editor: the lake and the lift's line and pads.
+    natureWet = (x, z, r = 0) => (lakeDistance(x, z) < LAKE.r * 1.6 + r && groundAt(x, z) < LAKE.level + 0.2) || liftLineDistance(x, z) < 3 + r || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r);
+    nature = buildNature(naturePlan, { renderer, heightAt: groundAt, clear: grassClear, dark });
     nature.group.visible = false;
     scene.add(nature.group);
     // Ready: its shaders built in the background first (they'd stall the frame it appeared in), then shown;
@@ -1634,6 +1639,15 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     setFocus(x, z) { if (!focus) focus = { x, z }; else { focus.x = x; focus.z = z; } },
     /** Draw stylized trees at these spots too ([{ model, x, y, z, scale, turn }]). */
     natureAddTrees: (items) => nature?.addTrees(items),
+    /** The generated nature plan (before the owner's map edits), and drawing an edited one instead. */
+    get natureBasePlan() { return naturePlan; },
+    natureReplace: (plan) => nature?.replacePlan(plan),
+    /** The nature plan drawn now (with the edits). */
+    get naturePlan() { return nature?.plan ?? naturePlan; },
+    /** Water, or the ski lift, within r of (x, z): nothing is placed there. */
+    natureWet: (x, z, r = 0) => Boolean(natureWet?.(x, z, r)),
+    /** One nature model as a group (the map editor's preview and pictures; null until loaded). */
+    natureModel: (name, opts) => nature?.modelGroup(name, opts) ?? null,
     /** Keep the sharp shadows round (x, y, z), moving the shadow camera in whole texels (no shimmer). */
     followSun(x, y, z) {
       const texel = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x;

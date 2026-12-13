@@ -228,13 +228,27 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
   let grassAt = null;
   let grassDirty = false; // new grass cells came in: write them on the next quiet frame
   let sinceGrass = 0; // frames since the grass was last written
-  const solid = solidIndex([...plan.trees, ...plan.rocks]);
-  let treeGrid = gridOf(plan.trees);
-  const plantGrid = gridOf(plan.plants);
-  const plantModels = [...new Set(plan.plants.map((it) => it.model))];
-  const stoneGrid = gridOf(plan.stones);
-  const stoneModels = [...new Set(plan.stones.map((it) => it.model))];
-  const small = new Set([...GRASS_MODELS, ...plantModels, ...stoneModels]); // (left out of the lake's mirror)
+  let extraTrees = []; // drawn only: the habitats' trees (they keep their own collision)
+  let solid;
+  let treeGrid;
+  let plantGrid;
+  let stoneGrid;
+  // Every model ever in the plan (never shrinks: a model edited away still has its sets emptied).
+  const plantModels = new Set();
+  const stoneModels = new Set();
+  const rockModels = new Set();
+  const small = new Set(GRASS_MODELS); // (left out of the lake's mirror)
+  /** The lookups worked out from the plan (again after an edit of the map). */
+  const index = () => {
+    solid = solidIndex([...plan.trees, ...plan.rocks]);
+    treeGrid = gridOf([...plan.trees, ...extraTrees]);
+    plantGrid = gridOf(plan.plants);
+    stoneGrid = gridOf(plan.stones);
+    for (const it of plan.plants) { plantModels.add(it.model); small.add(it.model); }
+    for (const it of plan.stones) { stoneModels.add(it.model); small.add(it.model); }
+    for (const it of plan.rocks) rockModels.add(it.model);
+  };
+  index();
   // The near ring the far cards fold away in (shared by every far card's shader).
   const nearRing = { centre: { value: new THREE.Vector2(1e9, 1e9) }, radius: { value: 0 } };
 
@@ -406,10 +420,20 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
     nearRing.radius.value = L.near;
   };
 
+  /** Rocks: all of them, always (in blocks: only those in view, or in the sun's shadow box, are drawn). */
+  const writeRocks = () => {
+    const rocks = new Map([...rockModels].map((model) => [model, []]));
+    for (const it of plan.rocks) rocks.get(it.model).push(it);
+    for (const [model, items] of rocks) {
+      const blocks = byBlock(items);
+      (parts[model] ?? []).forEach((part, k) => setFor(`${model}:${k}`, part, { shadows: true }).set(itemBlocks(blocks, part)));
+    }
+  };
+
   /** Every tree's far card, written once (and when trees are added): the near ones fold away on the GPU. */
   const writeFar = () => {
     const by = new Map();
-    for (const t of plan.trees) { if (!by.has(t.model)) by.set(t.model, []); by.get(t.model).push(t); }
+    for (const t of [...plan.trees, ...extraTrees]) { if (!by.has(t.model)) by.set(t.model, []); by.get(t.model).push(t); }
     for (const model of Object.keys(far)) {
       const list = by.get(model) ?? [];
       const f = far[model];
@@ -469,13 +493,7 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
       far[model] = { geometry: card, material, height: tree.height };
     }));
     if (disposed) return false;
-    // Rocks: all of them, always (in blocks: only those in view, or in the sun's shadow box, are drawn).
-    const rocks = new Map();
-    for (const it of plan.rocks) { if (!rocks.has(it.model)) rocks.set(it.model, []); rocks.get(it.model).push(it); }
-    for (const [model, items] of rocks) {
-      const blocks = byBlock(items);
-      (parts[model] ?? []).forEach((part, k) => setFor(`${model}:${k}`, part, { shadows: true }).set(itemBlocks(blocks, part)));
-    }
+    writeRocks();
     writeFar();
     treesAt = null;
     grassAt = null;
@@ -538,10 +556,48 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
     },
     /** More trees to draw (the habitats' own spots; they keep their own collision). */
     addTrees(items) {
-      plan.trees.push(...items);
-      treeGrid = gridOf(plan.trees);
+      extraTrees = [...extraTrees, ...items];
+      index();
       if (far) writeFar();
       treesAt = null;
+    },
+    /**
+     * Draw this plan instead ({ trees, plants, rocks, stones }: the map with the owner's edits,
+     * sanctuary/mapEdits.js): the lookups, collisions, rocks and far cards again, and the near sets on the
+     * next frame. A few milliseconds for the whole map.
+     */
+    replacePlan(next) {
+      plan = { trees: next.trees ?? [], plants: next.plants ?? [], rocks: next.rocks ?? [], stones: next.stones ?? [] };
+      index();
+      if (parts) writeRocks();
+      if (far) writeFar();
+      treesAt = null;
+    },
+    /** The plan drawn now (without the habitats' trees). */
+    get plan() { return plan; },
+    /**
+     * One model as a small group (instanced, like the sets, so the wind shader fits), for the map editor's
+     * preview and palette pictures. `ghost`: see-through copies of the materials (tint them via `materials`).
+     * null until the pack has loaded.
+     */
+    modelGroup(name, { ghost = false } = {}) {
+      if (!parts?.[name]) return null;
+      const group = new THREE.Group();
+      const materials = [];
+      for (const part of parts[name]) {
+        let material = part.material;
+        if (ghost) {
+          material = part.material.clone();
+          Object.assign(material, { transparent: true, opacity: 0.62, depthWrite: false });
+          materials.push(material);
+        }
+        const mesh = new THREE.InstancedMesh(part.geometry, material, 1);
+        mesh.setMatrixAt(0, part.local);
+        mesh.frustumCulled = false;
+        mesh.castShadow = !ghost;
+        group.add(mesh);
+      }
+      return { group, materials, dispose() { group.removeFromParent(); for (const m of group.children) m.dispose(); for (const m of materials) m.dispose(); } };
     },
     /** A trunk or a big rock within `pad` metres of (x, z)? (The trainer walks round them.) */
     solid: (x, z, pad = 0) => solid(x, z, pad),

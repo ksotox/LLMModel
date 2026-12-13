@@ -59,6 +59,11 @@ export const api = {
   lookup: (params) => request('GET', `/api/lookup${qs(params)}`),
   identify: (texts) => request('POST', '/api/identify', texts),
   identifyCodes: (lines) => request('POST', '/api/identify/codes', { lines }),
+  // The Sanctuary map's edits (✎ Edit map): everyone reads them, the owner saves.
+  sanctuaryMap: () => request('GET', '/api/maps/sanctuary'),
+  saveSanctuaryMap: (map) => request('PUT', '/api/maps/sanctuary', map),
+  sanctuaryMapVersions: () => request('GET', '/api/maps/sanctuary/versions'),
+  restoreSanctuaryMap: (version) => request('POST', `/api/maps/sanctuary/restore/${encodeURIComponent(version)}`),
 
   cards: (params = {}) => request('GET', `/api/cards${qs(params)}`).then((r) => r.cards),
   card: (id) => request('GET', `/api/cards/${id}`),

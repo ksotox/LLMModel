@@ -17,6 +17,7 @@ import { createFrameMeter, createGpuTimer } from '../battle/frameMeter.js';
 import { actionFor, GRASS_DENSITY, held, keyLabel, loadSettings, mouseTurn, VIEW_DISTANCE } from '../game/settings.js';
 import { createSettingsMenu } from '../game/settingsMenu.js';
 import { createAmbience } from '../ambience.js';
+import { createForge } from './forge.js';
 import { initSanctuaryUI, savedTrainer, savedTrainerModel } from './sanctuaryUI.js';
 import { trainerState } from './rig.js';
 import { buildTrainer } from './trainer.js';
@@ -400,7 +401,11 @@ function start3d(root, cards, world3d) {
       else if (action === 'ride') startRide(c);
     },
   });
-  const paused = () => ui.isOpen() || !cardModal.hidden || menu.isOpen();
+  // ✎ Edit map (forge.js): the owner's map editor. Everyone's visit draws the saved edits.
+  const forge = createForge({ THREE, el, renderer, scene, camera, world, settings: () => settings, touch, toast: (text) => toast(text) });
+  topBar.prepend(forge.button);
+  forge.load().catch((err) => console.warn('Sanctuary map edits unavailable (the generated map shows):', err?.message ?? err));
+  const paused = () => ui.isOpen() || !cardModal.hidden || menu.isOpen() || forge.active;
 
   // ---- input ----
   const keys = new Set();
@@ -558,6 +563,7 @@ function start3d(root, cards, world3d) {
   };
   const onKey = (e) => {
     if (e.target?.closest?.('input, select, textarea')) return;
+    if (forge.active) { if (e.type === 'keyup') keys.delete(e.code); return; } // (the editor has its own keys)
     if (e.type === 'keydown') {
       if (e.code === 'Escape') { ui.closeRadial(); cardModal.hidden = true; return; }
       if (paused()) return;
@@ -583,7 +589,7 @@ function start3d(root, cards, world3d) {
   const locked = () => document.pointerLockElement === renderer.domElement;
   const lockPointer = () => { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* not now */ } };
   const onDown = (e) => {
-    if (e.target !== renderer.domElement || locked()) return;
+    if (e.target !== renderer.domElement || locked() || forge.active) return;
     if (settings.mouse.look === 'lock' && e.pointerType === 'mouse' && !paused()) { lockPointer(); return; }
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     renderer.domElement.setPointerCapture(e.pointerId);
@@ -621,7 +627,7 @@ function start3d(root, cards, world3d) {
   let toastTimer = 0;
   const toast = (text) => { toastEl.textContent = text; toastEl.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.hidden = true; }, 1600); };
   const onUp = (e) => { if (drag?.id === e.pointerId) drag = null; };
-  const onWheel = (e) => { distance = Math.min(14, Math.max(3, distance + e.deltaY * 0.01)); e.preventDefault(); };
+  const onWheel = (e) => { if (forge.active) return; distance = Math.min(14, Math.max(3, distance + e.deltaY * 0.01)); e.preventDefault(); };
   const onBlur = () => keys.clear();
   window.addEventListener('keydown', onKey);
   window.addEventListener('keyup', onKey);
@@ -735,6 +741,20 @@ function start3d(root, cards, world3d) {
     const yaw = look.yaw;
     const pitch = look.pitch;
     readPad(dt);
+    // ✎ Edit map: the editor flies the camera; the trainer and the Pokémon wait where they are.
+    if (forge.active) {
+      forge.frame(dt);
+      world.followSun(camera.position.x, world.groundAt(camera.position.x, camera.position.z), camera.position.z);
+      habitats.update(t);
+      world.setFocus?.(camera.position.x, camera.position.z);
+      world.update(t);
+      if (meter.timingGpu) gpuTimer.begin();
+      renderer.info.reset();
+      world.render();
+      if (meter.timingGpu) gpuTimer.end();
+      cpuMs = performance.now() - cpuStart;
+      return;
+    }
     // (After a slow frame, at most 3 steps catch up: 6 would make the next frame slow too, and so on.)
     acc = Math.min(acc + dt, STEP * 3);
     while (acc >= STEP) {
@@ -1023,6 +1043,7 @@ function start3d(root, cards, world3d) {
     window.removeEventListener('keyup', onKey);
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('hashchange', leave);
+    forge.dispose();
     document.body.classList.remove('sanctuary-mode');
     habitats.dispose();
     dropFireLights();
@@ -1040,5 +1061,5 @@ function start3d(root, cards, world3d) {
   };
   window.addEventListener('hashchange', leave);
   // For the walkthrough test: where things are.
-  el.sanctuary = { player, creatures, plan, look, travel, camera, drawn: renderer.info.render, get trainerModel() { return trainer.hasModel; }, effects: world.effects, lift: { line: lift.line, stops: liftStops, start: startLift, get ride() { return ride; } }, riding: { start: startRide, end: endRide, get mount() { return mount; } } };
+  el.sanctuary = { forge: forge.test, openForge: () => forge.open(), get naturePlan() { return world.naturePlan; }, get natureShown() { return world.natureShown; }, player, creatures, plan, look, travel, camera, drawn: renderer.info.render, get trainerModel() { return trainer.hasModel; }, effects: world.effects, lift: { line: lift.line, stops: liftStops, start: startLift, get ride() { return ride; } }, riding: { start: startRide, end: endRide, get mount() { return mount; } } };
 }

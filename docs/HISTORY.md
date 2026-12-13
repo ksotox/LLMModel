@@ -1259,3 +1259,25 @@ check the real services with `npm run check:live`.
   height (about 70 cm with a 4K iPhone camera, 35 cm at 1080p); below that the finder's minimum size (1.2% of the view)
   drops them at 1×, and at 2× zoom the print is too small to read.
 
+
+## Phase 73: map editor plan (roadmap only)
+- `docs/ROADMAP.md` gains Workstream E, a Halo Forge-style map editor for the owner: E1 Sanctuary object editor
+  (stored edits over the generated map, owner-only routes, undo/redo, per-block budget), E2 battle arena editor,
+  E3 terrain, paths and water, E4 extras. Nothing built yet.
+
+## Phase 74: ✎ Edit map, the owner's Sanctuary map editor (roadmap E1)
+- Asked: a Halo Forge-style map editor for the Sanctuary, owner only.
+- **What's saved:** only the owner's changes on top of the generated nature (`public/js/sanctuary/mapEdits.js`):
+  removed pieces (model + spot, matched within 0.6 m) and added ones (`id`, model, x, z, size, turn); heights come
+  from the ground. `server/maps.js`: `/api/maps/sanctuary` (everyone reads, `canEdit` for the owner; the owner saves
+  with `baseVersion`, 409 when another window saved first), checked models/limits, `data/maps/sanctuary.json` plus
+  the 20 saves before in `data/maps/history/`, restore as a new save.
+- **The editor** (`forge.js`): a fly camera (right-drag look), a palette of the pack's trees, bushes, plants, rocks and
+  stones with pictures rendered from the models, a ghost preview (red when steep, wet, against a trunk or over the
+  block budget: 1.3× the busiest generated 64 m block), select by click (`pickAlongRay`), `TransformControls`
+  (1 move, 2 turn), Q/E, [ ], Delete, snap, undo/redo, Save, Discard, Earlier saves. Not on touch screens.
+- **Nature:** `nature.replacePlan()` rebuilds the lookups, collisions, rocks and far cards for an edited plan (the
+  habitats' trees stay drawn-only extras); `modelGroup()` for previews; `world.natureReplace`, `natureBasePlan`,
+  `natureWet`, `natureModel`. Every visit draws the saved edits.
+- Tests: `tests/mapEdits.test.js`, `tests/maps.test.js`; e2e places a pine, moves it, undoes and redoes, removes a
+  rock, saves, and finds both changes after the Sanctuary opens again. Screenshots `47-map-editor*.png`.
