@@ -803,7 +803,10 @@ try {
     // give every action in this step more time. A real GPU draws it many times a second.)
     page.setDefaultTimeout(180000);
     const forge = (fn, arg) => page.evaluate(fn, arg);
-    if (await page.getByLabel('Graphics quality').inputValue() === 'basic') await page.getByLabel('Graphics quality').selectOption('standard', { timeout: 120000 });
+    // (The editor needs the nature shown: Standard at least. The level goes back at the end of the step,
+    // or every later step would draw Standard frames in CI's software renderer.)
+    const levelBefore = await page.getByLabel('Graphics quality').inputValue();
+    if (levelBefore === 'basic') await page.getByLabel('Graphics quality').selectOption('standard', { timeout: 120000 });
     await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.natureShown, null, { timeout: 120000 });
     await page.getByRole('button', { name: '✎ Edit map' }).click();
     const panel = page.getByRole('complementary', { name: 'Map editor' });
@@ -881,6 +884,7 @@ try {
     await panel.getByRole('button', { name: '✕ Done' }).click();
     await panel.waitFor({ state: 'hidden' });
     removedRock = rock;
+    if (levelBefore !== await page.getByLabel('Graphics quality').inputValue()) await page.getByLabel('Graphics quality').selectOption(levelBefore, { timeout: 120000 });
     page.setDefaultTimeout(30000);
   }
 
