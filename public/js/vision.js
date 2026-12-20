@@ -15,8 +15,8 @@ export { CARD_W, warpCard } from './vision/warp.js';
 const WORK_EDGE = 900; // detection runs on a downscaled copy this big
 
 /** The photo's pixels, downscaled so its longer side is at most WORK_EDGE. */
-function workingCopy(img) {
-  const scale = Math.min(1, WORK_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+function workingCopy(img, edge = WORK_EDGE) {
+  const scale = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight));
   const W = Math.round(img.naturalWidth * scale);
   const H = Math.round(img.naturalHeight * scale);
   const canvas = document.createElement('canvas');
@@ -56,9 +56,31 @@ export function warmUpCardFinder() {
  * Find the cards in a photo. Returns quads (4 corners each, in image pixels, TL/TR/BR/BL),
  * in reading order. Empty when nothing card-shaped was found. Options go to detectQuads;
  * `inPage: true` (or a `debug` object) runs it on the page instead of the worker.
+ * A big photo where the usual pass finds only a few cards may be many cards laid out on a table (there
+ * the usual pass sees groups of cards, or nothing): it is looked at again for many small cards
+ * (MANY_CARDS), and that answer is kept when it finds a table's worth (6 or more). That second look
+ * takes about a second more, in the worker.
  */
-export async function findCards(img, { inPage = false, ...options } = {}) {
-  const image = workingCopy(img);
+export async function findCards(img, options = {}) {
+  const quads = await findOnce(img, options);
+  if (options.minArea !== undefined || options.workEdge !== undefined || !mayBeManyCards(img, quads)) return quads;
+  const many = await findOnce(img, { ...options, ...MANY_CARDS });
+  return many.length >= 6 && many.length > quads.length ? many : quads;
+}
+
+/** The settings for a photo of many small cards (each about half a percent of the photo or more). */
+export const MANY_CARDS = { minArea: 0.003, workEdge: 1600 };
+
+/** Whether a photo might hold many small cards: it's big (a phone photo, not a small picture), and
+ * the usual pass found 5 cards or fewer. */
+export function mayBeManyCards(img, quads) {
+  const w = img.naturalWidth ?? img.width;
+  const h = img.naturalHeight ?? img.height;
+  return Math.max(w, h) >= 1600 && quads.length <= 5;
+}
+
+async function findOnce(img, { inPage = false, workEdge = WORK_EDGE, ...options } = {}) {
+  const image = workingCopy(img, workEdge);
   const sx = img.naturalWidth / image.width;
   const sy = img.naturalHeight / image.height;
   const scale = (quads) => quads.map((q) => q.map((p) => ({ x: p.x * sx, y: p.y * sy })));

@@ -30,7 +30,7 @@ const labelNumber = (card) => card.tcgIds?.[0]?.match(/-(\d+)$/)?.[1] ?? null;
 const sameNumberAs = (truth, read) => Boolean(truth && read && Number(truth) === Number(String(read).replace(/\D/g, '')));
 
 /** Score one photo: detection against the labels, then reading each card that was found. */
-async function scorePhoto({ name, group, img, cards }, { read, tolerance, app }) {
+async function scorePhoto({ name, group, img, cards, noRead = false }, { read, tolerance, app }) {
   // Long main-thread tasks while finding (the finder runs in a worker; the page should stay smooth).
   const tasks = [];
   const observer = typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedEntryTypes?.includes('longtask')
@@ -50,7 +50,7 @@ async function scorePhoto({ name, group, img, cards }, { read, tolerance, app })
   const truths = cards.map((c) => c.corners);
   const { pairs, missed, extra } = matchQuads(truths, found.map((q) => q.map((p) => [p.x, p.y])), tolerance);
   const reads = [];
-  if (read) {
+  if (read && !noRead) {
     for (const p of pairs) {
       const r0 = performance.now();
       const { canvas } = await cutCard(img, found[p.found]);
@@ -130,7 +130,7 @@ export async function runBench({ sets, fileUrl, reference, read = true, syntheti
       progress(`${scene.name} (${i + 1}/${scenes.length})`);
       const { canvas, cards } = await drawScene(scene, faces, 1000 + i);
       const img = await asImage(canvas);
-      results.push(await scorePhoto({ name: scene.name, group: scene.group, img, cards }, { read, tolerance, app }));
+      results.push(await scorePhoto({ name: scene.name, group: scene.group, img, cards, noRead: scene.read === false }, { read, tolerance, app }));
     }
   }
   return results;

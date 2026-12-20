@@ -72,18 +72,18 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - `node:sqlite` is experimental: scripts pass `--disable-warning=ExperimentalWarning`.
 - PRs target `main` (CodeRabbit skips PRs to other branches).
 
-## Current state (2026-12-11)
-- `main` has PRs #1–#61. **Plan: `docs/ROADMAP.md`** (reading 93%; D planned; E1 done).
+## Current state (2026-12-20)
+- `main` has PRs #1–#62. **Plan: `docs/ROADMAP.md`** (reading 93%; D planned; E1 done; E2 part 1).
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
-- Not verified live: eBay Insights API, PokemonPriceTracker (owner's key).
+- Not verified live: eBay Insights API, PokemonPriceTracker.
 
 ## Open items / ideas
 - Japanese cards: `TcgClient({ lang: 'ja' })`, ids `ja:SV2a-100`; no pull chance or dataset/tcgcsv/PPT backups.
-- **Scan deck** (`#/scan`, `scan/`): hash, review, `scan_token`; HTTPS `POKEDEX_TLS_*`. Live: ~1024 px frames (`live.js`),
-  zoom, `?debug`. Touching cards: `vision/split.js`. Code reader (`scan/codes.js`) → `codes`: ≥2 agreeing reads, never
-  'high' alone. 30C = TCGdex `30th` + `30th-c` (Classic: original numbers, by name). Close-ups: review only.
-  Bulk: typed list `codeLookup.js`; set mode `scan/setMode.js` (`setHint` never 'high' alone; picture alone:
-  a hint); quick pass first; OCR pool.
+- **Scan deck** (`#/scan`, `scan/`): hash, review, `scan_token`; HTTPS `POKEDEX_TLS_*`. Live: ~1024 px frames
+  (`live.js`), zoom, `?debug`. Touching: `vision/split.js`; 50 on a table: 2nd look `MANY_CARDS`. Code reader
+  (`scan/codes.js`) → `codes`: ≥2 agreeing reads, never 'high' alone. 30C = TCGdex `30th` + `30th-c` (Classic: by
+  name). Close-ups: review only. Bulk: typed list `codeLookup.js`; set mode `scan/setMode.js` (`setHint` never
+  'high' alone; picture alone: a hint); quick pass first; OCR pool.
 - Variant suggestion (`printings.js`, `foil.js`): never auto-applied unless certain.
 - Set rarities: English only.
 - **PokéBattles** (`js/battle/`): `engine` and `realtime` are pure. Real-time has dodge jumps, air dashes, cast
