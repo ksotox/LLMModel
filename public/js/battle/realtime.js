@@ -160,8 +160,10 @@ function makeSide(data, side, start) {
 /**
  * A new battle. `a` and `b`: { battle, name, cardId, body? } as for the turn-based engine; `body`
  * ({ radius, height, speed, gravity }) sizes the fighter to its real build (default: a 1 m Pokémon).
+ * `obstacles`: a custom arena's trunks and rocks, [{ x, z, r, h }] (battle/arenaPieces.js): nobody walks
+ * through them and shots stop on them; one lower than `h` is cleared by a jump.
  */
-export function createRealtime(a, b, { rng = Math.random, seed = null, weather = 'clear', arena = 'meadow', mode = 'cpu', difficulty = 'normal' } = {}) {
+export function createRealtime(a, b, { rng = Math.random, seed = null, weather = 'clear', arena = 'meadow', mode = 'cpu', difficulty = 'normal', obstacles = [] } = {}) {
   const rules = ARENA_RULES[arena] ?? ARENA_RULES.meadow;
   const random = seed != null ? createRng(seed) : rng;
   const d = Math.min(3.2, rules.radius * 0.55);
@@ -170,6 +172,7 @@ export function createRealtime(a, b, { rng = Math.random, seed = null, weather =
     arena,
     rules,
     zone: rules.radius,
+    obstacles: obstacles.filter((o) => [o.x, o.z, o.r].every(Number.isFinite) && o.r > 0).map((o) => ({ x: o.x, z: o.z, r: o.r, h: o.h ?? Infinity })),
     weather,
     mode,
     difficulty: DIFFICULTY[difficulty] ? difficulty : 'normal',
@@ -464,6 +467,7 @@ function stepFighter(state, f, foe, intent, dt, events) {
       events.push({ type: 'ringout', side: f.side }, { type: 'ko', side: f.side });
     }
   }
+  bump(state, f);
   if (rushing && !f.out && !action.rushHit && Math.abs(foe.y - f.y) < 1.2) {
     const dx = f.x - beforeX;
     const dz = f.z - beforeZ;
@@ -476,6 +480,24 @@ function stepFighter(state, f, foe, intent, dt, events) {
     }
   }
 }
+
+/** A custom arena's trunks and rocks: a fighter overlapping one is pushed out (it slides round it). */
+function bump(state, f) {
+  for (const o of state.obstacles) {
+    if (f.y >= o.h) continue; // (jumped over a rock)
+    const dx = f.x - o.x;
+    const dz = f.z - o.z;
+    const d = len(dx, dz);
+    const min = o.r + f.radius;
+    if (d >= min) continue;
+    if (d < 1e-6) { f.x = o.x + min; continue; }
+    f.x = o.x + (dx / d) * min;
+    f.z = o.z + (dz / d) * min;
+  }
+}
+
+/** The obstacle a shot at (x, y, z) has run into, if any. */
+const blockedBy = (state, x, y, z) => state.obstacles.find((o) => y < o.h && len(x - o.x, z - o.z) < o.r + PROJECTILE_RADIUS * 0.5);
 
 function stepProjectiles(state, dt, events) {
   const keep = [];
@@ -490,7 +512,7 @@ function stepProjectiles(state, dt, events) {
       continue;
     }
     const outside = len(p.x, p.z) > (state.rules.wall ? state.zone + 0.2 : state.rules.radius + 4);
-    if (p.life <= 0 || outside) {
+    if (p.life <= 0 || outside || blockedBy(state, p.x, p.y, p.z)) {
       events.push({ type: 'burst', id: p.id, x: p.x, z: p.z, moveType: p.move.type, fizzle: true });
       continue;
     }
@@ -621,6 +643,22 @@ export function aiIntent(state, side) {
   const rr = len(me.x, me.z);
   if (rr > state.zone - 1.2) { mx -= me.x / rr * 1.5; mz -= me.z / rr * 1.5; brain.strafe *= -1; }
   if (r() < 0.08) brain.strafe *= -1;
+  // A trunk or rock just ahead: go round it, on the side it is already turning to.
+  const ml = len(mx, mz);
+  if (ml > 0.01) {
+    for (const o of state.obstacles) {
+      const ox = o.x - me.x;
+      const oz = o.z - me.z;
+      const ahead = (ox * mx + oz * mz) / ml;
+      if (ahead <= 0 || ahead > o.r + me.radius + 1.2) continue;
+      const side = (ox * mz - oz * mx) / ml; // which side of the path it is on
+      if (Math.abs(side) > o.r + me.radius + 0.2) continue;
+      const turn = side >= 0 ? -1 : 1;
+      mx += (-oz / (len(ox, oz) || 1)) * turn * 1.2;
+      mz += (ox / (len(ox, oz) || 1)) * turn * 1.2;
+      break;
+    }
+  }
   intent.move = { x: mx, z: mz };
   intent.jump = r() < 0.03;
   brain.plan = { ...intent, use: null, dodge: false, jump: false };
