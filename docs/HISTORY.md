@@ -1281,3 +1281,20 @@ check the real services with `npm run check:live`.
   `natureWet`, `natureModel`. Every visit draws the saved edits.
 - Tests: `tests/mapEdits.test.js`, `tests/maps.test.js`; e2e places a pine, moves it, undoes and redoes, removes a
   rock, saves, and finds both changes after the Sanctuary opens again. Screenshots `47-map-editor*.png`.
+
+## Phase 75: many cards on a table in one photo (and arena editor groundwork)
+- Asked: the owner photographed about 50 cards laid out on a table: how many does the scanner find? Keep at it
+  until 90% are found. Measured against 50 hand-checked outlines (IoU ≥ 0.75): **0 of 50 before, 46 of 50 (92%) after.**
+  (The usual pass looks for a card of at least 3% of the photo; each card there is about 0.5%.)
+- `findCards` (`public/js/vision.js`): when a big photo (≥ 1600 px) gives 5 cards or fewer, a second look with
+  `MANY_CARDS` (`minArea` 0.003, 1600 px working copy); kept when it finds 6 or more. About a second more, in the worker.
+- In that mode only (`detect.js`, `many`): gaps closed at the card's scale, not the photo's; `splitDoubles` cuts outlines
+  holding 2 or 3 cards (side by side, overlapping or stacked); neighbour guesses try steps of 1.02–1.34 cards and
+  ±3° (cards lie apart), skip bare table (`insideDetail`); `fitCardSize` refits every outline as a card of the usual
+  size, scored by `sideAcross`: edge strength across each side only (a structure tensor), so holo patterns and
+  pictures, which cross the sides, don't pull outlines off their cards. One-card photos are found exactly as before.
+- `bench:scan`: a `many-cards` group (2 synthetic tables of 50 cards, found only, not read) and its target; other groups
+  unchanged. The owner's photo stays off the public repo (put it in `data/scan-bench/` to measure it locally).
+- Arena editor (E2) part 1, groundwork: `battle/arenaPieces.js` (keep-clear rules for the battle line and camera,
+  obstacles from trunks and rocks), real-time fighters bump round obstacles and jump onto rocks, shots stop on them.
+  Tests: `tests/manyCards.test.js`, `tests/arenaPieces.test.js`.

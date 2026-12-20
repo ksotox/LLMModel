@@ -107,6 +107,7 @@ The owner's choices:
 - **Targets:**
   - synthetic detection recall ≥ 95%;
   - binder pages ≥ 8 of 9 cards;
+  - many cards on a table (the `many-cards` group, found only): ≥ 90% (2026-12-20: 78% at this strict corner tolerance; the owner's 50-card photo: 92% at IoU ≥ 0.75);
   - confident-wrong = 0;
   - no main-thread task over 100 ms while scanning.
 - **Baseline (M0, 2026-11-11, today's `vision.js` and `ocr.js`, mock catalog, headless Chromium):**

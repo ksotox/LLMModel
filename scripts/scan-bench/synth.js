@@ -188,6 +188,9 @@ export function sceneList() {
   // out), three touching in a row, and a pair on its own; on dark, wood and light tables.
   const touching = ['touching-pair', 'touching-row', 'touching-alone'];
   add('synthetic-touching', 6, (i) => ({ layout: touching[i % 3], bg: ['dark', 'wood', 'light'][Math.floor(i / 2) % 3], effects: i % 3 === 0 && i ? ['dim'] : [] }));
+  // Many small cards laid out on a table in rows (as the owner photographed 50 at once): uneven gaps,
+  // each card at its own small angle, some pairs touching. Found only, not read (50 reads take long).
+  add('many-cards', 2, (i) => ({ layout: 'table', bg: ['wood', 'dark'][i], effects: [], read: false }));
   return list;
 }
 
@@ -199,8 +202,9 @@ export async function drawScene(scene, faces, seed) {
   const { cv } = await loadOpenCV();
   const r = rng(seed);
   const portrait = scene.layout === 'binder';
-  const w = portrait ? 1200 : 1600;
-  const h = portrait ? 1600 : 1200;
+  const big = scene.layout === 'table'; // (a phone photo's size: the cards are small in it)
+  const w = portrait ? 1200 : big ? 2400 : 1600;
+  const h = portrait ? 1600 : big ? 1800 : 1200;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -232,6 +236,19 @@ export async function drawScene(scene, faces, seed) {
       const x0 = w / 2 - (step * (n - 1)) / 2 - (scene.layout === 'touching-pair' ? width * 0.6 : 0);
       for (let i = 0; i < n; i++) put(x0 + i * step * Math.cos(a), h / 2 + i * step * Math.sin(a), width, a, 0.004);
       if (scene.layout === 'touching-pair') put(x0 + (n - 1) * step + width * 1.08, h / 2 + (r() - 0.5) * 20, width, a + (r() - 0.5) * 0.05, 0.008);
+    } else if (scene.layout === 'table') {
+      // 5 rows of 10; a card about 0.9% of the photo, gaps of 2–25% of a card.
+      const width = w * 0.068;
+      const hgt = width / CARD_ASPECT;
+      let y = h * 0.1 + hgt / 2;
+      for (let row = 0; row < 5; row++) {
+        let x = w * 0.07 + width / 2;
+        for (let col = 0; col < 10; col++) {
+          put(x, y + (r() - 0.5) * hgt * 0.08, width, (r() - 0.5) * 0.1, 0.006);
+          x += width * (1.02 + r() * 0.23);
+        }
+        y += hgt * (1.06 + r() * 0.12);
+      }
     } else {
       const width = w * (0.2 + r() * 0.04);
       for (let i = 0; i < 3; i++) put(w * (0.2 + i * 0.3) + (r() - 0.5) * 30, h / 2 + (r() - 0.5) * 60, width, (r() - 0.5) * 0.25, 0.015);
