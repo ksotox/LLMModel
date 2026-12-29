@@ -559,7 +559,7 @@ try {
   await page.getByLabel('Weather').selectOption({ label: 'Rain' });
   await page.locator('.bt-place-about', { hasText: 'A stone coliseum' }).waitFor();
   await page.locator('.bt-place-about', { hasText: 'Rain: Water attacks deal 50% more damage' }).waitFor();
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('pokedex.battleArena'))), { environment: 'league', weather: 'rain', style: 'turns', difficulty: 'normal' });
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('pokedex.battleArena'))), { environment: 'league', custom: null, weather: 'rain', style: 'turns', difficulty: 'normal' });
   await page.getByRole('button', { name: '⚔ Battle!' }).click();
   await page.locator('.card-info-panel.slot-0.in').waitFor({ timeout: 90000 });
   await page.getByRole('button', { name: 'Skip intro ⏭' }).click();
@@ -638,6 +638,71 @@ try {
   await page.getByRole('button', { name: 'Choose both again' }).click();
   await page.getByRole('heading', { name: 'PokéBattles' }).waitFor();
   await page.evaluate(() => localStorage.removeItem('pokedex.battleArena'));
+
+  step('PokéBattles ✎ arena editor: make an arena, place a tree beside the field, save, battle in it');
+  {
+    // (A Standard frame takes seconds in CI's software renderer, and clicks wait for one.)
+    page.setDefaultTimeout(180000);
+    const ed = (fn, arg) => page.evaluate(fn, arg);
+    await page.locator('.bt-new-arena').click();
+    await page.getByLabel('Arena name').fill('Rock Garden');
+    await page.getByLabel('Start from').selectOption({ label: 'League Stadium' });
+    await page.getByRole('button', { name: 'Start building' }).click();
+    await page.locator('.arena-forge[data-ready="true"]').waitFor({ timeout: 180000 });
+    assert.ok(await page.locator('.topbar').isHidden(), 'the arena fills the window');
+    const panel = page.getByRole('complementary', { name: 'Arena editor' });
+    await panel.waitFor();
+    const hook = 'document.querySelector(".arena-forge").arenaEditor';
+    // The battle line and the camera's view are kept clear; beside the field is fine.
+    assert.match(await ed((h) => eval(h).forge.problem('Pine_1', 0, 0), hook), /battle line/);
+    assert.match(await ed((h) => eval(h).forge.problem('Pine_1', -7, 10), hook), /camera/);
+    assert.match(await ed((h) => eval(h).forge.problem('Pine_1', 25, 0), hook), /Outside the arena/);
+    assert.equal(await ed((h) => eval(h).forge.problem('Pine_1', 4, 4), hook), null);
+    await ed((h) => eval(h).forge.lookFrom(12, 12, 9, 3, 3), hook);
+    await page.waitForTimeout(600);
+    await page.waitForFunction((h) => eval(h).forge.thumbsLeft === 0, hook, { timeout: 300000 });
+    await page.locator('.forge-piece[data-model="Pine_1"]').click();
+    const screen = (x, z) => ed(([h, a, b]) => eval(h).forge.screenOf(a, b), [hook, x, z]);
+    // A click on the battle line places nothing; beside the field it does.
+    let at = await screen(0, 0);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForTimeout(400);
+    assert.equal(await ed((h) => eval(h).forge.doc.added.length, hook), 0, 'nothing on the battle line');
+    at = await screen(4, 4);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.click(at.x, at.y);
+    await page.waitForFunction((h) => eval(h).forge.doc.added.length === 1, hook, { timeout: 10000 });
+    const beside = await screen(5.5, 2.5);
+    await page.mouse.move(beside.x, beside.y); // (the next one's preview)
+    await page.waitForTimeout(600);
+    await shot('48-arena-editor');
+    await panel.getByRole('button', { name: 'Save' }).click();
+    await page.locator('.toast', { hasText: 'Arena saved' }).waitFor();
+    const saved = await ed(() => fetch('/api/maps/arenas/rock-garden').then((r) => r.json()));
+    assert.equal(saved.arena.base, 'league');
+    assert.equal(saved.arena.added.length, 1);
+    assert.equal(await ed((h) => eval(h).id, hook), 'rock-garden');
+    await panel.getByRole('button', { name: '✕ Done' }).click();
+    await page.getByRole('heading', { name: 'PokéBattles' }).waitFor();
+    page.setDefaultTimeout(30000);
+
+    // It's listed under "Your arenas"; a real-time battle there has the pine as an obstacle.
+    await page.locator('.bt-tile', { hasText: 'Voltorb' }).first().click();
+    await page.locator('.bt-tile', { hasText: 'Linoone' }).click();
+    await page.locator('.bt-slot .bt-ok').nth(1).waitFor();
+    await page.getByRole('button', { name: 'Real-time' }).click();
+    await page.getByLabel('Arena').selectOption({ label: 'Rock Garden' });
+    await page.locator('.bt-place-about', { hasText: 'Rock Garden: League Stadium with 1 piece' }).waitFor();
+    assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('pokedex.battleArena')).custom), 'rock-garden');
+    await page.getByRole('button', { name: '⚔ Battle!' }).click();
+    await page.getByRole('button', { name: 'Skip intro ⏭' }).click();
+    await page.locator('.rt-move').first().waitFor({ timeout: 90000 });
+    assert.equal(await page.locator('.stage-frame').getAttribute('data-obstacles'), '1', 'the pine is in the way');
+    await page.getByRole('button', { name: '← Back' }).click();
+    await page.getByRole('heading', { name: 'PokéBattles' }).waitFor();
+    await page.evaluate(() => localStorage.removeItem('pokedex.battleArena'));
+  }
 
   step('Sanctuary: walk your trainer among your Pokémon; follow, pet, card, and off to a battle');
   // The camera follows the mouse once you press a key (⚙ → Mouse); the clicks below need the cursor, so

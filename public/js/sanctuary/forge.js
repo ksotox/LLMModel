@@ -6,10 +6,13 @@
 // server/maps.js). Only the owner gets the button (the server says who may edit, and refuses anyone else's
 // save); touch screens get none, but show the edited map like everyone.
 //
-// createForge(kit) → { button, load(), open(), close(), active, frame(dt), dispose(), test }
+// createForge(kit) → { button, load(), open(), close(), active, frame(dt), edit(changes), dispose(), test }
 //   load(): fetch the saved edits and draw them (every visit, for everyone).
 //   frame(dt): while open, the fly camera, the preview and the live nature (the Sanctuary's loop calls it
 //   instead of moving the trainer).
+//
+// The same editor makes custom battle arenas (battle/arenaEditor.js): kit.store says where the document
+// comes from and goes, how far out pieces may go, and any rule of its own (sanctuaryStore is the default).
 
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { api } from '../api.js';
@@ -55,8 +58,24 @@ export async function loadMapEdits() {
   return { map: saved.map ?? emptyMap(), canEdit: Boolean(saved.canEdit), roles: manifest?.roles ?? {}, triangles: manifest?.triangles ?? {} };
 }
 
-export function createForge({ THREE, el, renderer, scene, camera, world, settings, touch, toast }) {
+/** Where the Sanctuary's map edits come from and go (createForge's default store). */
+export function sanctuaryStore() {
+  return {
+    title: '✎ Edit map',
+    load: loadMapEdits,
+    save: (doc) => api.saveSanctuaryMap({ baseVersion: doc.version, removed: doc.removed, added: doc.added }),
+    versions: () => api.sanctuaryMapVersions(),
+    restore: (v) => api.restoreSanctuaryMap(v),
+    radius: MAP_LIMITS.radius,
+    flyRadius: 300,
+    savedToast: 'Map saved: everyone sees it now',
+    notShown: 'Switch Graphics to Standard or High to edit the map',
+  };
+}
+
+export function createForge({ THREE, el, renderer, scene, camera, world, settings, touch, toast, store = sanctuaryStore() }) {
   let data = null; // { map, canEdit, roles, triangles }
+  const budget = store.budget ?? null; // triangles for all the pieces together (else: per land block)
   let models = new Map(); // placeable model → role
   let history = null;
   let saved = emptyMap(); // what the server has
@@ -81,7 +100,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   const raycaster = new THREE.Raycaster();
 
   // ---- the panel ----
-  const button = h('button.btn.small', { type: 'button', hidden: true, onclick: () => open() }, '✎ Edit map');
+  const button = h('button.btn.small', { type: 'button', hidden: true, onclick: () => open() }, store.title);
   const status = h('p.forge-status');
   const selectBtn = h('button.btn.small.forge-tool', { type: 'button', 'aria-pressed': 'true', onclick: () => choose(null) }, '⬚ Select');
   const snapSel = h('select', { 'aria-label': 'Snap to grid', onchange: () => { snap = Number(snapSel.value); applySnap(); } },
@@ -104,14 +123,15 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   const versionsSel = h('select', { 'aria-label': 'Earlier saves' }, h('option', { value: '' }, 'Earlier saves…'));
   const restoreBtn = h('button.btn.small', { type: 'button', onclick: () => restore() }, 'Go back to it');
   const help = h('p.forge-help');
-  const panel = h('aside.forge-panel', { hidden: true, 'aria-label': 'Map editor' },
-    h('div.forge-head', h('strong', '✎ Edit map'), h('button.btn.small', { type: 'button', onclick: () => close() }, '✕ Done')),
+  const panel = h('aside.forge-panel', { hidden: true, 'aria-label': store.label ?? 'Map editor' },
+    h('div.forge-head', h('strong', store.title), h('button.btn.small', { type: 'button', onclick: () => close() }, '✕ Done')),
+    store.extra ?? null, // (the arena editor's name and base)
     h('div.forge-row', undoBtn, redoBtn, saveBtn, discardBtn),
     status,
     selBox,
     h('div.forge-row', selectBtn, h('label.forge-snap', 'Snap ', snapSel)),
     palette,
-    h('div.forge-row', versionsSel, restoreBtn),
+    store.versions ? h('div.forge-row', versionsSel, restoreBtn) : null,
     help);
   el.append(panel);
 
@@ -164,10 +184,11 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     if (!history) return;
     const n = changeCount(history.current);
     const at = ghostAt ?? (selected ? selected.item : null);
-    const full = at && Number.isFinite(limit) ? Math.round(((load.get(blockKey(at.x, at.z)) ?? 0) / limit) * 100) : null;
+    const full = budget ? Math.round((totalTriangles(history.current) / budget) * 100)
+      : at && Number.isFinite(limit) ? Math.round(((load.get(blockKey(at.x, at.z)) ?? 0) / limit) * 100) : null;
     status.textContent = [
-      `${n} change${n === 1 ? '' : 's'}`,
-      full == null ? null : `this area ${full}% full`,
+      budget ? `${history.current.added.length} piece${history.current.added.length === 1 ? '' : 's'}` : `${n} change${n === 1 ? '' : 's'}`,
+      full == null ? null : budget ? `${full}% of the detail a battle allows` : `this area ${full}% full`,
       history.dirty ? 'not saved yet' : 'saved',
       skipped ? `${skipped} older change${skipped === 1 ? '' : 's'} no longer match (the forest moved in an update)` : null,
     ].filter(Boolean).join(' · ');
@@ -175,15 +196,17 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     redoBtn.disabled = !history.canRedo;
     saveBtn.disabled = !history.dirty;
     discardBtn.disabled = !history.dirty;
+    store.onChange?.(history.current, history.dirty);
   };
+  const totalTriangles = (doc, extra = 0) => doc.added.reduce((t, a) => t + (data.triangles[a.model] ?? 0), extra);
 
   // ---- loading: everyone sees the owner's map ----
   const load_ = async () => {
-    data = await loadMapEdits();
+    data = await store.load();
     models = placeable(data.roles);
     saved = data.map;
     history = createHistory(saved);
-    if (changeCount(saved)) {
+    if (changeCount(saved) || store.extra) {
       draw();
       world.natureReplace(plan);
       pendingDraw = false;
@@ -277,13 +300,19 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   /** Why a piece can't go at (x, z), or null. */
   const problemAt = (model, x, z, scale, ignore = null) => {
     const kind = kindOf(model, models);
-    if (Math.hypot(x, z) > MAP_LIMITS.radius) return 'Outside the map';
+    if (Math.hypot(x, z) > store.radius) return store.outside ?? 'Outside the map';
+    const own = store.problem?.(model, x, z, scale);
+    if (own) return own;
     const trunk = (TRUNK[model] ?? 0) * scale;
     if (world.natureWet(x, z, trunk)) return 'Not in the lake or on the ski lift';
     if (kind === 'trees' || kind === 'rocks') {
       const g = world.groundAt;
       if (Math.hypot(g(x + 1, z) - g(x - 1, z), g(x, z + 1) - g(x, z - 1)) / 2 > MAX_SLOPE) return 'Too steep here';
       if (trunk && !ignore && world.natureSolid(x, z, trunk)) return 'Too close to a trunk or rock';
+    }
+    if (budget) {
+      if (!ignore && history.current.added.length >= (store.maxPieces ?? Infinity)) return 'No more pieces fit in a battle';
+      return !ignore && totalTriangles(history.current, data.triangles[model] ?? 0) > budget ? 'Too much detail for a battle (more would slow phones down)' : null;
     }
     const k = blockKey(x, z);
     const extra = ignore && blockKey(ignore.x, ignore.z) === k ? 0 : (data.triangles[model] ?? 0);
@@ -358,10 +387,10 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     if (!history.dirty) return;
     saveBtn.disabled = true;
     try {
-      const { map } = await api.saveSanctuaryMap({ baseVersion: saved.version, removed: history.current.removed, added: history.current.added });
+      const { map } = await store.save({ ...history.current, version: saved.version });
       saved = map;
       history.markSaved(map);
-      toast('Map saved: everyone sees it now');
+      toast(store.savedToast);
       loadVersions();
     } catch (err) {
       toast(err.message || 'The map couldn’t be saved');
@@ -376,8 +405,9 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     showStatus();
   };
   const loadVersions = async () => {
+    if (!store.versions) return;
     try {
-      const { versions } = await api.sanctuaryMapVersions();
+      const { versions } = await store.versions();
       versionsSel.replaceChildren(h('option', { value: '' }, versions.length ? 'Earlier saves…' : 'No earlier saves yet'),
         ...versions.map((v) => h('option', { value: String(v.version) },
           `Save ${v.version} · ${v.savedAt ? new Date(v.savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''} · ${v.changes} change${v.changes === 1 ? '' : 's'}`)));
@@ -388,7 +418,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     if (!v) { toast('Choose an earlier save first'); return; }
     if (history.dirty && !confirm('Go back to that save? Your unsaved changes are lost.')) return;
     try {
-      const { map } = await api.restoreSanctuaryMap(v);
+      const { map } = await store.restore(v);
       saved = map;
       select(null);
       history.reset(map);
@@ -404,12 +434,12 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   // ---- opening and closing ----
   const open = () => {
     if (active || !data?.canEdit) return;
-    if (!world.natureShown) { toast('Switch Graphics to Standard or High to edit the map'); return; }
+    if (!world.natureShown) { toast(store.notShown ?? 'The pieces are still loading: try again in a moment'); return; }
     active = true;
     el.classList.add('forging');
     panel.hidden = false;
     if (document.pointerLockElement) document.exitPointerLock?.();
-    limit = blockLimit(world.natureBasePlan, data.triangles);
+    limit = budget ? Infinity : blockLimit(world.natureBasePlan, data.triangles);
     if (!plan) draw();
     // The fly camera starts where the view is, a little higher, looking down at the ground ahead.
     const dir = camera.getWorldDirection(new THREE.Vector3());
@@ -437,6 +467,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     lookDrag = null;
     el.classList.remove('forging');
     panel.hidden = true;
+    store.onClose?.();
   };
   const showHelp = () => {
     const b = settings().bindings;
@@ -539,7 +570,8 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     fly.z += (-Math.cos(fly.yaw) * f - Math.sin(fly.yaw) * r) * speed;
     fly.y += u * speed;
     const d = Math.hypot(fly.x, fly.z);
-    if (d > 300) { fly.x *= 300 / d; fly.z *= 300 / d; }
+    const far = store.flyRadius ?? store.radius + 30;
+    if (d > far) { fly.x *= far / d; fly.z *= far / d; }
     fly.y = Math.min(260, Math.max(world.groundAt(fly.x, fly.z) + 1.5, fly.y));
     aim();
     if (pendingDraw) { pendingDraw = false; world.natureReplace(plan); }
@@ -572,6 +604,12 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     close,
     get active() { return active; },
     frame,
+    /** Change the document's own fields (the arena's name): an undoable edit like the rest. */
+    edit(changes) {
+      if (history && Object.keys(changes).some((k) => history.current[k] !== changes[k])) change({ ...history.current, ...changes });
+    },
+    /** Whether there are changes not saved yet. */
+    get dirty() { return Boolean(history?.dirty); },
     dispose() {
       for (const off of cleanup) off();
       ghost?.dispose();

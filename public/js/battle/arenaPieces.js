@@ -48,6 +48,19 @@ export function keepClear(x, z, r = 0) {
 /** Whether a base arena can have pieces (the Reef, under the sea, can't yet). */
 export const editableBase = (base) => Object.hasOwn(ARENA_BASES, base);
 
+/** How much ground a piece covers (m): its trunk for trees and rocks, a little for the rest. */
+export const pieceFootprint = (model, scale) => Math.max(0.15, (TRUNK[model] ?? 0.25) * scale);
+
+/**
+ * Why a piece can't stand at (x, z) in an arena on `base` (null: it can). The editor shows it and the
+ * server (server/maps.js) refuses a save with it, so the two always agree.
+ */
+export function arenaProblem(base, x, z, model, scale = 1) {
+  if (!editableBase(base)) return 'This arena can’t have pieces yet';
+  if (!(Math.hypot(x, z) <= ARENA_BASES[base].radius)) return 'Outside the arena';
+  return keepClear(x, z, pieceFootprint(model, scale));
+}
+
 /**
  * The pieces a real-time battle bumps into: circles { x, z, r, h } for tree trunks (any height: they
  * stop everything) and rocks (low: a jump clears them), only those reaching into the field. Plants,

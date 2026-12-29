@@ -37,14 +37,17 @@ export const DIFFICULTIES = [
 const KEY = 'pokedex.battleArena';
 const known = (list, id, fallback) => (list.some((x) => x.id === id) ? id : fallback);
 
+const CUSTOM_ID = /^[a-z0-9][a-z0-9-]{0,47}$/; // (battle/arenaPieces.js ARENA_ID)
+
 const clean = (a) => ({
   environment: known(ENVIRONMENTS, a?.environment, 'meadow'),
+  custom: typeof a?.custom === 'string' && CUSTOM_ID.test(a.custom) ? a.custom : null, // one of the owner's arenas (on `environment`)
   weather: known(WEATHERS, a?.weather, 'clear'),
   style: known(STYLES, a?.style, 'turns'),
   difficulty: known(DIFFICULTIES, a?.difficulty, 'normal'),
 });
 
-/** The choices made last time: { environment, weather, style, difficulty }. */
+/** The choices made last time: { environment, custom, weather, style, difficulty }. */
 export function savedArena(storage = globalThis.localStorage) {
   let saved = {};
   try { saved = JSON.parse(storage?.getItem(KEY) ?? '{}') ?? {}; } catch { /* nothing saved, or storage unavailable */ }

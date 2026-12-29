@@ -168,7 +168,7 @@ export class BattleStage {
    * @param {HTMLElement} host  element to draw into (gets a canvas and an overlay layer)
    * @param {{mode?: 'battle'|'showcase', dark?: boolean}} options
    */
-  constructor(host, { mode = 'battle', dark = false, environment = 'meadow', weather = 'clear' } = {}) {
+  constructor(host, { mode = 'battle', dark = false, environment = 'meadow', weather = 'clear', arena = null } = {}) {
     this.host = host;
     this.mode = mode;
     this.slots = [null, null];
@@ -215,13 +215,14 @@ export class BattleStage {
       this.camBase = new THREE.Vector3(-4.4, 2.3, 6.4);
       this.camLook = new THREE.Vector3(0.7, 1.45, -1.6);
     }
+    this.freeCamera = false; // true: something else moves the camera (the arena editor's fly camera)
     this.dolly = 1; // how much further back the battle camera stands in a narrow window
     this.inset = 0; // height (px) of the controls laid over the bottom of the stage
     this.insetTarget = 0;
     this.#fitCamera(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight)); // before the world is built around it
 
     // The world: physical sky and sun, sky lighting, soft shadows, grass field, arena, trees, haze.
-    this.world = buildWorld({ scene: this.scene, renderer: this.renderer, camera: this.camera, dark, mode, environment, weather, quality: markLoad(preferredQuality(this.renderer)) });
+    this.world = buildWorld({ scene: this.scene, renderer: this.renderer, camera: this.camera, dark, mode, environment, weather, arena, quality: markLoad(preferredQuality(this.renderer)) });
     // Fewer pixels when frames are slow; and once it has drawn for a while, the load counts as safe.
     this.perf = createPerf(this.renderer, () => this.world.pixelTop, this.world.effects);
     this.loadTimer = setTimeout(clearLoad, 12000);
@@ -266,7 +267,7 @@ export class BattleStage {
    */
   #fitCamera(w, h) {
     this.camera.aspect = w / h;
-    if (this.camBase) {
+    if (this.camBase && !this.freeCamera) {
       const need = FRAME_HALF_WIDTH / this.camera.aspect; // tan(half the vertical angle) that shows both sides
       const half = Math.min(Math.max(need, Math.tan(THREE.MathUtils.degToRad(23))), Math.tan(THREE.MathUtils.degToRad(36)));
       this.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(half));
@@ -329,7 +330,7 @@ export class BattleStage {
       this.inset += (this.insetTarget - this.inset) * (this.calm || this.skipping ? 1 : Math.min(1, dt * 5));
       this.#fitCamera(Math.max(1, this.host.clientWidth), Math.max(1, this.host.clientHeight));
     }
-    if (this.camBase) {
+    if (this.camBase && !this.freeCamera) {
       const t = now / 1000;
       this.shakeAmount = this.shakeAmount < 0.004 ? 0 : this.shakeAmount * 0.88 ** (dt * 60);
       const k = this.shakeAmount;

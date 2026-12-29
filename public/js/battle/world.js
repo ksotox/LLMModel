@@ -11,7 +11,7 @@
 
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildStadium, lookFor, starField } from './stadiums.js';
+import { beachHeight, buildStadium, lookFor, starField } from './stadiums.js';
 import { addSurfaceDepth, contactShadows, contactTexture, leafCards, leafClusterTexture, needleClusterTexture, skirtGeometry, skyEnvironment } from './surface.js';
 import { barkTexture } from './wood.js';
 
@@ -21,6 +21,7 @@ import { addCaustics, buildReef } from '../reef/reef.js';
 import { createEffects, MIRROR_GLSL, planarMirror } from './postfx.js';
 import { buildNature } from '../sanctuary/nature.js';
 import { planNature } from '../sanctuary/natureLayout.js';
+import { applyEdits } from '../sanctuary/mapEdits.js';
 import { HABITATS } from '../sanctuary/zoo.js';
 import { buildPaths, WIDTH as PATH_WIDTH } from '../sanctuary/paths.js';
 import { addGroundLayers, hdScenery } from './hdScenery.js';
@@ -1235,7 +1236,7 @@ function reefWorld({ scene, renderer, camera, mode, quality }) {
 /**
  * Build the world into `scene`. Returns { sun, update(seconds), setQuality(q), render(), resize(w,h), dispose() }.
  */
-export function buildWorld({ scene, renderer, camera, dark = false, mode = 'battle', quality = 'high', environment = 'meadow', weather = 'clear' }) {
+export function buildWorld({ scene, renderer, camera, dark = false, mode = 'battle', quality = 'high', environment = 'meadow', weather = 'clear', arena = null }) {
   if (environment === 'reef') return reefWorld({ scene, renderer, camera, mode, quality });
   const look = lookFor(environment, dark); // null: the meadow
   const wx = WEATHER_LOOK[weather] ?? WEATHER_LOOK.clear;
@@ -1520,6 +1521,26 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   scene.add(air.points);
   } // the meadow
 
+  // The ground's height where things stand on it: the meadow's land, the beach's sand, a stadium's floor.
+  const groundHeight = !look ? (x, z) => meshHeight(x, z, terrainSegments())
+    : environment === 'beach' ? (x, z) => beachHeight(x, z, fieldR) : () => 0;
+  // A custom arena's pieces (the arena editor, roadmap E2: battle/arenaPieces.js), drawn with the
+  // Sanctuary's nature pack on every graphics level (trunks and rocks are obstacles in real-time
+  // battles, so they must always show). arena: { added, roles } (the pieces, the pack's manifest roles).
+  const arenaNature = Boolean(arena && mode === 'battle');
+  if (arenaNature) {
+    naturePlan = { trees: [], plants: [], rocks: [], stones: [] };
+    const { plan } = applyEdits(naturePlan, { removed: [], added: arena.added ?? [] }, { groundAt: groundHeight, roles: arena.roles ?? {} });
+    nature = buildNature(plan, { renderer, heightAt: groundHeight, clear: () => true, dark }); // (no grass clumps)
+    nature.group.visible = false;
+    scene.add(nature.group);
+    nature.ready.then((ok) => {
+      if (!ok) return;
+      natureReady = true;
+      if (current) showNature();
+    });
+  }
+
   // Every painted solid surface gets a normal map worked out from its own texture, and the sky lights
   // the scene (an environment map baked from the sky dome): off on "Basic".
   contacts.finish();
@@ -1551,6 +1572,11 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   /** The nature's own switches for the level now: shown (High, Standard) or the procedural woods (Basic). */
   const showNature = () => {
     if (!nature || !current) return;
+    if (arenaNature) {
+      nature.group.visible = natureReady;
+      if (natureReady) nature.setLevel(current === 'high' ? 'high' : 'standard', { grass: 0 });
+      return;
+    }
     const dressed = natureReady && current !== 'basic';
     nature.group.visible = dressed;
     woods.visible = !dressed;
@@ -1592,6 +1618,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
       });
     }
     scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); // shadows / lighting changes recompile
+    showNature();
     if (!grass) return; // a stadium: no meadow to thin out
     grass.mesh.visible = !basic;
     // The reference's desktop / phone counts; a field that follows you is spread evenly, so it keeps more.
@@ -1603,7 +1630,6 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     air.points.visible = !basic;
     air.points.geometry.setDrawRange(0, high ? 600 : 250);
     flowers.count = high ? 3000 : basic ? 0 : 1000;
-    showNature();
     for (const kind of woods.children) {
       kind.userData.max ??= kind.count;
       kind.count = high ? kind.userData.max : Math.round(kind.userData.max * (basic ? 0.25 : 0.5));
@@ -1634,7 +1660,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     /** Whether the stylized nature is showing (High or Standard, files loaded). */
     get natureShown() { return Boolean(nature?.group.visible); },
     /** The ground's height as its mesh draws it (for setting things on it). */
-    groundAt: (x, z) => meshHeight(x, z, terrainSegments()),
+    groundAt: groundHeight,
     /** Where the player is: the nature fills in round it (not round the camera, which swings about). */
     setFocus(x, z) { if (!focus) focus = { x, z }; else { focus.x = x; focus.z = z; } },
     /** Draw stylized trees at these spots too ([{ model, x, y, z, scale, turn }]). */

@@ -9,6 +9,9 @@ import { createControls, joystick, toWorld } from './battle/controls.js';
 import { between, createRealtime, dodgeJumpReady, step as stepRealtime, STEP, TIME_LIMIT } from './battle/realtime.js';
 import { act, attackCost, cpuChoice, createBattle, damageFor, expectedDamage, makeFighter, MAX_ENERGY } from './battle/engine.js';
 import { clear, h, toast } from './ui.js';
+import { api } from './api.js';
+import { arenaObstacles } from './battle/arenaPieces.js';
+import { placeable } from './sanctuary/mapEdits.js';
 import { BATTLE_SIZES, battleBody, battleScale, bodyPlan, sizedSpecies } from './creature/body.js';
 import { savedTrainer, savedTrainerModel, TRAINER_PRESETS } from './sanctuary/sanctuaryUI.js';
 
@@ -79,17 +82,46 @@ function hasWebGL() {
 }
 
 /** The two pickers on the setup screen: the place and the weather, each with a line saying what it is. */
+// The owner's custom arenas (the arena editor, battle/arenaEditor.js): listed on the setup screen for
+// everyone, and their pieces loaded when a battle starts in one.
+let customArenas = { arenas: [], canEdit: false };
+async function loadCustomArenas() {
+  try { customArenas = await api.arenas(); } catch { customArenas = { arenas: [], canEdit: false }; }
+  if (arena.custom && !customArenas.arenas.some((a) => a.id === arena.custom)) arena = saveArena({ ...arena, custom: null }); // (deleted)
+  return customArenas;
+}
+/** The chosen custom arena's pieces ({ added, roles, name }), or null (a plain arena, or it's gone). */
+async function customPieces() {
+  if (!arena.custom) return null;
+  try {
+    const [{ arena: doc }, manifest] = await Promise.all([
+      api.arena(arena.custom),
+      fetch('/assets/sanctuary-nature/manifest.json').then((r) => (r.ok ? r.json() : null)),
+    ]);
+    if (!doc || doc.base !== arena.environment || !manifest) return null;
+    return { added: doc.added ?? [], roles: manifest.roles ?? {}, name: doc.name };
+  } catch {
+    return null; // (the base arena without its pieces)
+  }
+}
+const arenaChoice = () => (arena.custom ? `custom:${arena.custom}` : arena.environment);
+
 /** The weather the battle has: always clear under the sea. */
 const weatherNow = () => (arena.environment === 'reef' ? 'clear' : arena.weather);
 
 function arenaPicker({ difficulty = false } = {}) {
   const about = h('p.muted.small.bt-place-about');
+  const editLink = h('a.btn.small.ghost', { hidden: true }, '✎ Edit this arena');
   const describe = () => {
+    const custom = customArenas.arenas.find((a) => a.id === arena.custom);
     const place = ENVIRONMENTS.find((e) => e.id === arena.environment);
     const sky = WEATHERS.find((w) => w.id === weatherNow());
     const weatherSelect = wrap.querySelector('select[aria-label="Weather"]');
     if (weatherSelect) weatherSelect.disabled = arena.environment === 'reef'; // no weather under the sea
-    about.textContent = `${place.about}${sky.id === 'clear' ? '' : ` ${sky.name}: ${sky.about}`}`;
+    const where = custom ? `${custom.name}: ${place.name} with ${custom.pieces} piece${custom.pieces === 1 ? '' : 's'} (trees and rocks get in the way in real-time battles).` : place.about;
+    about.textContent = `${where}${sky.id === 'clear' ? '' : ` ${sky.name}: ${sky.about}`}`;
+    editLink.hidden = !(custom && customArenas.canEdit);
+    if (custom) editLink.href = `#/battles/arena/${encodeURIComponent(custom.id)}`;
   };
   const picker = (label, list, key) => h('label.field',
     h('span', label),
@@ -97,8 +129,24 @@ function arenaPicker({ difficulty = false } = {}) {
       'aria-label': label,
       onchange: (e) => { arena = saveArena({ ...arena, [key]: e.target.value }); describe(); },
     }, list.map((x) => h('option', { value: x.id, selected: x.id === arena[key] }, x.name))));
-  const wrap = h('div.bt-place', h('div.bt-place-fields', picker('Arena', ENVIRONMENTS, 'environment'), picker('Weather', WEATHERS, 'weather'),
-    difficulty && picker('Difficulty', DIFFICULTIES, 'difficulty')), about);
+  // The arena: the built-in places, then the owner's own ("Your arenas"), each on one of them.
+  const place = h('label.field',
+    h('span', 'Arena'),
+    h('select', {
+      'aria-label': 'Arena',
+      onchange: (e) => {
+        const v = e.target.value;
+        const custom = v.startsWith('custom:') ? customArenas.arenas.find((a) => a.id === v.slice(7)) : null;
+        arena = saveArena({ ...arena, environment: custom ? custom.base : v, custom: custom?.id ?? null });
+        describe();
+      },
+    },
+    ENVIRONMENTS.map((x) => h('option', { value: x.id, selected: x.id === arenaChoice() }, x.name)),
+    customArenas.arenas.length > 0 && h('optgroup', { label: 'Your arenas' },
+      customArenas.arenas.map((x) => h('option', { value: `custom:${x.id}`, selected: `custom:${x.id}` === arenaChoice() }, x.name)))));
+  const wrap = h('div.bt-place', h('div.bt-place-fields', place, picker('Weather', WEATHERS, 'weather'),
+    difficulty && picker('Difficulty', DIFFICULTIES, 'difficulty')), about,
+  customArenas.canEdit && h('div.bt-place-own', editLink, h('a.btn.small.ghost', { href: '#/battles/arena/new' }, '✎ New arena')));
   describe();
   return wrap;
 }
@@ -200,6 +248,11 @@ export async function renderBattles(root, { keep = null, mode: startMode = 'cpu'
 
   filter.addEventListener('input', drawList);
   drawTray();
+  loadCustomArenas().then(() => {
+    if (!root.isConnected) return;
+    drawTray(); // (the owner's arenas join the Arena list)
+    if (customArenas.canEdit) root.querySelector('.page-head')?.append(h('a.btn.small.ghost.bt-new-arena', { href: '#/battles/arena/new' }, '✎ New arena'));
+  });
   try {
     cards = (await getJson('/api/battles/fighters')).cards;
   } catch (err) {
@@ -237,7 +290,10 @@ async function makeStage(host, mode) {
   const scene = await import('./battle/scene.js');
   if (scene.webglAvailable()) {
     try {
-      return new scene.BattleStage(host, { mode, dark, environment: arena.environment, weather: weatherNow() });
+      const pieces = mode === 'battle' ? await customPieces() : null;
+      const stage = new scene.BattleStage(host, { mode, dark, environment: arena.environment, weather: weatherNow(), arena: pieces });
+      stage.arenaPieces = pieces;
+      return stage;
     } catch (err) {
       console.warn('3D unavailable, using cards:', err);
     }
@@ -767,8 +823,13 @@ async function startRealtime(root, picks, mode, onBack, onNewOpponent = onBack) 
   const battle = createRealtime(
     { battle: p1.entry.battle, name: p1.card.name, cardId: p1.id, body: plans[0] ? battleBody(plans[0], scale) : undefined },
     { battle: p2.entry.battle, name: p2.card.name, cardId: p2.id, body: plans[1] ? battleBody(plans[1], scale) : undefined },
-    { mode, weather: weatherNow(), arena: arena.environment, difficulty: arena.difficulty },
+    {
+      mode, weather: weatherNow(), arena: arena.environment, difficulty: arena.difficulty,
+      // A custom arena's trunks and rocks get in the way (battle/arenaPieces.js).
+      obstacles: stage.arenaPieces ? arenaObstacles(stage.arenaPieces.added, placeable(stage.arenaPieces.roles), arena.environment) : [],
+    },
   );
+  a.frame.dataset.obstacles = String(battle.obstacles.length); // (the walkthrough test reads it)
   const [f1, f2] = battle.fighters;
   const plates = [livePlate(f1, 0, 'Player 1'), livePlate(f2, 1, mode === 'cpu' ? `Computer · ${arena.difficulty}` : 'Player 2')];
   a.hud.append(plates[1].el);

@@ -60,6 +60,10 @@ async function route() {
     } else if (parts[0] === 'add') {
       setActiveNav('add');
       await renderAddCards(root, meta, navigate, { packId: params.get('pack') });
+    } else if (parts[0] === 'battles' && parts[1] === 'arena' && parts[2]) {
+      setActiveNav('battles');
+      const { renderArenaEditor } = await import('./battle/arenaEditor.js'); // (three.js: only when it's used)
+      await renderArenaEditor(root, decodeURIComponent(parts[2]));
     } else if (parts[0] === 'battles') {
       setActiveNav('battles');
       await renderBattles(root);
