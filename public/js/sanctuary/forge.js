@@ -127,7 +127,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   const brushButtons = new Map(BRUSHES.map((kind) => [kind, h('button.btn.small.forge-tool', { type: 'button', dataset: { brush: kind }, 'aria-pressed': 'false', onclick: () => chooseBrush(kind) }, BRUSH_LABELS[kind])]));
   const slider = (label, min, max, value, unit, set) => {
     const out = h('output', `${value} ${unit}`);
-    const input = h('input', { type: 'range', min: String(min), max: String(max), step: '1', value: String(value), 'aria-label': label, oninput: () => { set(Number(input.value)); out.textContent = `${input.value} ${unit}`; } });
+    const input = h('input', { type: 'range', min: String(min), max: String(max), step: '1', value: String(value), 'aria-label': label, oninput: () => { set(Number(input.value)); out.textContent = `${input.value} ${unit}`; }, onchange: () => input.blur() }); // (the keys go back to flying)
     return { input, row: h('label.forge-slider', h('span', label), input, out), show: (v) => { input.value = String(v); out.textContent = `${v} ${unit}`; } };
   };
   const sizeSlider = slider('Brush size', LAND.brushMin, LAND.brushMax, brushSize, 'm', (v) => { brushSize = v; });

@@ -949,13 +949,17 @@ try {
       const z = 60;
       const tree = near(x, z) ?? s.naturePlan.trees.filter((t) => !t.id && f.free(t.x, t.z)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
       const at = { x: tree.x, z: tree.z };
-      const read = () => ({ ground: f.heightAt(at.x, at.z), tree: s.naturePlan.trees.find((t) => t.x === at.x && t.z === at.z)?.y });
+      const read = () => ({ ground: f.heightAt(at.x, at.z), tree: tree.y });
       const before = read();
       return { ...at, before, onLake: f.stroke('raise', 27, -21), done: f.stroke('raise', at.x, at.z, { radius: 14, seconds: 1.2 }), after: read() };
     });
     assert.equal(hill.onLake, false, 'the lake keeps its ground');
     assert.ok(hill.done && hill.after.ground > hill.before.ground + 3, `raised: ${hill.before.ground} → ${hill.after.ground}`);
-    assert.ok(Math.abs((hill.after.tree - hill.before.tree) - (hill.after.ground - hill.before.ground)) < 1e-6, 'the tree rides up with it');
+    // (The trees are drawn again on the next frame.)
+    await page.waitForFunction((t) => {
+      const drawn = document.querySelector('.sanc').sanctuary.naturePlan.trees.find((o) => o.x === t.x && o.z === t.z);
+      return drawn && Math.abs((drawn.y - t.before.tree) - (t.after.ground - t.before.ground)) < 1e-6;
+    }, hill, { timeout: 60000 }); // the tree rides up with it
     const height = () => forge(([x, z]) => document.querySelector('.sanc').sanctuary.forge.heightAt(x, z), [hill.x, hill.z]);
     await page.keyboard.press('Control+KeyZ');
     assert.ok(Math.abs((await height()) - hill.before.ground) < 1e-6, 'undone');
@@ -964,8 +968,10 @@ try {
     // A dirt path: three clicks and Enter.
     await panel.getByRole('button', { name: '✏ Draw a path' }).click();
     await view(spot.x + 8, spot.z + 8, 16, spot.x, spot.z);
-    for (const [dx, dz] of [[-4, 3], [0, 4], [5, 2]]) {
+    const edge = await panel.boundingBox();
+    for (const [dx, dz] of [[1, -1], [4, -2], [6, -5]]) { // (from the middle of the view to the right, clear of the panel)
       const q = await screen(spot.x + dx, spot.z + dz);
+      assert.ok(q && q.x > edge.x + edge.width, 'the click is on the ground, not the panel');
       await page.mouse.click(q.x, q.y);
     }
     await page.waitForTimeout(600);
