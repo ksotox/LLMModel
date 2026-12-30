@@ -8,12 +8,14 @@
 
 import { clear, h } from './../ui.js';
 import { joystick, readGamepad } from '../battle/controls.js';
-import { addTraversalLedge, buildHabitats, planHabitats, solidAt } from './habitats.js';
+import { addTraversalLedge, planHabitats, solidAt } from './habitatPlan.js';
+import { buildHabitats } from './habitats.js';
 import { addLook, approach, createLook, ease, stepLook } from './look.js';
 import { buildSkiLift, LIFT_SPEED, seatAt } from './skiLift.js';
 import { buildParaglider } from './paraglider.js';
 import { clearLoad, createPerf, markLoad } from '../battle/perf.js';
 import { createFrameMeter, createGpuTimer } from '../battle/frameMeter.js';
+import { gateway } from '../game/gateway.js';
 import { actionFor, GRASS_DENSITY, held, keyLabel, loadSettings, mouseTurn, VIEW_DISTANCE } from '../game/settings.js';
 import { createSettingsMenu } from '../game/settingsMenu.js';
 import { createAmbience } from '../ambience.js';
@@ -24,6 +26,7 @@ import { buildTrainer } from './trainer.js';
 import { createPlayer, PARA, startSkyDrop, stepFlyer, stepPlayer } from './player.js';
 import { pickSeat, strongestBone } from './seat.js';
 import { createCreature, HABITATS, layoutHabitats, nearest, stepCreature } from './zoo.js';
+import { inLakeWater, LAKE, landKeep, LIFT, PATH_WIDTH, pathDistance, SHORE_SAND, shoreRadius, terrainHeight } from './terrain.js';
 import { bodyPlan, sizedSpecies } from '../creature/body.js';
 import { bringToLife } from '../creature/life.js';
 import { flameLights } from '../creature/flames.js';
@@ -37,13 +40,6 @@ const WALK_RADIUS = 290; // you can walk the whole map, forest and foothills (th
 const BATTLE_KEEP = 'pokedex.battleKeep';
 
 let leave = null; // cleans up the running Sanctuary
-
-async function getJson(url) {
-  const res = await fetch(url);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
 
 function hasWebGL() {
   try {
@@ -81,7 +77,7 @@ export async function renderSanctuary(root) {
   clear(root, h('p.muted', 'Opening the Sanctuary…'));
   let cards = [];
   try {
-    cards = (await getJson('/api/battles/fighters')).cards;
+    cards = await gateway.roster();
   } catch (err) {
     clear(root, h('div.empty', h('h2', 'The Sanctuary couldn’t open'), h('p.muted', err.message)));
     return;
@@ -115,7 +111,7 @@ export async function renderSanctuary(root) {
 
 function start3d(root, cards, world3d) {
   const [THREE, worldKit, { createModelLoader, loadModel, pickClips, precompile, shaderChecks, warmUp }, stadiumKit, surfaceKit] = world3d;
-  const { buildWorld, preferredQuality, saveQuality, LAKE } = worldKit;
+  const { buildWorld, preferredQuality, saveQuality } = worldKit;
 
   // ---- the page ----
   const el = h('div.sanc');
@@ -152,7 +148,7 @@ function start3d(root, cards, world3d) {
   const dark = document.documentElement.dataset.theme === 'dark'
     || (document.documentElement.dataset.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   const world = buildWorld({ scene, renderer, camera, dark, mode: 'sanctuary', quality: markLoad(preferredQuality(renderer)) });
-  const terrainHeight = world.heightAt; // (the generated land with the owner's changes to the ground)
+  const groundHeight = world.heightAt; // (the generated land with the owner's changes to the ground)
   // The ⚙ settings (game/settings.js): key bindings, the mouse, graphics and the performance readout.
   let settings = loadSettings();
   const perf = createPerf(renderer, () => world.pixelTop, world.effects, { dynamic: () => settings.video.renderScale === 'auto' });
@@ -195,20 +191,20 @@ function start3d(root, cards, world3d) {
   const menu = createSettingsMenu(el, { onChange: (s) => applySettings(s), quality: { get: () => world.quality, set: setLevel } });
   topBar.prepend(menu.button);
   applySettings(settings);
-  const inWater = worldKit.inLakeWater; // (only the lake: a dry hollow elsewhere is land)
+  const inWater = inLakeWater; // (only the lake: a dry hollow elsewhere is land)
   const ground = {
-    heightAt: (x, z) => terrainHeight(x, z),
+    heightAt: (x, z) => groundHeight(x, z),
     waterAt: (x, z) => (inWater(x, z) ? LAKE.level : null),
     radius: WALK_RADIUS,
   };
   // Each habitat's own scenery (habitats.js); you walk round its trees, rocks and ruins.
-  const lake = { x: LAKE.x, z: LAKE.z, level: LAKE.level, shore: worldKit.shoreRadius() };
-  const plan = planHabitats({ inWater, lake, onPath: (x, z, room) => worldKit.pathDistance(x, z) < worldKit.PATH_WIDTH + room }); // (the dirt paths stay open)
-  ground.ledge = addTraversalLedge(plan, terrainHeight);
+  const lake = { x: LAKE.x, z: LAKE.z, level: LAKE.level, shore: shoreRadius() };
+  const plan = planHabitats({ inWater, lake, onPath: (x, z, room) => pathDistance(x, z) < PATH_WIDTH + room }); // (the dirt paths stay open)
+  ground.ledge = addTraversalLedge(plan, groundHeight);
   const walkingPlan = plan.filter((p) => !p.ledge);
   const sway = { value: 0 };
   const habitats = buildHabitats(scene, plan, {
-    THREE, heightAt: terrainHeight, lake, dark, leaves: world.leaves, time: sway, shoreSand: worldKit.SHORE_SAND,
+    THREE, heightAt: groundHeight, lake, dark, leaves: world.leaves, time: sway, shoreSand: SHORE_SAND,
     tree: worldKit.tree, ruins: worldKit.ruins, rockGeometry: worldKit.rockGeometry, noiseTexture: worldKit.noiseTexture,
     palm: stadiumKit.palm, canvasTexture: stadiumKit.canvasTexture, speckle: stadiumKit.speckle, photoWood: (m) => world.photoWood?.(m),
     ...(() => { const m = stadiumKit.palmMaterials({ time: sway, keep: (o) => o }); return { palmTrunk: m.trunkMat, palmFrond: m.frondMat, palmFrondDepth: m.frondDepth }; })(),
@@ -221,7 +217,7 @@ function start3d(root, cards, world3d) {
   })));
   let natureShown = null;
   // The ski lift up the mountain to the east, and the paraglider to fly back down (skiLift.js, paraglider.js).
-  const lift = buildSkiLift(THREE, worldKit.LIFT, { heightAt: terrainHeight, planks: worldKit.plankTexture('weathered'), dark });
+  const lift = buildSkiLift(THREE, LIFT, { heightAt: groundHeight, planks: worldKit.plankTexture('weathered'), dark });
   scene.add(lift.group);
   const wing = buildParaglider(THREE);
   scene.add(wing.group);
@@ -259,7 +255,7 @@ function start3d(root, cards, world3d) {
   const blockedFor = (x, z, mode) => (mode === 'swim' ? !inWater(x, z) : mode === 'fly' ? outside(x, z) : inWater(x, z) || solidAt(plan, x, z, 0.1) || outside(x, z));
   const models = createModelLoader();
   // A trainer model of the owner's own (uploaded in the chooser), animated on its skeleton.
-  const wearModel = (id) => trainer.load(id ? `/api/trainers/${id}.glb` : null, { loader: models.loader, loadModel, pickClips, realistic: world.quality !== 'basic', prepare: (o) => warmUp(renderer, o, camera, scene) }).catch(() => null);
+  const wearModel = (id) => trainer.load(id ? gateway.trainerUrl(id) : null, { loader: models.loader, loadModel, pickClips, realistic: world.quality !== 'basic', prepare: (o) => warmUp(renderer, o, camera, scene) }).catch(() => null);
   wearModel(savedTrainerModel());
   // Card pictures: decoded off the main thread (ImageBitmapLoader) and sent to the GPU one a frame, each
   // into a material that already had a (blank) picture, so its shader stays the same: none of it stalls
@@ -315,7 +311,7 @@ function start3d(root, cards, world3d) {
     c.asked = true;
     loading++;
     try {
-      const entry = await getJson(`/api/battles/cards/${c.card.id}`);
+      const entry = await gateway.battleCard(c.card.id);
       const form = entry.models?.forms?.find((f) => f.form === entry.models.default);
       // Its size and build (the model's own form: a Gigantamax is far bigger than the usual one).
       const species = sizedSpecies(form?.species ?? entry.species);
@@ -403,7 +399,7 @@ function start3d(root, cards, world3d) {
     },
   });
   // ✎ Edit map (forge.js): the owner's map editor. Everyone's visit draws the saved edits.
-  const forge = createForge({ THREE, el, renderer, scene, camera, world, settings: () => settings, touch, toast: (text) => toast(text), landBase: worldKit.terrainHeight, landKeep: worldKit.landKeep });
+  const forge = createForge({ THREE, el, renderer, scene, camera, world, settings: () => settings, touch, toast: (text) => toast(text), landBase: terrainHeight, landKeep });
   let forged = false; // the editor was open last frame
   topBar.prepend(forge.button);
   forge.load().catch((err) => console.warn('Sanctuary map edits unavailable (the generated map shows):', err?.message ?? err));
@@ -428,7 +424,7 @@ function start3d(root, cards, world3d) {
     ride.ps = ride.s;
     Object.assign(player, { mode: 'lift', vx: 0, vy: 0, vz: 0, moving: 0, mantle: null, bank: 0 });
   };
-  const liftHigh = () => ride && player.y - terrainHeight(player.x, player.z) > PARA.drop;
+  const liftHigh = () => ride && player.y - groundHeight(player.x, player.z) > PARA.drop;
   const stepLift = (dt, jump) => {
     ride.ps = ride.s;
     ride.s = Math.max(0, Math.min(lift.line.length, ride.s + (ride.up ? 1 : -1) * LIFT_SPEED * dt));
@@ -446,7 +442,7 @@ function start3d(root, cards, world3d) {
       const x = end.x + Math.sin(seat.heading) * 6; // (the seat faces the way it travels)
       const z = end.z + Math.cos(seat.heading) * 6;
       ride = null;
-      Object.assign(player, { x, z, y: terrainHeight(x, z), mode: 'walk' });
+      Object.assign(player, { x, z, y: groundHeight(x, z), mode: 'walk' });
     }
   };
   // Riding a flying Pokémon (the wheel's Ride): it grows to carry the trainer (mount.k: its ride size)
@@ -459,7 +455,7 @@ function start3d(root, cards, world3d) {
     Object.assign(c, { ridden: true, state: 'ridden', shrink: false, dropLift: 0 });
     c.plate.style.opacity = '0';
     c.plateAlpha = 0;
-    const y = terrainHeight(c.x, c.z);
+    const y = groundHeight(c.x, c.z);
     Object.assign(player, { x: c.x, y, z: c.z, facing: c.facing, mode: 'ride', air: false, throttle: 0, bank: 0, vx: 0, vy: 0, vz: 0, moving: 0, mantle: null });
     prevP.x = player.x; prevP.y = player.y; prevP.z = player.z; prevP.facing = player.facing;
     toast(`Riding ${c.card.name} · ${keyLabel(settings.bindings.jump[0])} to take off · ${keyLabel(settings.bindings.land[0])} to land`);
@@ -467,7 +463,7 @@ function start3d(root, cards, world3d) {
   const endRide = () => {
     if (!mount) return;
     const { c } = mount;
-    const groundY = terrainHeight(player.x, player.z);
+    const groundY = groundHeight(player.x, player.z);
     const high = player.air && player.y - groundY > PARA.drop;
     // It goes back to its own life (shrinking back, and drifting down if let go up high).
     Object.assign(c, { ridden: false, state: 'idle', timer: 1.5, x: player.x, z: player.z, facing: player.facing, shrink: true, dropLift: player.air ? Math.max(0, player.y - groundY) : 0 });
@@ -477,7 +473,7 @@ function start3d(root, cards, world3d) {
       // Step off beside it.
       const x = player.x + Math.cos(player.facing) * 1.4 * (c.plan.radius + 0.6);
       const z = player.z - Math.sin(player.facing) * 1.4 * (c.plan.radius + 0.6);
-      Object.assign(player, { x, z, y: terrainHeight(x, z), mode: 'walk', vx: 0, vy: 0, vz: 0, bank: 0 });
+      Object.assign(player, { x, z, y: groundHeight(x, z), mode: 'walk', vx: 0, vy: 0, vz: 0, bank: 0 });
     } else if (high) {
       Object.assign(player, { mode: 'paraglide', vy: 0, bank: 0 });
     } else {
@@ -619,7 +615,7 @@ function start3d(root, cards, world3d) {
     if (!to || paused()) return;
     if (mount) endRide();
     stop = i;
-    Object.assign(player, { x: to.x, z: to.z, y: terrainHeight(to.x, to.z), vx: 0, vz: 0, vy: 0, mode: 'walk', mantle: null, coyote: 0, buffer: 0, bank: 0 });
+    Object.assign(player, { x: to.x, z: to.z, y: groundHeight(to.x, to.z), vx: 0, vz: 0, vy: 0, mode: 'walk', mantle: null, coyote: 0, buffer: 0, bank: 0 });
     ride = null;
     look.yaw = Math.atan2(-to.x, -to.z); // looking on into the habitat (away from the plaza)
     toast(`→ ${to.name}`);
@@ -747,7 +743,7 @@ function start3d(root, cards, world3d) {
     if (!forge.active && forged) {
       // The ground may have moved under the trainer meanwhile.
       forged = false;
-      if (player.mode === 'walk') prevP.y = player.y = terrainHeight(player.x, player.z);
+      if (player.mode === 'walk') prevP.y = player.y = groundHeight(player.x, player.z);
     }
     if (forge.active) {
       forged = true;
@@ -1004,7 +1000,7 @@ function start3d(root, cards, world3d) {
     atDive = player.mode === 'swim' && Math.hypot(player.x - LAKE.x, player.z - LAKE.z) < LAKE.r * 0.6;
     // The page is touched only when something on it changes (each change costs a style pass).
     const key = touch ? 'Tap' : 'E';
-    const say = mount ? (player.air && player.y - terrainHeight(player.x, player.z) > PARA.drop ? `${key} · Jump off and paraglide 🪂` : `${key} · Get off ${mount.c.card.name}`)
+    const say = mount ? (player.air && player.y - groundHeight(player.x, player.z) > PARA.drop ? `${key} · Jump off and paraglide 🪂` : `${key} · Get off ${mount.c.card.name}`)
       : near ? `${key} · ${near.card.name}`
       : atLift === 'up' ? `${key} · Ride the ski lift up ⛰` : atLift === 'down' ? `${key} · Ride the ski lift down`
         : player.mode === 'lift' && liftHigh() ? `${touch ? 'Tap' : 'Space'} · Jump off and paraglide 🪂`

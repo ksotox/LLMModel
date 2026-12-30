@@ -18,7 +18,8 @@ flowchart TB
     RT["battle/realtime.js<br/>real-time sim + AI"]
     PL["sanctuary/player.js<br/>walk · jump · glide · swim"]
     ZOO["sanctuary/zoo.js<br/>habitats · creature AI"]
-    HP["sanctuary/habitats.js<br/>planHabitats · solidAt"]
+    HP["sanctuary/habitatPlan.js<br/>planHabitats · solidAt"]
+    LAND["sanctuary/terrain.js<br/>the land: heights, lake, lift, paths"]
     LK["sanctuary/look.js<br/>camera smoothing"]
     ARN["battle/arenas.js<br/>arena · weather lists"]
   end
@@ -42,19 +43,24 @@ flowchart TB
     AMB["ambience.js<br/>Web Audio"]
   end
 
-  SRV["Server: /api/battles/*<br/>server/battle.js · server/models3d.js"]
+  GW["game/gateway.js<br/>every call to the server"]
+  SRV["Server: /api/battles · /api/maps · /api/trainers<br/>server/battle.js · server/models3d.js · server/maps.js"]
 
   B --> ENG & RT & ST & ARN & CTL
   ST --> W --> STD & REEF & SF & WX & FX
   ST --> ML & PF
   S --> PL & ZOO & HP & LK & W & ML & TR & UI & AMB & CTL & PF
   R --> PL & ZOO & REEF & ML & TR & UI & AMB & CTL & PF & FX
-  B & S & R --> SRV
+  W --> LAND
+  S --> LAND
+  B & S & R --> GW --> SRV
 ```
 
 **The one rule that keeps this easy to change:** game rules, movement and AI live in **pure modules**. They hold
 plain objects, take a fixed time step and return events. The three.js code only **reads** that state and draws it.
 Pure modules are tested in Node (`tests/*.test.js`) with no browser.
+`tests/architecture.test.js` enforces it, and that only `game/gateway.js` talks to the server
+([why](adr/0004-layers-and-reference-rules.md)).
 
 ## The frame loop
 
@@ -142,11 +148,13 @@ flowchart LR
 | --- | --- |
 | `sanctuary/sanctuary.js` | The page and its frame loop. It builds the world (`buildWorld({ mode: 'sanctuary' })`), habitats, creatures and the trainer, and handles input, camera, travel keys 1–8, the dive prompt and ambience. Exposes `el.sanctuary` for tests |
 | `sanctuary/player.js` | `MOVE` constants; `stepPlayer`: walk, sprint, jump with coyote time and a jump buffer, glider, stamina, slope limit, solid slide, wading and swimming at the lake; `PARA`, `stepParaglide`: the paraglider (300 m in the air) |
-| `sanctuary/skiLift.js` | The ski lift (world.js `LIFT`: base at the plaza's east edge, top on the highest summit east; flat pads in `terrainHeight`): `liftLine` (towers so chairs clear the ground), `seatAt`/`chairAt`, `buildSkiLift` (stations, towers, rope, instanced chairs). The Sanctuary's `lift` player mode rides a seat |
+| `sanctuary/skiLift.js` | The ski lift (terrain.js `LIFT`: base at the plaza's east edge, top on the highest summit east; flat pads in `terrainHeight`): `liftLine` (towers so chairs clear the ground), `seatAt`/`chairAt`, `buildSkiLift` (stations, towers, rope, instanced chairs). The Sanctuary's `lift` player mode rides a seat |
 | `sanctuary/paraglider.js` | The paraglider's canopy (cells, lines), inflating, banking and breathing |
 | Riding (`sanctuary.js` `startRide`/`endRide`, `player.js` `FLY`/`stepFlyer`) | The wheel's Ride on a flying Pokémon (`c.rideable`): it grows to 2.4 m (`mount.k`), leaves the wander simulation (`c.ridden`), and flies where steered (throttle, bank, climb, dive, clearance, landing); its animator gets `effort` (`body.js` `creaturePose`: wing beat size, `animate.js`: beat rate); the trainer sits astride (`rig.js` `ride`) |
 | `sanctuary/zoo.js` | `HABITATS` (8: id, types, centre, radius), `habitatFor(card)`, `layoutHabitats`, `stepCreature` (wander, follow, idle, look at the trainer) |
-| `sanctuary/habitats.js` | `planHabitats` (pure: where props go), `solidAt` (collision), `buildHabitats` (three.js props and signs) |
+| `sanctuary/terrain.js` | Pure: the land. `terrainHeight`, `meshHeight` (as drawn), `LAKE`, `LIFT`, `PATHS`, `meadowHills`, `landKeep`. `tests/terrain.test.js` holds recorded heights: changing them moves the ground under saved maps |
+| `sanctuary/habitatPlan.js`, `habitats.js` | `planHabitats` (where props go) and `solidAt` (collision), pure; `buildHabitats` draws the props and signs |
+| `game/gateway.js` | Every call the game makes to the server: roster, battle data, trainers, the map, arenas |
 | `sanctuary/look.js` | Mouse and stick look, with two-stage smoothing; `ease(dt, rate) = 1 - exp(-dt·rate)` (frame-rate independent) |
 | `sanctuary/trainer.js` | The trainer: the built-in figure (`buildTrainer`), or an uploaded .glb (`load(url)`), animated by its clips or by `rigDriver` (bones turned about the character's own axes) |
 | `sanctuary/rig.js` | Pure: `findRig` (bones by name), `trainerState(player)`, `gait(state, phase)` angles. New pose: add a case to `gait` |
@@ -165,7 +173,7 @@ flowchart LR
 ### Recipes
 - **New habitat or type home:**
   1. add an entry to `HABITATS` (`zoo.js`);
-  2. add its props in `planHabitats` and `buildHabitats`, with a sign;
+  2. add its props in `planHabitats` (`habitatPlan.js`) and `buildHabitats` (`habitats.js`), with a sign;
   3. add a travel key in `sanctuary.js`.
 - **Tune movement:** change `MOVE` / `SWIM` in `player.js`. The tests in `tests/sanctuary.test.js` and `tests/reef.test.js` cover jump height, coyote time, sliding and tunnelling.
 - **The nature after an edit:** `nature.replacePlan(plan)` (via `world.natureReplace`) rebuilds the lookups, collisions, rocks and far cards and refills the near sets on the next frame; the habitats' trees stay separate (`addTrees`: drawn, not solid). A new placeable model: add it to the pack's manifest roles and `KIND_OF_ROLE`.

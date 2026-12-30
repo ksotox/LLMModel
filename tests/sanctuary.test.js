@@ -120,7 +120,7 @@ describe('Sanctuary: the trainer’s movement', () => {
   });
 
   test('the trainer mantles onto the authored slab and stands on its visible top', async () => {
-    const { addTraversalLedge } = await import('../public/js/sanctuary/habitats.js');
+    const { addTraversalLedge } = await import('../public/js/sanctuary/habitatPlan.js');
     const plan = [{ kind: 'slab', x: 0, z: 0, turn: 0, size: 1 }];
     const ledge = addTraversalLedge(plan, flat.heightAt);
     const ground = { ...flat, ledge };
@@ -204,7 +204,7 @@ describe('Sanctuary: the zoo', () => {
 
 describe('Sanctuary: habitats, animations and the gamepad', () => {
   test('each habitat gets its own scenery, out of the water and off the plaza, the same every time', async () => {
-    const { planHabitats, solidAt } = await import('../public/js/sanctuary/habitats.js');
+    const { planHabitats, solidAt } = await import('../public/js/sanctuary/habitatPlan.js');
     const lake = { x: 27, z: -21, shore: 10.5 };
     const inWater = (x, z) => Math.hypot(x - lake.x, z - lake.z) < lake.shore;
     const plan = planHabitats({ inWater, lake });

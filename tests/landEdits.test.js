@@ -13,7 +13,7 @@ import { planNature } from '../public/js/sanctuary/natureLayout.js';
 import { pathLookup, WIDTH } from '../public/js/sanctuary/paths.js';
 import { MOVE } from '../public/js/sanctuary/player.js';
 import { HABITATS } from '../public/js/sanctuary/zoo.js';
-import { LAKE, landKeep, LIFT, meshHeight, terrainHeight, TERRAIN_SIZE } from '../public/js/battle/world.js';
+import { LAKE, landKeep, LIFT, meshHeight, terrainHeight, TERRAIN_SIZE } from '../public/js/sanctuary/terrain.js';
 
 const { roles } = JSON.parse(fs.readFileSync(new URL('../public/assets/sanctuary-nature/manifest.json', import.meta.url)));
 const raise = (field, x, z, extra = {}) => brush(field, { kind: 'raise', x, z, radius: 12, amount: 6, baseAt: terrainHeight, ...extra });

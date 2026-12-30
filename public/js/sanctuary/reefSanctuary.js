@@ -10,6 +10,7 @@ import { joystick, readGamepad } from '../battle/controls.js';
 import { clearLoad, createPerf, markLoad } from '../battle/perf.js';
 import { createFrameMeter, createGpuTimer } from '../battle/frameMeter.js';
 import { actionFor, held, keyLabel, loadSettings, mouseTurn } from '../game/settings.js';
+import { gateway } from '../game/gateway.js';
 import { createSettingsMenu } from '../game/settingsMenu.js';
 import { createEffects } from '../battle/postfx.js';
 import { createAmbience } from '../ambience.js';
@@ -26,13 +27,6 @@ const BATTLE_KEEP = 'pokedex.battleKeep';
 const SPAWN_KEY = 'pokedex.sanctuarySpawn';
 let leave = null;
 
-async function getJson(url) {
-  const res = await fetch(url);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
-
 const picture = (card) => card.official_url || card.photo_url || '';
 const toBattle = (card) => {
   try { sessionStorage.setItem(BATTLE_KEEP, String(card.id)); } catch { /* storage unavailable */ }
@@ -48,7 +42,7 @@ export async function renderReef(root) {
   clear(root, h('p.muted', 'Diving…'));
   let cards = [];
   try {
-    cards = (await getJson('/api/battles/fighters')).cards;
+    cards = await gateway.roster();
   } catch (err) {
     clear(root, h('div.empty', h('h2', 'The Reef couldn’t open'), h('p.muted', err.message)));
     return;
@@ -154,7 +148,7 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
 
   // The residents, at the reef's open-water spots; cards until their 3D models load.
   const models = createModelLoader();
-  const wearModel = (id) => trainer.load(id ? `/api/trainers/${id}.glb` : null, { loader: models.loader, loadModel, pickClips, realistic: level !== 'basic', prepare: (o) => warmUp(renderer, o, camera, scene) }).catch(() => null);
+  const wearModel = (id) => trainer.load(id ? gateway.trainerUrl(id) : null, { loader: models.loader, loadModel, pickClips, realistic: level !== 'basic', prepare: (o) => warmUp(renderer, o, camera, scene) }).catch(() => null);
   wearModel(savedTrainerModel());
   const textures = new THREE.TextureLoader();
   const cardGeo = new THREE.PlaneGeometry(0.72, 1.0);
@@ -182,7 +176,7 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
     c.asked = true;
     loading++;
     try {
-      const entry = await getJson(`/api/battles/cards/${c.card.id}`);
+      const entry = await gateway.battleCard(c.card.id);
       const form = entry.models?.forms?.find((f) => f.form === entry.models.default);
       const species = sizedSpecies(form?.species ?? entry.species);
       if (species) c.plan = bodyPlan(species, { fallbackHeight: 1 }); // its size, compressed to fit

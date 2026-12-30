@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { describe, test } from 'node:test';
 import { forestAt, grassCell, GRASS_CELL, LEAF_COLOURS, MAX_SLOPE, NATURE, planNature, solidIndex, TRUNK } from '../public/js/sanctuary/natureLayout.js';
-import { LAKE, LIFT, liftLineDistance, PATH_WIDTH, pathDistance, PATHS, terrainHeight } from '../public/js/battle/world.js';
+import { LAKE, LIFT, liftLineDistance, PATH_WIDTH, pathDistance, PATHS, terrainHeight } from '../public/js/sanctuary/terrain.js';
 import { HABITATS } from '../public/js/sanctuary/zoo.js';
 
 // The world's reservations, as world.js passes them.
@@ -103,7 +103,7 @@ describe('Sanctuary nature', () => {
 
 describe('Sanctuary nature: sitting on the ground as drawn', () => {
   test('meshHeight is the mesh: exact at its points, flat across its triangles', async () => {
-    const { meshHeight, TERRAIN_SIZE } = await import('../public/js/battle/world.js');
+    const { meshHeight, TERRAIN_SIZE } = await import('../public/js/sanctuary/terrain.js');
     const step = TERRAIN_SIZE / 180;
     const x0 = -400 + step * 60;
     const z0 = -400 + step * 140;

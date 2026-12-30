@@ -46,7 +46,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 
 ## Decisions that must hold
 - **Free sources only.** No scraping of eBay or other sites (against their terms). eBay sold data
-  comes from the official Insights API (needs approval) or the user pasting eBay's own sold search.
+  comes from the official Insights API (needs approval; not checked live) or the user pasting eBay's own sold search.
 - **Photos stay in the browser** for detection and OCR; the server gets cropped cards and text. Owner-approved
   exception: Profile → Scanner tests saves a photo to `data/scan-bench/` on Save (`server/scanLabels.js`).
 - **Never overwrite what the user typed** with automatic readings. Auto-match only when the name agrees.
@@ -57,7 +57,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
   hourly job) via `identifyCard`, only at `confidence === 'high'`. A linked card missing its image is retried too.
 - **PokemonPriceTracker budget:** ≤ `POKEMONPRICETRACKER_DAILY_CREDITS` (100) a day; ~3 credits a card.
   24h cache, 30% reserve kept from background use, 1-day backoff after errors. Nothing bypasses `PriceTrackerService`.
-- Trend colours: green up, red down, yellow within ±2% (`#16a34a`/`#dc2626`/`#eab308`).
+- Trend colours: green up, red down, yellow within ±2%.
 
 ## Gotchas
 - OpenCV.js 4.12 module is a *thenable*: wrap it as `{cv}` before resolving, or `await` hangs.
@@ -67,13 +67,12 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 - Updater data safety (keep): backup to `<app>.backups/` before each swap; a failed `data/` move undoes it; a `data/`
   left in `.previous` goes to `<app>.rescued-data-*`.
 - Cross-site mutating `/api` requests are refused (Origin/Sec-Fetch-Site check, `server/app.js`).
-- `node:sqlite` is experimental: scripts pass `--disable-warning=ExperimentalWarning`.
-- PRs target `main` (CodeRabbit skips PRs to other branches).
+- PRs target `main`.
 
 ## Current state (2026-12-30)
-- `main` has PRs #1–#64. **Plan: `docs/ROADMAP.md`** (D planned; E1, E2, E3 ground+paths done; next: E3 water).
+- `main` has PRs #1–#65. **Plan: `docs/ROADMAP.md`** (next: G1, the Windows game, G0 done; E3 water; D). Why: `docs/adr/`.
+- Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`.
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
-- Not checked live: eBay Insights, PokemonPriceTracker.
 
 ## Open items / ideas
 - Japanese cards: `TcgClient({ lang: 'ja' })`, ids `ja:SV2a-100`; no pull chance or backups.
@@ -91,7 +90,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
   Nature (Quaternius CC0): `natureLayout.js` (pure), `nature.js` (`replacePlan`).
   ✎ Edit map (owner): `forge.js` (store adapter), `mapEdits.js` (pure, changes only), `server/maps.js`; ground+paths `landEdits.js` (pure), `landShape.js` (`landKeep`: fixed spots; walk on `world.heightAt`, not `terrainHeight`). ✎ Arenas:
   `battle/arenaEditor.js` (`#/battles/arena/<id>`), `arenaPieces.js` (`keepClear`, obstacles).
-  `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop
+  `habitatPlan.js` (pure) + `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop
   (`stepSkydive`); hands: `reachArm`; `armSwing.js`. ⚙ `game/settings.js` (pure) +
   `settingsMenu.js` (`pokedex.gameSettings`): keys (`actionFor`/`held`), mouse look (lock on 1st key; drag opt.),
   `world.setOptions`, FPS·CPU·GPU readout (`createGpuTimer`).

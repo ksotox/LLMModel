@@ -8,7 +8,7 @@
 // Route: #/battles/arena/<id>, or #/battles/arena/new (a name and a base first).
 
 import * as THREE from 'three';
-import { api } from '../api.js';
+import { gateway } from '../game/gateway.js';
 import { clear, h, toast } from '../ui.js';
 import { loadSettings } from '../game/settings.js';
 import { createForge } from '../sanctuary/forge.js';
@@ -16,15 +16,14 @@ import { ARENA_BASES, ARENA_LIMITS, arenaId, keepClear, pieceFootprint } from '.
 import { ENVIRONMENTS, environmentName } from './arenas.js';
 import { BattleStage } from './scene.js';
 
-const MANIFEST_URL = '/assets/sanctuary-nature/manifest.json';
 const NEW = 'new';
 const blankArena = (name, base) => ({ version: 0, savedAt: null, name, base, removed: [], added: [] });
 
 export async function renderArenaEditor(root, id) {
   const [list, manifest, existing] = await Promise.all([
-    api.arenas().catch(() => ({ arenas: [], canEdit: false })),
-    fetch(MANIFEST_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
-    id === NEW ? Promise.resolve(null) : api.arena(id).then((r) => r.arena).catch(() => null),
+    gateway.arenas().catch(() => ({ arenas: [], canEdit: false })),
+    gateway.natureManifest(),
+    id === NEW ? Promise.resolve(null) : gateway.arena(id).then((r) => r.arena).catch(() => null),
   ]);
   const back = h('a.btn', { href: '#/battles' }, '← Back to PokéBattles');
   if (!list.canEdit) {
@@ -106,7 +105,7 @@ function openEditor(root, doc, { manifest, taken }) {
       const name = String(current.name ?? '').trim();
       if (!name) throw new Error('Give the arena a name');
       const target = id ?? arenaId(name, taken);
-      const { arena } = await api.saveArena(target, { baseVersion: current.version, name, base, added: current.added });
+      const { arena } = await gateway.saveArena(target, { baseVersion: current.version, name, base, added: current.added });
       if (!id) {
         id = target;
         taken.add(id);
@@ -136,7 +135,7 @@ function openEditor(root, doc, { manifest, taken }) {
   const remove = async () => {
     if (!id || !confirm(`Delete the arena “${nameInput.value || doc.name}”? Battles can no longer use it.`)) return;
     try {
-      await api.deleteArena(id);
+      await gateway.deleteArena(id);
       toast('Arena deleted');
       leave();
     } catch (err) {

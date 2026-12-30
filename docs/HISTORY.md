@@ -1335,3 +1335,15 @@ check the real services with `npm run check:live`.
 - Server: `validSanctuaryMap` checks `land` and `paths` (older saves without them still load).
 - Tests: `tests/landEdits.test.js`, `tests/maps.test.js`; e2e raises a hill, undoes and redoes, draws a path, saves and finds
   both after reopening. Screenshot `49-map-editor-ground.png`.
+
+## Phase 78: the Windows game, groundwork (G0)
+- Asked: turn the Sanctuary and PokéBattles into an installed Windows game, keep the Pokédex as it is, and plan a small
+  Unity prototype to measure before any rewrite. Plan: `docs/ROADMAP.md` (G0–G5); reasons: `docs/adr/`.
+- Nothing changes on screen. The land's formulas moved from `battle/world.js` to `sanctuary/terrain.js` and the habitats'
+  layout from `habitats.js` to `sanctuary/habitatPlan.js`, both without three.js. Heights compared bit for bit
+  before and after on 6,889 points.
+- `game/gateway.js`: every call the game makes to the server, in one place (before: `fetch` in six files). An expired
+  sign-in now also shows the sign-in page from the Sanctuary and the Reef, as elsewhere; a trainer model that can't
+  be removed says why.
+- Tests: `tests/architecture.test.js` (the layers, following imports), `tests/gateway.test.js` (against the real server),
+  `tests/terrain.test.js` (recorded heights).
