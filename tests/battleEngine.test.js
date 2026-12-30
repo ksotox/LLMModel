@@ -159,9 +159,13 @@ describe('PokéBattles weather (after PokeBrawl’s, adapted to card types)', ()
     assert.deepEqual(WEATHERS.map((w) => w.id), ['clear', 'sun', 'rain', 'sand', 'snow']);
     const store = new Map();
     const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-    assert.deepEqual(savedArena(storage), { environment: 'meadow', weather: 'clear', style: 'turns', difficulty: 'normal' });
+    assert.deepEqual(savedArena(storage), { environment: 'meadow', custom: null, weather: 'clear', style: 'turns', difficulty: 'normal' });
     saveArena({ environment: 'league', weather: 'rain', style: 'realtime', difficulty: 'hard' }, storage);
-    assert.deepEqual(savedArena(storage), { environment: 'league', weather: 'rain', style: 'realtime', difficulty: 'hard' });
-    assert.deepEqual(saveArena({ environment: 'moon', weather: 'fog', style: 'chess' }, storage), { environment: 'meadow', weather: 'clear', style: 'turns', difficulty: 'normal' });
+    assert.deepEqual(savedArena(storage), { environment: 'league', custom: null, weather: 'rain', style: 'realtime', difficulty: 'hard' });
+    assert.deepEqual(saveArena({ environment: 'moon', weather: 'fog', style: 'chess' }, storage), { environment: 'meadow', custom: null, weather: 'clear', style: 'turns', difficulty: 'normal' });
+    // One of the owner's custom arenas (the arena editor) is remembered by its id, on its base arena.
+    assert.equal(saveArena({ environment: 'beach', custom: 'rock-garden' }, storage).custom, 'rock-garden');
+    assert.equal(savedArena(storage).environment, 'beach');
+    assert.equal(saveArena({ environment: 'beach', custom: '../evil' }, storage).custom, null);
   });
 });

@@ -41,13 +41,12 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   `vision.js` → `vision/` (card finder: strategies, snap, sleeves, quality; in `workers/vision.worker.js`),
   `ocr.js` (Tesseract.js), `foilAsync.js` (foil maths in a Worker), `ebay.js`, `history.js`.
   OpenCV, Tesseract and heic2any are served from node_modules at `/vendor/*`, not a CDN.
-- Tests: `tests/*.test.js`, mocks in `tests/helpers/mock-sources.js`, real dataset fixtures in
-  `tests/fixtures/ptcg`, e2e in `tests/e2e/run.js` using the photos in `docs/reference/`.
+- Tests: `tests/*.test.js`, mocks `tests/helpers/mock-sources.js`, dataset fixtures `tests/fixtures/ptcg`,
+  e2e `tests/e2e/run.js` (photos in `docs/reference/`).
 
 ## Decisions that must hold
 - **Free sources only.** No scraping of eBay or other sites (against their terms). eBay sold data
-  comes from the official Insights API (needs eBay approval) or from the user copying and pasting
-  eBay's own sold search.
+  comes from the official Insights API (needs approval) or the user pasting eBay's own sold search.
 - **Photos stay in the browser** for detection and OCR; the server gets cropped cards and text. Owner-approved
   exception: Profile → Scanner tests saves a photo to `data/scan-bench/` on Save (`server/scanLabels.js`).
 - **Never overwrite what the user typed** with automatic readings. Auto-match only when the name agrees.
@@ -56,14 +55,13 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   Images: TCGdex → dataset → TCGplayer via tcgcsv (`fallbackImages`).
 - **Unlinked cards are linked automatically** by `refreshCardMarket` (Update prices, opening a card,
   hourly job) via `identifyCard`, only at `confidence === 'high'`. A linked card missing its image is retried too.
-- **PokemonPriceTracker budget:** ≤ `POKEMONPRICETRACKER_DAILY_CREDITS` (100) a day; about 3 credits
-  per card. 24h cache, a 30% reserve kept back from background use, 1-day backoff after errors. Don't
-  add calls that bypass `PriceTrackerService`.
+- **PokemonPriceTracker budget:** ≤ `POKEMONPRICETRACKER_DAILY_CREDITS` (100) a day; ~3 credits a card.
+  24h cache, 30% reserve kept from background use, 1-day backoff after errors. Nothing bypasses `PriceTrackerService`.
 - Trend colours: green up, red down, yellow within ±2% (`#16a34a`/`#dc2626`/`#eab308`).
 
 ## Gotchas
 - OpenCV.js 4.12 module is a *thenable*: wrap it as `{cv}` before resolving, or `await` hangs.
-  Free every `cv.Mat` after use (an earlier `approx.rows` use-after-free crashed).
+  Free every `cv.Mat` after use (a use-after-free crashed).
 - tcgcsv.com answered **401** to the owner's PC: the client sends `USER_AGENT` (`server/prices.js`). Promo pictures:
   guessed dataset URLs, then (with a key) PokemonPriceTracker's (`tracker.pictureUrls`).
 - Updater data safety (keep): backup to `<app>.backups/` before each swap; a failed `data/` move undoes it; a `data/`
@@ -72,10 +70,10 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
 - `node:sqlite` is experimental: scripts pass `--disable-warning=ExperimentalWarning`.
 - PRs target `main` (CodeRabbit skips PRs to other branches).
 
-## Current state (2026-12-20)
-- `main` has PRs #1–#62. **Plan: `docs/ROADMAP.md`** (reading 93%; D planned; E1 done; E2 part 1).
+## Current state (2026-12-29)
+- `main` has PRs #1–#63. **Plan: `docs/ROADMAP.md`** (reading 93%; D planned; E1, E2 done).
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
-- Not verified live: eBay Insights API, PokemonPriceTracker.
+- Not checked live: eBay Insights API, PokemonPriceTracker.
 
 ## Open items / ideas
 - Japanese cards: `TcgClient({ lang: 'ja' })`, ids `ja:SV2a-100`; no pull chance or dataset/tcgcsv/PPT backups.
@@ -86,16 +84,17 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   'high' alone; picture alone: a hint); quick pass first; OCR pool.
 - Variant suggestion (`printings.js`, `foil.js`): never auto-applied unless certain.
 - Set rarities: English only.
-- **PokéBattles** (`js/battle/`): `engine` and `realtime` are pure. Real-time has dodge jumps, air dashes, cast
-  cues and Fire rushes. `scene`, `world`, `stadiums`, `weatherFx`, `arenas` and `surface` render the game.
+- **PokéBattles** (`js/battle/`): `engine` and `realtime` are pure. Real-time: dodge jumps, air dashes, cast
+  cues, Fire rushes. `scene`, `world`, `stadiums`, `weatherFx`, `arenas` and `surface` render the game.
   `models3d.js`: GLBs ≤ 20 MB, `data/models3d/<form>/<n>.glb`; 404s: Nostalgia64 (`backup/`), then ours
-  (`tools/blender`, `assets/models3d`). Profile: models, card ZIP, all-in-one ZIP (`collectionExport.js`, `exportPopout.js`).
+  (`tools/blender`, `assets/models3d`). Profile: models, card ZIP, all-in-one ZIP (`collectionExport.js`, `exportPopout`).
 - **Sanctuary** (`#/sanctuary`, `js/sanctuary/`): meadow (`buildWorld` `sanctuary`); `player.js`, `zoo.js` pure; `sanctuaryUI.js`;
   Nature (Quaternius CC0, recoloured groves): `natureLayout.js` (pure), `nature.js` (`replacePlan`).
-  ✎ Edit map (owner): `forge.js`, `mapEdits.js` (pure, changes only), `server/maps.js`.
+  ✎ Edit map (owner): `forge.js` (store adapter), `mapEdits.js` (pure, changes only), `server/maps.js`. ✎ Arenas:
+  `battle/arenaEditor.js` (`#/battles/arena/<id>`), `arenaPieces.js` (`keepClear`, obstacles).
   `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop
   (`stepSkydive`); hands: `rigDriver` IK (`reachArm`); `creature/armSwing.js`. ⚙ `game/settings.js` (pure) +
-  `settingsMenu.js` (`pokedex.gameSettings`): keys (`actionFor`/`held`), mouse look (lock on 1st key/click; drag opt.),
+  `settingsMenu.js` (`pokedex.gameSettings`): keys (`actionFor`/`held`), mouse look (lock on 1st key; drag opt.),
   `world.setOptions`, FPS·CPU·GPU readout (`createGpuTimer`).
 - `battle/perf.js`: dynamic res. (Auto only; ≥5%, ≤1 change/4 s), crash-safe start; drops `postfx.js` first. `warmUp`,
   `precompile` (hidden too), `shaderChecks` (off for players), `shaderGuard.js` (Apple: no High passes). `hdScenery.js` (once). Nature: `meshHeight`, refill budget, 64 m culled blocks; grass `viewCone`; phones 512 px textures. Walk 290 m; `seat.js`; Land key; `paths.js` + `meadowHills`. `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
@@ -107,7 +106,7 @@ runs it on Windows with PowerShell and is not a developer. Give them copy-paste 
   → optional Python `services/grading/app.py` (127.0.0.1:8765, MIT Viridian, `scripts/grading-setup.*`). Label every
   result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
   advice. Back centering needs Viridian's `card_back.jpg` (not shipped).
-- Pull rates: SV and Mega only.
+- Pull rates: SV, Mega only.
 - Forgotten password: no reset (delete `users`/`sessions` rows).
 
 ## Conventions

@@ -1298,3 +1298,21 @@ check the real services with `npm run check:live`.
 - Arena editor (E2) part 1, groundwork: `battle/arenaPieces.js` (keep-clear rules for the battle line and camera,
   obstacles from trunks and rocks), real-time fighters bump round obstacles and jump onto rocks, shots stop on them.
   Tests: `tests/manyCards.test.js`, `tests/arenaPieces.test.js`.
+
+## Phase 76: the battle arena editor (E2, the rest)
+- Asked: carry on with the plan: E2, custom battle arenas.
+- **✎ New arena** (owner only, PokéBattles page): a name and a base (Meadow, Night, Floating, League or Beach; not the
+  Reef yet), then the Sanctuary's editor round the field: `sanctuary/forge.js` now takes a `store` (load, save, radius,
+  own rule, a total triangle budget instead of per-block, an extra panel; the Sanctuary's is the default, unchanged).
+  The battle line and the camera's view are shaded red and refused (`arenaPieces.js` `arenaProblem`, the same rule
+  the server checks). Page: `battle/arenaEditor.js` (`#/battles/arena/<id|new>`), drawn by a `BattleStage` with
+  `freeCamera` (the editor's fly camera moves it).
+- Server (`server/maps.js`): `GET /api/maps/arenas` (everyone), `GET/PUT/DELETE /arenas/:id` (PUT and DELETE owner
+  only; 409 on a stale save), one file each in `data/maps/arenas/<id>.json`, ≤ 50 arenas, ≤ 300 pieces, ≤ 500,000
+  triangles in all (about 80 big trees: battles run on phones too).
+- Battles: "Your arenas" in the Arena list (remembered as `custom`); the world (`buildWorld({ arena })`) draws the pieces
+  with the nature pack on every graphics level, on the meadow's land, the beach's sand or a stadium floor; real-time
+  battles get `arenaObstacles` (trunks stop everything, a jump clears a rock).
+- Tests: `tests/maps.test.js` (arena checks and routes), `tests/battleEngine.test.js`; e2e makes an arena on League,
+  is refused on the battle line, places a pine beside the field, saves, and starts a real-time battle with it as an
+  obstacle. Screenshot `48-arena-editor.png`.

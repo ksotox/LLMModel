@@ -64,6 +64,11 @@ export const api = {
   saveSanctuaryMap: (map) => request('PUT', '/api/maps/sanctuary', map),
   sanctuaryMapVersions: () => request('GET', '/api/maps/sanctuary/versions'),
   restoreSanctuaryMap: (version) => request('POST', `/api/maps/sanctuary/restore/${encodeURIComponent(version)}`),
+  // Custom battle arenas (the arena editor): everyone lists them and battles in them, the owner saves.
+  arenas: () => request('GET', '/api/maps/arenas'),
+  arena: (id) => request('GET', `/api/maps/arenas/${encodeURIComponent(id)}`),
+  saveArena: (id, arena) => request('PUT', `/api/maps/arenas/${encodeURIComponent(id)}`, arena),
+  deleteArena: (id) => request('DELETE', `/api/maps/arenas/${encodeURIComponent(id)}`),
 
   cards: (params = {}) => request('GET', `/api/cards${qs(params)}`).then((r) => r.cards),
   card: (id) => request('GET', `/api/cards/${id}`),

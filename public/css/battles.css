@@ -251,3 +251,4 @@ body.battle-mode .topbar { display: none; }
   .rt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rt-help { display: none; }
 }
+.bt-place-own { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }

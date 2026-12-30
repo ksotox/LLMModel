@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import express from 'express';
 import { createApp } from '../server/app.js';
-import { KEEP_VERSIONS, mapsRouter, natureModels, validSanctuaryMap } from '../server/maps.js';
+import { KEEP_VERSIONS, mapsRouter, natureModels, natureTriangles, validArena, validSanctuaryMap } from '../server/maps.js';
 import { mockCatalog, startMockSources } from './helpers/mock-sources.js';
 
 const models = natureModels();
@@ -28,6 +28,33 @@ describe('map edits: checking a saved map', () => {
     bad({ removed: [], added: [pine('a1'), pine('a1')] }, /bad id/);
     bad({ removed: [{ model: 'Rock_Medium_1', x: NaN, z: 0 }], added: [] }, /removed/);
     bad({ removed: [], added: Array.from({ length: 2001 }, (_, i) => pine(`a${i + 1}`)) }, /Too many/);
+  });
+});
+
+const triangles = natureTriangles();
+const tree = (id, x = 4, z = 4, extra = {}) => ({ id, model: 'CommonTree_1', x, z, scale: 1, turn: 0, ...extra });
+
+describe('custom arenas: checking a saved arena', () => {
+  test('a name, an editable base, pieces off the battle line, inside the arena, within budget', () => {
+    assert.ok(triangles.get('CommonTree_1') > 1000, 'the manifest counts triangles');
+    const ok = validArena({ name: '  Rock   Garden ', base: 'meadow', added: [tree('a1'), tree('a2', -4, -4)] }, models, triangles);
+    assert.equal(ok.name, 'Rock Garden');
+    assert.equal(ok.added.length, 2);
+    const bad = (body, re) => assert.throws(() => validArena({ name: 'X', base: 'meadow', added: [], ...body }, models, triangles), (err) => err.status === 400 && re.test(err.message));
+    bad({ name: '' }, /name/);
+    bad({ name: 'x'.repeat(41) }, /too long/);
+    bad({ base: 'reef' }, /start from/);
+    bad({ base: 'nowhere' }, /start from/);
+    bad({ added: 'x' }, /missing/);
+    bad({ added: [tree('a1', 0, 0)] }, /battle line/);
+    bad({ added: [tree('a1', -7, 10)] }, /camera/);
+    bad({ added: [tree('a1', 30, -30)] }, /Outside/);
+    bad({ base: 'floating', added: [tree('a1', 9, 9)] }, /Outside/, 'past the floating deck');
+    bad({ added: [tree('a1', 4, 4, { model: 'Grass_Common_Tall' })] }, /Unknown/);
+    bad({ added: [tree('a1'), tree('a1', -4, -4)] }, /bad id/);
+    bad({ added: Array.from({ length: 301 }, (_, i) => tree(`a${i + 1}`)) }, /Too many/);
+    const many = Array.from({ length: 120 }, (_, i) => tree(`a${i + 1}`, 4 + (i % 10), 4 + Math.floor(i / 10)));
+    bad({ added: many }, /detail/, '120 big trees are too much for a phone');
   });
 });
 
@@ -98,6 +125,39 @@ describe('map edits: the routes', () => {
     assert.equal(r.body.map.version, version + 1);
     const old = JSON.parse(fs.readFileSync(path.join(dataDir, 'maps', 'history', `sanctuary-${back}.json`), 'utf8'));
     assert.deepEqual(r.body.map.added, old.added);
+  });
+
+  test('arenas: made and saved by the owner, listed for everyone, stale saves refused, deleted', async () => {
+    let r = await call('GET', '/arenas');
+    assert.deepEqual(r.body, { arenas: [], canEdit: true });
+    const body = { baseVersion: 0, name: 'Rock Garden', base: 'meadow', added: [tree('a1')] };
+    owner = false;
+    assert.equal((await call('PUT', '/arenas/rock-garden', body)).status, 403);
+    owner = true;
+    r = await call('PUT', '/arenas/rock-garden', body);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.arena.version, 1);
+    assert.equal(r.body.arena.id, 'rock-garden');
+    assert.ok(fs.existsSync(path.join(dataDir, 'maps', 'arenas', 'rock-garden.json')));
+    assert.equal((await call('PUT', '/arenas/rock-garden', body)).status, 409, 'made from another window already');
+    assert.equal((await call('PUT', '/arenas/rock-garden', { ...body, baseVersion: 1, added: [tree('a1', 0, 0)] })).status, 400, 'a tree on the battle line');
+    r = await call('PUT', '/arenas/rock-garden', { ...body, baseVersion: 1, base: 'beach', added: [] });
+    assert.equal(r.body.arena.version, 2);
+
+    owner = false;
+    r = await call('GET', '/arenas');
+    assert.equal(r.body.canEdit, false);
+    assert.deepEqual(r.body.arenas.map((a) => [a.id, a.name, a.base, a.pieces]), [['rock-garden', 'Rock Garden', 'beach', 0]]);
+    r = await call('GET', '/arenas/rock-garden');
+    assert.equal(r.body.arena.name, 'Rock Garden');
+    assert.equal((await call('DELETE', '/arenas/rock-garden')).status, 403);
+    owner = true;
+
+    assert.equal((await call('GET', '/arenas/..%2F..%2Fsanctuary')).status, 404, 'not a file outside the arenas folder');
+    assert.equal((await call('PUT', '/arenas/Bad_Id', body)).status, 404);
+    assert.equal((await call('DELETE', '/arenas/rock-garden')).status, 200);
+    assert.equal((await call('GET', '/arenas/rock-garden')).status, 404);
+    assert.deepEqual((await call('GET', '/arenas')).body.arenas, []);
   });
 });
 

@@ -104,3 +104,12 @@ body.sanctuary-mode { overflow: hidden; }
 .forge-selected p { margin: 0 0 6px; }
 .forge-status { margin: 0; color: #d9f99d; }
 .forge-help { margin: 0; color: #a7c4b5; font-size: 0.72rem; }
+/* ✎ Arena editor (battle/arenaEditor.js): the arena fills the window, the editor's panel over it. */
+body.in-arena-editor .topbar { display: none; }
+body.in-arena-editor { overflow: hidden; }
+.arena-forge { position: fixed; inset: 0; z-index: 5; background: #0b1220; }
+.forge-arena { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; background: rgb(255 255 255 / 0.06); }
+.forge-arena p { margin: 0; color: #a7c4b5; font-size: 0.72rem; }
+.forge-name { display: flex; align-items: center; gap: 6px; }
+.forge-name input { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid rgb(255 255 255 / 0.25); border-radius: 8px; background: #1c2a24; color: #f1f5f2; font: inherit; }
+.arena-new { max-width: 520px; display: flex; flex-direction: column; gap: 10px; }
