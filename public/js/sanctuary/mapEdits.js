@@ -2,7 +2,8 @@
 // generated from a seed (natureLayout.js planNature), so what is stored is only what the owner changed on
 // top of it, a small document:
 //
-//   { version, savedAt, removed: [{ model, x, z }], added: [{ id, model, x, z, scale, turn }] }
+//   { version, savedAt, removed: [{ model, x, z }], added: [{ id, model, x, z, scale, turn }],
+//     land, paths }   (the ground moved and the dirt paths drawn: landEdits.js)
 //
 // Deleting a generated tree or rock removes it (by model and spot); moving, turning or resizing one
 // removes it and adds the changed copy; the owner's own pieces are changed in place. Heights are never
@@ -12,6 +13,7 @@
 // rules.
 
 import { TRUNK } from './natureLayout.js';
+import { WIDTH as PATH_WIDTH } from './paths.js';
 
 /** Limits for a saved map (the server refuses more). */
 export const MAP_LIMITS = { added: 2000, removed: 2000, radius: 290, scaleMin: 0.2, scaleMax: 4 };
@@ -51,7 +53,7 @@ export function sinkFor(kind, model, scale) {
   return model === 'Mushroom_Common' ? 0 : 0.05;
 }
 
-export const emptyMap = () => ({ version: 0, savedAt: null, removed: [], added: [] });
+export const emptyMap = () => ({ version: 0, savedAt: null, removed: [], added: [], land: {}, paths: [] });
 
 const round = (v, step) => Math.round(v / step) * step;
 const clean = (it) => ({
@@ -88,9 +90,11 @@ function lookup(items) {
 /**
  * The generated plan with the edits applied: { plan: { trees, plants, rocks, stones }, skipped } where
  * skipped counts removals that no longer match a piece. The generated plan is not changed; the owner's
- * pieces carry their `id`. groundAt(x, z): the ground's drawn height.
+ * pieces carry their `id`. groundAt(x, z): the ground's drawn height. shift(x, z): how far the owner moved
+ * the ground there (the generated pieces ride on it). pathDistance(x, z): metres to the nearest path the
+ * owner drew (generated pieces make way for it, as they do for the built-in ones; the owner's own stay).
  */
-export function applyEdits(base, edits, { groundAt, roles }) {
+export function applyEdits(base, edits, { groundAt, roles, shift = null, pathDistance = null }) {
   const models = placeable(roles);
   const plan = {};
   let skipped = 0;
@@ -103,7 +107,14 @@ export function applyEdits(base, edits, { groundAt, roles }) {
       const hit = find(r.model, r.x, r.z, gone);
       if (hit) gone.add(hit); else skipped++;
     }
-    plan[kind] = gone.size ? list.filter((it) => !gone.has(it)) : list.slice();
+    const onPath = (it) => kind !== 'stones' && pathDistance(it.x, it.z) < PATH_WIDTH + (kind === 'trees' ? 2 : 0.8) + (TRUNK[it.model] ?? 0) * it.scale * 0.6;
+    plan[kind] = list.filter((it) => !gone.has(it) && !(pathDistance && onPath(it)));
+    if (shift) {
+      plan[kind] = plan[kind].map((it) => {
+        const d = shift(it.x, it.z);
+        return d ? { ...it, y: it.y + d } : it;
+      });
+    }
   }
   for (const a of edits?.added ?? []) {
     const kind = kindOf(a.model, models);
@@ -140,8 +151,9 @@ export function deleteItem(doc, item) {
   return { ...doc, removed: [...doc.removed, { model: item.model, x: item.x, z: item.z }] };
 }
 
-/** How many changes a document holds (for the status line). */
-export const changeCount = (doc) => doc.added.length + doc.removed.length;
+/** How many changes a document holds (for the status line): each piece and path, and the reshaped ground as one. */
+export const changeCount = (doc) => (doc.added?.length ?? 0) + (doc.removed?.length ?? 0) + (doc.paths?.length ?? 0)
+  + (Object.keys(doc.land ?? {}).length ? 1 : 0);
 
 /**
  * The piece nearest (x, z) that a click there picks: within its trunk (or about a metre for small pieces),

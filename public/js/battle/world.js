@@ -23,7 +23,9 @@ import { buildNature } from '../sanctuary/nature.js';
 import { planNature } from '../sanctuary/natureLayout.js';
 import { applyEdits } from '../sanctuary/mapEdits.js';
 import { HABITATS } from '../sanctuary/zoo.js';
-import { buildPaths, WIDTH as PATH_WIDTH } from '../sanctuary/paths.js';
+import { buildPaths, pathLookup, WIDTH as PATH_WIDTH } from '../sanctuary/paths.js';
+import { drawnLine, lineBoxes } from '../sanctuary/landEdits.js';
+import { createLandShape, onMesh } from '../sanctuary/landShape.js';
 import { addGroundLayers, hdScenery } from './hdScenery.js';
 import { viewCone } from './viewCone.js';
 
@@ -324,20 +326,23 @@ export function terrainSegments() {
 export function meshHeight(x, z, segments = 340) {
   const step = TERRAIN_SIZE / segments;
   const half = TERRAIN_SIZE / 2;
-  const fx = Math.min(Math.max((x + half) / step, 0), segments - 1e-9);
-  const fz = Math.min(Math.max((z + half) / step, 0), segments - 1e-9);
-  const i = Math.floor(fx);
-  const j = Math.floor(fz);
-  const u = fx - i;
-  const v = fz - j;
-  const at = (a, b) => terrainHeight(a * step - half, b * step - half) - 0.03;
-  // (PlaneGeometry's squares split along the diagonal from (i, j + 1) to (i + 1, j).)
-  if (u + v <= 1) {
-    const h = at(i, j);
-    return h + (at(i + 1, j) - h) * u + (at(i, j + 1) - h) * v;
-  }
-  const h = at(i + 1, j + 1);
-  return h + (at(i, j + 1) - h) * (1 - u) + (at(i + 1, j) - h) * (1 - v);
+  return onMesh(x, z, segments, TERRAIN_SIZE, (i, j) => terrainHeight(i * step - half, j * step - half) - 0.03);
+}
+
+/**
+ * How much of the owner's change to the ground shows at (x, z), 0–1 (sanctuary/landEdits.js): none on the
+ * plaza, the habitats, the lake and its shore, or under the ski lift (what stands there was built on the
+ * ground as it is), fading in round them, and none past the map's edge. Pure.
+ */
+export function landKeep(x, z) {
+  const d = Math.hypot(x, z);
+  let keep = smooth(12, 20, d) * (1 - smooth(288, 298, d));
+  if (keep <= 0) return 0;
+  keep *= smooth(SHORE_SAND + 0.5, SHORE_SAND + 9, lakeDistance(x, z)) * smooth(6, 15, liftLineDistance(x, z));
+  if (keep <= 0) return 0;
+  for (const s of [LIFT.base, LIFT.top]) keep *= smooth(LIFT.pad + 3, LIFT.pad + 14, Math.hypot(x - s.x, z - s.z));
+  for (const h of HABITATS) if (h.id !== 'meadow' && h.id !== 'shore') keep *= smooth(h.r * 1.08 + 1, h.r * 1.08 + 9, Math.hypot(x - h.x, z - h.z));
+  return keep;
 }
 
 /**
@@ -345,10 +350,10 @@ export function meshHeight(x, z, segments = 340) {
  * patches, sand at the lake shore, rock on steep slopes and high up, snow on the peaks.
  * The reference's colours are display (sRGB) values.
  */
-function paintTerrain(geo, dark, pathAt = null) {
+function paintTerrain(geo, dark, pathAt = null, only = null) {
   const pos = geo.attributes.position;
   const nor = geo.attributes.normal;
-  const colors = new Float32Array(pos.count * 3);
+  const colors = only ? geo.attributes.color.array : new Float32Array(pos.count * 3); // (`only`: these points again)
   const srgb = (r, g, b) => new THREE.Color().setRGB(r, g, b, THREE.SRGBColorSpace);
   const meadowA = dark ? srgb(0.09, 0.15, 0.07) : srgb(0.10, 0.20, 0.05);
   const meadowB = dark ? srgb(0.17, 0.23, 0.10) : srgb(0.20, 0.31, 0.08);
@@ -358,7 +363,8 @@ function paintTerrain(geo, dark, pathAt = null) {
   const sand = srgb(0.58, 0.53, 0.40);
   const trodden = dark ? srgb(0.27, 0.22, 0.16) : srgb(0.40, 0.32, 0.21); // the dirt paths (the Sanctuary)
   const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
+  for (let k = 0; k < (only?.length ?? pos.count); k++) {
+    const i = only ? only[k] : k;
     const x = pos.getX(i);
     const y = pos.getY(i);
     const z = pos.getZ(i);
@@ -374,7 +380,7 @@ function paintTerrain(geo, dark, pathAt = null) {
     c.lerp(snow, smooth(42, 60, y + fbm(x * 0.03, z * 0.03, 3) * 12) * smooth(0.45, 0.78, ny));
     colors.set([c.r, c.g, c.b], i * 3);
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  if (!only) geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
 /** The reference's detail texture: light grey speckles that break up the vertex colours. */
@@ -842,21 +848,24 @@ function meshGroundTexture(geo, size, segments, allow) {
   const data = new Float32Array(res * res * 4);
   const pos = geo.attributes.position;
   const layers = geo.attributes.aLayers;
-  for (let v = 0; v < pos.count; v++) {
+  const bake = (v) => {
     const x = pos.getX(v);
     const z = pos.getZ(v);
     const y = pos.getY(v) + 0.03; // (the mesh is laid 3 cm low)
     const i = Math.round((x + size / 2) / step);
     const j = Math.round((z + size / 2) / step);
-    if (i < 0 || j < 0 || i >= res || j >= res) continue;
+    if (i < 0 || j < 0 || i >= res || j >= res) return;
     const bare = layers ? Math.max(layers.getZ(v), layers.getW(v), layers.getY(v)) : 0; // rock, snow, sand
     const o = (j * res + i) * 4;
     data[o] = y;
     data[o + 1] = allow(x, z, y) * (1 - smooth(0.25, 0.7, bare));
-  }
+  };
+  for (let v = 0; v < pos.count; v++) bake(v);
   const tex = new THREE.DataTexture(data, res, res, THREE.RGBAFormat, THREE.FloatType);
   tex.needsUpdate = true;
-  return { tex, box: new THREE.Vector4(-size / 2, -size / 2, size, res) };
+  /** These points of the mesh again (after the owner moved the ground). */
+  const refresh = (points) => { for (const v of points) bake(v); tex.needsUpdate = true; };
+  return { tex, refresh, box: new THREE.Vector4(-size / 2, -size / 2, size, res) };
 }
 
 const PUSHERS = 6; // things that bend the grass aside as they pass (the trainer, creatures nearby)
@@ -1317,6 +1326,10 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   let stadium = null;
   let ground = null; // the meadow's land and stone material (for hdScenery)
   let stoneMat = null;
+  let land = null; // the Sanctuary's ground as the owner shaped it (sanctuary/landShape.js)
+  let groundTex = null; // the ground baked for the grass
+  let ownPaths = null; // the dirt paths the owner drew ({ lines, distance, mask })
+  let drawOwnPaths = null;
   // Depth: soft dark patches under things, leaf-card crowns, and (below) normal maps and sky light.
   const time = { value: 0 };
   const contacts = contactShadows(track(contactTexture()));
@@ -1354,12 +1367,25 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   const gp = groundGeo.attributes.position;
   for (let i = 0; i < gp.count; i++) gp.setY(i, terrainHeight(gp.getX(i), gp.getZ(i)) - 0.03);
   groundGeo.computeVertexNormals();
-  const onPath = mode === 'sanctuary' ? pathMask : null; // (the dirt paths are the Sanctuary's)
+  // (The dirt paths are the Sanctuary's: the built-in ones and those the owner drew.)
+  const onPath = mode === 'sanctuary' ? (x, z) => Math.max(pathMask(x, z), ownPaths ? ownPaths.mask(x, z) : 0) : null;
+  const groundLayers = { inLake: (x, z) => lakeDistance(x, z) < LAKE.r * 1.6, noise: (x, z) => fbm(x, z, 3), path: onPath };
   paintTerrain(groundGeo, dark, onPath);
-  addGroundLayers(groundGeo, { inLake: (x, z) => lakeDistance(x, z) < LAKE.r * 1.6, noise: (x, z) => fbm(x, z, 3), path: onPath });
+  addGroundLayers(groundGeo, groundLayers);
+  if (mode === 'sanctuary') {
+    land = createLandShape({
+      geo: groundGeo, size: TERRAIN_SIZE, segments, keep: landKeep,
+      repaint: (points) => {
+        paintTerrain(groundGeo, dark, onPath, points);
+        addGroundLayers(groundGeo, groundLayers, points);
+        groundTex?.refresh(points);
+      },
+      gone: (x, z) => Boolean(ownPaths) && ownPaths.distance(x, z) < PATH_WIDTH + 2,
+    });
+  }
   const groundMat = new THREE.MeshStandardMaterial({ map: track(speckleTexture()), vertexColors: true, roughness: 0.95 });
-  // Rippling light (caustics) on the lake floor.
-  addCaustics(groundMat, time, { strength: 0.8, mask: `clamp((${LAKE.level.toFixed(2)} - 0.05 - cw.y) / 0.9, 0.0, 1.0)` });
+  // Rippling light (caustics) on the lake floor (only there: a hollow elsewhere is dry).
+  addCaustics(groundMat, time, { strength: 0.8, mask: `clamp((${LAKE.level.toFixed(2)} - 0.05 - cw.y) / 0.9, 0.0, 1.0) * step(distance(cw.xz, vec2(${LAKE.x.toFixed(1)}, ${LAKE.z.toFixed(1)})), ${(LAKE.r * 1.6).toFixed(1)})` });
   ground = new THREE.Mesh(groundGeo, groundMat);
   bigSurfaces.push(ground);
   ground.receiveShadow = true;
@@ -1432,6 +1458,10 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   woods = forest(1400, { minR: 40, maxR: 190, dark, leaves, clear: mode === 'sanctuary' ? (x, z) => liftLineDistance(x, z) < 9 || pathDistance(x, z) < PATH_WIDTH + 2 : null });
   scene.add(woods);
   bigSurfaces.push(woods);
+  if (land) {
+    for (const kind of woods.children) land.follow(kind, { hide: true });
+    land.follow(trees, { hide: true });
+  }
   // The Sanctuary's forest, plants, rocks and grass clumps (Quaternius' Stylized Nature MegaKit, CC0;
   // sanctuary/nature.js). It takes over from the procedural woods on High and Standard once its files have
   // loaded; Basic, or missing files, keep the woods.
@@ -1446,7 +1476,8 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     // (Grass grows right up to the plaza's edge and round the habitats; only the water and the lift pads stay bare.)
     const grassClear = (x, z, r) => Math.hypot(x, z) < fieldR + 0.6 + r || lakeDistance(x, z) < LAKE.r * 1.35 + r
       || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r)
-      || pathDistance(x, z) < PATH_WIDTH * 0.8 + r;
+      || pathDistance(x, z) < PATH_WIDTH * 0.8 + r
+      || (ownPaths ? ownPaths.distance(x, z) < PATH_WIDTH * 0.8 + r : false);
     const groundSegments = terrainSegments();
     const groundAt = (x, z) => meshHeight(x, z, groundSegments);
     // The dirt paths' surface (paths.js): trodden earth draped on the ground, soft at the edges.
@@ -1459,10 +1490,37 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     strips.receiveShadow = true;
     strips.renderOrder = 1;
     scene.add(strips);
+    land.followStrips(strips.geometry);
+    // The owner's own paths (landEdits.js): the same surface, laid again whenever one is drawn or deleted.
+    let own = null;
+    drawOwnPaths = (paths) => {
+      const before = ownPaths?.lines ?? [];
+      const lines = paths.map((p) => ({ id: p.id, points: drawnLine(p.points) })).filter((l) => l.points.length > 1);
+      ownPaths = lines.length ? pathLookup(lines) : null;
+      if (own) {
+        own.stop();
+        own.mesh.removeFromParent();
+        own.mesh.geometry.dispose();
+        own = null;
+      }
+      if (lines.length) {
+        const mesh = new THREE.Mesh(pathStrips(lines, groundAt), pathMat);
+        mesh.receiveShadow = true;
+        mesh.renderOrder = 1;
+        scene.add(mesh);
+        own = { mesh, stop: land.followStrips(mesh.geometry) };
+      }
+      const key = (l) => `${l.id}:${l.points.join(' ')}`;
+      const same = new Set(before.map(key).filter((k) => lines.some((l) => key(l) === k)));
+      const boxes = [...before, ...lines].filter((l) => !same.has(key(l))).flatMap((l) => lineBoxes(l.points));
+      land.refresh(boxes);
+      nature?.refreshGrass(boxes);
+    };
+    disposables.push({ dispose: () => own?.mesh.geometry.dispose() });
     naturePlan = planNature({ heightAt: groundAt, clear, paths: PATHS.lines });
     // Where nothing may stand, even placed by the owner's map editor: the lake and the lift's line and pads.
     natureWet = (x, z, r = 0) => (lakeDistance(x, z) < LAKE.r * 1.6 + r && groundAt(x, z) < LAKE.level + 0.2) || liftLineDistance(x, z) < 3 + r || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r);
-    nature = buildNature(naturePlan, { renderer, heightAt: groundAt, clear: grassClear, dark });
+    nature = buildNature(naturePlan, { renderer, heightAt: (x, z) => groundAt(x, z) + land.shift(x, z), clear: grassClear, dark });
     nature.group.visible = false;
     scene.add(nature.group);
     // Ready: its shaders built in the background first (they'd stall the frame it appeared in), then shown;
@@ -1499,11 +1557,14 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   const follow = mode === 'sanctuary' ? {
     tile: 56,
     ground: meshGroundTexture(groundGeo, 800, segments, (x, z, y) => {
-      if (y < LAKE.level + 0.2 || lakeDistance(x, z) < SHORE_SAND || Math.hypot(x, z) < fieldR + 0.8) return 0;
-      return (1 - smooth(26, 40, y)) * (1 - pathMask(x, z)); // (and none on the dirt paths)
+      if (lakeDistance(x, z) < SHORE_SAND || Math.hypot(x, z) < fieldR + 0.8) return 0; // (a hollow elsewhere is dry: grass)
+      return (1 - smooth(26, 40, y)) * (1 - onPath(x, z)); // (and none on the dirt paths)
     }),
   } : null;
-  if (follow) disposables.push(follow.ground.tex);
+  if (follow) {
+    groundTex = follow.ground;
+    disposables.push(follow.ground.tex);
+  }
   // (Room for the Ultra grass setting.)
   grass = grassField(Math.round(95000 * 1.5), { inner: fieldR + 0.6, outer: 60, dark, view, sunDir, colors, follow, avoid: mode === 'sanctuary' ? (x, z) => lakeDistance(x, z) < SHORE_SAND : null });
   scene.add(grass.mesh);
@@ -1517,12 +1578,19 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   }
   flowers = flowerField(3000, { inner: fieldR + 0.8, outer: fieldR + 22, dark });
   scene.add(flowers);
+  if (land) {
+    land.follow(flowers, { hide: true });
+    land.follow(contacts.mesh, { hide: true });
+  }
   air = pollen(600, { dark, tex: dotTex, view });
   scene.add(air.points);
   } // the meadow
 
   // The ground's height where things stand on it: the meadow's land, the beach's sand, a stadium's floor.
-  const groundHeight = !look ? (x, z) => meshHeight(x, z, terrainSegments())
+  // (The mesh as it was built: a window resized past a phone's width doesn't change it.)
+  const builtSegments = terrainSegments();
+  const groundHeight = land ? (x, z) => meshHeight(x, z, builtSegments) + land.shift(x, z)
+    : !look ? (x, z) => meshHeight(x, z, builtSegments)
     : environment === 'beach' ? (x, z) => beachHeight(x, z, fieldR) : () => 0;
   // A custom arena's pieces (the arena editor, roadmap E2: battle/arenaPieces.js), drawn with the
   // Sanctuary's nature pack on every graphics level (trunks and rocks are obstacles in real-time
@@ -1661,6 +1729,22 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     get natureShown() { return Boolean(nature?.group.visible); },
     /** The ground's height as its mesh draws it (for setting things on it). */
     groundAt: groundHeight,
+    /** The ground to walk on: the generated land and the owner's changes to it (the Sanctuary). */
+    heightAt: (x, z) => terrainHeight(x, z) + (land?.shift(x, z) ?? 0),
+    /** How far the owner moved the ground at (x, z), as drawn (m). */
+    landShift: (x, z) => land?.shift(x, z) ?? 0,
+    /**
+     * Draw the owner's ground (landEdits.js landField) where it changed (`boxes`). `live`: a brush is still
+     * moving, so the grass clumps wait for the end of the stroke.
+     */
+    setLand(field, boxes, { live = false } = {}) {
+      if (!land || !boxes.length) return;
+      land.setLand(field, boxes);
+      if (!live) nature?.refreshGrass(boxes);
+    },
+    /** The dirt paths the owner drew ([{ id, points }], landEdits.js), and metres to the nearest one's middle. */
+    setPaths: (paths) => drawOwnPaths?.(paths),
+    ownPathDistance: (x, z) => ownPaths?.distance(x, z) ?? 99,
     /** Where the player is: the nature fills in round it (not round the camera, which swings about). */
     setFocus(x, z) { if (!focus) focus = { x, z }; else { focus.x = x; focus.z = z; } },
     /** Draw stylized trees at these spots too ([{ model, x, y, z, scale, turn }]). */
@@ -1670,6 +1754,8 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     natureReplace: (plan) => nature?.replacePlan(plan),
     /** The nature plan drawn now (with the edits). */
     get naturePlan() { return nature?.plan ?? naturePlan; },
+    /** In (or right at the edge of) the lake's water? (No path is drawn there.) */
+    lakeAt: (x, z) => lakeDistance(x, z) < LAKE.r * 1.6 && groundHeight(x, z) < LAKE.level + 0.2,
     /** Water, or the ski lift, within r of (x, z): nothing is placed there. */
     natureWet: (x, z, r = 0) => Boolean(natureWet?.(x, z, r)),
     /** One nature model as a group (the map editor's preview and pictures; null until loaded). */

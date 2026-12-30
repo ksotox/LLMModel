@@ -1316,3 +1316,22 @@ check the real services with `npm run check:live`.
 - Tests: `tests/maps.test.js` (arena checks and routes), `tests/battleEngine.test.js`; e2e makes an arena on League,
   is refused on the battle line, places a pine beside the field, saves, and starts a real-time battle with it as an
   obstacle. Screenshot `48-arena-editor.png`.
+
+## Phase 77: shaping the ground and drawing paths (E3, part 1)
+- Asked: start on E3 (ground, paths and water for the Sanctuary). Split in two: this is the ground and the paths; the
+  lake and ponds come next.
+- **Ground brushes** in ✎ Edit map: raise, lower, flatten, smooth, and back to the original; size 3–30 m, strength; one
+  stroke is one undo step. Stored as `land` in the map document: how far each point of a 2 m grid moved, in whole
+  centimetres, only in the chunks touched (`sanctuary/landEdits.js`, pure; up 40 m, down 12 m). `landKeep`
+  (`battle/world.js`) fades changes out round the plaza, the habitats, the lake and the ski lift, whatever a file says.
+- **One height for everything:** `sanctuary/landShape.js` works the move out at the land mesh's own points and reads it flat
+  across its triangles, so walking (`world.heightAt`), trees, rocks, grass, the Basic woods and the paths all follow
+  the ground exactly as drawn, on phones' coarser mesh too. Only the changed part is worked out and uploaded again.
+- **Dirt paths:** click points, Enter to finish (`paths` in the document, `drawnLine` smooths them); refused across the lake or
+  where steeper than the trainer climbs (`MOVE.maxClimb`), and flagged in the list if the ground is changed under
+  one later. Generated trees, plants and rocks make way; the owner's own pieces stay.
+- Also fixed: closing the editor without saving left the discarded pieces on screen until it was opened again; the lake's
+  rippling light no longer shows in dry hollows, which now have grass.
+- Server: `validSanctuaryMap` checks `land` and `paths` (older saves without them still load).
+- Tests: `tests/landEdits.test.js`, `tests/maps.test.js`; e2e raises a hill, undoes and redoes, draws a path, saves and finds
+  both after reopening. Screenshot `49-map-editor-ground.png`.

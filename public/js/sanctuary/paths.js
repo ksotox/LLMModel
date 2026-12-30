@@ -57,8 +57,12 @@ export function buildPaths({ habitats, shore, liftBase, liftPad = 9 }) {
   const ld = Math.hypot(liftBase.x, liftBase.z) || 1;
   const pad = [liftBase.x - (liftBase.x / ld) * (liftPad + 1), liftBase.z - (liftBase.z / ld) * (liftPad + 1)];
   lines.push({ id: 'lift', points: trail([from(...pad), pad], 7.7) });
+  return pathLookup(lines);
+}
 
-  // The lookup: every segment in the cells it touches.
+/** Lines ([{ id, points }]) with their lookups: { lines, segments, distance(x, z), mask(x, z) }. */
+export function pathLookup(lines) {
+  // Every segment in the cells it touches.
   const cells = new Map();
   const segs = [];
   for (const line of lines) {

@@ -11,7 +11,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
-import { emptyMap, MAP_LIMITS, placeable } from '../public/js/sanctuary/mapEdits.js';
+import { changeCount, emptyMap, MAP_LIMITS, placeable } from '../public/js/sanctuary/mapEdits.js';
+import { CHUNK_KEY, LAND } from '../public/js/sanctuary/landEdits.js';
 import { ARENA_BASES, ARENA_ID, ARENA_LIMITS, arenaProblem, editableBase } from '../public/js/battle/arenaPieces.js';
 
 const MANIFEST = new URL('../public/assets/sanctuary-nature/manifest.json', import.meta.url);
@@ -41,9 +42,48 @@ export function natureTriangles(file = MANIFEST) {
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
 const inside = (x, z) => Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x, z) <= MAP_LIMITS.radius;
 
+/** The ground the owner moved (landEdits.js), checked: whole centimetres in range, in chunks on the map. */
+function validLand(land) {
+  if (land == null) return {};
+  if (typeof land !== 'object' || Array.isArray(land)) throw error(400, 'The ground changes are not readable');
+  const entries = Object.entries(land);
+  if (entries.length > LAND.chunks) throw error(400, 'Too much ground changed');
+  const out = {};
+  for (const [key, cm] of entries) {
+    const on = CHUNK_KEY.test(key) && key.split(',').every((v) => Number(v) >= -LAND.reach && Number(v) < LAND.reach);
+    if (!on) throw error(400, 'The ground changes reach outside the map');
+    if (!Array.isArray(cm) || cm.length !== LAND.chunk ** 2 || !cm.every((v) => Number.isInteger(v) && v >= -LAND.down * 100 && v <= LAND.up * 100)) {
+      throw error(400, `The ground can be raised ${LAND.up} m and lowered ${LAND.down} m at most`);
+    }
+    out[key] = cm;
+  }
+  return out;
+}
+
+/** The dirt paths the owner drew, checked: points inside the map, not too many. */
+function validPaths(paths) {
+  if (paths == null) return [];
+  if (!Array.isArray(paths)) throw error(400, 'The paths are not readable');
+  if (paths.length > LAND.paths) throw error(400, `Too many paths: at most ${LAND.paths}`);
+  const ids = new Set();
+  return paths.map((p) => {
+    const id = String(p?.id ?? '');
+    if (!/^p\d{1,6}$/.test(id) || ids.has(id)) throw error(400, 'A path has a bad id');
+    ids.add(id);
+    if (!Array.isArray(p.points) || p.points.length < 2 || p.points.length > LAND.points) throw error(400, `A path needs 2 to ${LAND.points} points`);
+    return { id, points: p.points.map((q) => {
+      const x = num(q?.[0]);
+      const z = num(q?.[1]);
+      if (!inside(x, z)) throw error(400, 'A path goes outside the map');
+      return [x, z];
+    }) };
+  });
+}
+
 /**
- * A map document as sent by the editor, checked: { removed, added } with only known models, spots inside
- * the map, sizes in range and not too many. Returns the clean lists, or throws a 400 saying what's wrong.
+ * A map document as sent by the editor, checked: { removed, added, land, paths } with only known models,
+ * spots inside the map, sizes and heights in range and not too many. Returns the clean lists, or throws a
+ * 400 saying what's wrong. (Saves from before the ground could be edited have no land or paths: none.)
  */
 export function validSanctuaryMap(body, models) {
   const removed = Array.isArray(body?.removed) ? body.removed : null;
@@ -72,7 +112,7 @@ export function validSanctuaryMap(body, models) {
     ids.add(id);
     return { id, model: a.model, x, z, scale, turn };
   });
-  return { removed: cleanRemoved, added: cleanAdded };
+  return { removed: cleanRemoved, added: cleanAdded, land: validLand(body.land), paths: validPaths(body.paths) };
 }
 
 /**
@@ -142,7 +182,7 @@ export function mapsRouter({ dataDir, isOwner, models = natureModels(), triangle
   const save = (current, next) => {
     if (current.version > 0) writeAtomic(path.join(history, `sanctuary-${current.version}.json`), current);
     for (const v of versions().slice(KEEP_VERSIONS)) fs.rmSync(path.join(history, `sanctuary-${v}.json`), { force: true });
-    const map = { version: current.version + 1, savedAt: new Date().toISOString(), removed: next.removed, added: next.added };
+    const map = { version: current.version + 1, savedAt: new Date().toISOString(), ...next };
     writeAtomic(file, map);
     return map;
   };
@@ -163,7 +203,7 @@ export function mapsRouter({ dataDir, isOwner, models = natureModels(), triangle
     const list = versions().map((version) => {
       try {
         const m = JSON.parse(fs.readFileSync(path.join(history, `sanctuary-${version}.json`), 'utf8'));
-        return { version, savedAt: m.savedAt ?? null, changes: (m.added?.length ?? 0) + (m.removed?.length ?? 0) };
+        return { version, savedAt: m.savedAt ?? null, changes: changeCount(m) };
       } catch {
         return null;
       }

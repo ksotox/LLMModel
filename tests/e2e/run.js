@@ -863,6 +863,7 @@ try {
 
   step('Sanctuary ✎ Edit map: place a pine, move it, undo and redo, remove a rock, save');
   let removedRock = null;
+  let savedHill = null;
   {
     // (In CI's software renderer a Standard frame of the Sanctuary takes seconds, and clicks wait for one:
     // give every action in this step more time. A real GPU draws it many times a second.)
@@ -938,6 +939,40 @@ try {
     await page.waitForFunction((m) => document.querySelector('.sanc').sanctuary.forge.selected?.model === m, rock.model, { timeout: 10000 });
     await page.keyboard.press('Delete');
     await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.forge.doc.removed.length === 1, null, { timeout: 10000 });
+    // The ground: refused where things are built on it, raised out in the meadow (nature and walking follow),
+    // and undone and redone as one change.
+    const hill = await forge(() => {
+      const s = document.querySelector('.sanc').sanctuary;
+      const f = s.forge;
+      const near = (x, z) => s.naturePlan.trees.find((t) => !t.id && Math.hypot(t.x - x, t.z - z) < 5);
+      const x = 110;
+      const z = 60;
+      const tree = near(x, z) ?? s.naturePlan.trees.filter((t) => !t.id && f.free(t.x, t.z)).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+      const at = { x: tree.x, z: tree.z };
+      const read = () => ({ ground: f.heightAt(at.x, at.z), tree: s.naturePlan.trees.find((t) => t.x === at.x && t.z === at.z)?.y });
+      const before = read();
+      return { ...at, before, onLake: f.stroke('raise', 27, -21), done: f.stroke('raise', at.x, at.z, { radius: 14, seconds: 1.2 }), after: read() };
+    });
+    assert.equal(hill.onLake, false, 'the lake keeps its ground');
+    assert.ok(hill.done && hill.after.ground > hill.before.ground + 3, `raised: ${hill.before.ground} → ${hill.after.ground}`);
+    assert.ok(Math.abs((hill.after.tree - hill.before.tree) - (hill.after.ground - hill.before.ground)) < 1e-6, 'the tree rides up with it');
+    const height = () => forge(([x, z]) => document.querySelector('.sanc').sanctuary.forge.heightAt(x, z), [hill.x, hill.z]);
+    await page.keyboard.press('Control+KeyZ');
+    assert.ok(Math.abs((await height()) - hill.before.ground) < 1e-6, 'undone');
+    await page.keyboard.press('Control+KeyY');
+    assert.ok(Math.abs((await height()) - hill.after.ground) < 0.02, 'redone');
+    // A dirt path: three clicks and Enter.
+    await panel.getByRole('button', { name: '✏ Draw a path' }).click();
+    await view(spot.x + 8, spot.z + 8, 16, spot.x, spot.z);
+    for (const [dx, dz] of [[-4, 3], [0, 4], [5, 2]]) {
+      const q = await screen(spot.x + dx, spot.z + dz);
+      await page.mouse.click(q.x, q.y);
+    }
+    await page.waitForTimeout(600);
+    await shot('49-map-editor-ground');
+    await page.keyboard.press('Enter');
+    await panel.getByText(/Path 1 · \d+ m/).waitFor();
+    await page.keyboard.press('Escape');
     // Save: everyone sees it from now on.
     await panel.getByRole('button', { name: 'Save' }).click();
     await page.locator('.sanc-toast', { hasText: 'Map saved' }).waitFor();
@@ -945,7 +980,11 @@ try {
     assert.equal(saved.map.version, 1);
     assert.equal(saved.map.added.length, 1);
     assert.equal(saved.map.removed.length, 1);
-    assert.match(await panel.locator('.forge-status').innerText(), /2 changes .*saved/);
+    assert.equal(saved.map.paths.length, 1);
+    assert.equal(saved.map.paths[0].points.length, 3);
+    assert.ok(Object.keys(saved.map.land).length >= 1, 'the raised ground is saved');
+    assert.match(await panel.locator('.forge-status').innerText(), /4 changes .*saved/);
+    savedHill = { x: hill.x, z: hill.z, y: hill.after.ground };
     await panel.getByRole('button', { name: '✕ Done' }).click();
     await panel.waitFor({ state: 'hidden' });
     removedRock = rock;
@@ -975,6 +1014,9 @@ try {
     const p = document.querySelector('.sanc').sanctuary.naturePlan;
     return p.trees.some((t) => t.id === 'a1' && t.model === 'Pine_1') && !p.rocks.some((x) => x.model === r.model && Math.hypot(x.x - r.x, x.z - r.z) < 0.01);
   }, removedRock, { timeout: 60000 });
+  // …and the hill, which the trainer walks on too.
+  const hillNow = await page.evaluate(([x, z]) => document.querySelector('.sanc').sanctuary.forge.heightAt(x, z), [savedHill.x, savedHill.z]);
+  assert.ok(Math.abs(hillNow - savedHill.y) < 0.02, `the hill is back: ${hillNow}`);
   // Back in the lake: meet the Pokémon again and go to a battle with it.
   await sanc(() => {
     const { player, creatures } = document.querySelector('.sanc').sanctuary;
