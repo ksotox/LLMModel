@@ -73,10 +73,11 @@ const inBoxes = (boxes, x, z, pad = 0) => boxes.some((b) => x >= b.minX - pad &&
 
 /**
  * `geo`: the land mesh's geometry (a PlaneGeometry laid flat, `size` m, `segments` a side), its heights
- * already set. keep(x, z): how much of the owner's change shows there (0–1). repaint(points): colours,
+ * already set. shape(x, z, h, change): metres the ground at height h moves there in all, when the owner's
+ * brushes moved it by `change` (sanctuary/waterEdits.js: with the water's hollows). repaint(points): colours,
  * layers and grass of those points again. gone(x, z): a tree standing here is hidden (it is on a drawn path).
  */
-export function createLandShape({ geo, size, segments, keep, repaint, gone = () => false }) {
+export function createLandShape({ geo, size, segments, shape, repaint, gone = () => false }) {
   const pos = geo.attributes.position;
   const nor = geo.attributes.normal;
   const row = segments + 1;
@@ -112,8 +113,7 @@ export function createLandShape({ geo, size, segments, keep, repaint, gone = () 
         for (const p of pointsIn(box, segments, size).list) {
           const x = pos.getX(p);
           const z = pos.getZ(p);
-          const d = field.at(x, z);
-          moved[p] = d ? d * keep(x, z) : 0;
+          moved[p] = shape(x, z, base[p], field.at(x, z));
           if (moved[p]) any = true;
           pos.setY(p, base[p] + moved[p]);
         }

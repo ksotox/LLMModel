@@ -71,7 +71,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 - PRs target `main` (CodeRabbit skips PRs to other branches).
 
 ## Current state (2026-12-30)
-- `main` has PRs #1–#64. **Plan: `docs/ROADMAP.md`** (D planned; E1, E2, E3 ground+paths done; next: E3 water).
+- `main` has PRs #1–#65. **Plan: `docs/ROADMAP.md`** (D planned; E1–E3 done: next E4).
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
 - Not checked live: eBay Insights, PokemonPriceTracker.
 
@@ -89,7 +89,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
   (`tools/blender`, `assets/models3d`). Profile: models, card ZIP, all-in-one ZIP (`collectionExport.js`, `exportPopout`).
 - **Sanctuary** (`#/sanctuary`, `js/sanctuary/`): meadow (`buildWorld` `sanctuary`); `player.js`, `zoo.js` pure; `sanctuaryUI.js`;
   Nature (Quaternius CC0): `natureLayout.js` (pure), `nature.js` (`replacePlan`).
-  ✎ Edit map (owner): `forge.js` (store adapter), `mapEdits.js` (pure, changes only), `server/maps.js`; ground+paths `landEdits.js` (pure), `landShape.js` (`landKeep`: fixed spots; walk on `world.heightAt`, not `terrainHeight`). ✎ Arenas:
+  ✎ Edit map (owner): `forge.js` (store adapter), `mapEdits.js` (pure, changes only), `server/maps.js`; `landEdits.js`, `waterEdits.js` (pure), `landShape.js` (`landKeep`: fixed spots; use `world.heightAt`/`waterAt`/`lake`, not `terrainHeight`/`LAKE`). ✎ Arenas:
   `battle/arenaEditor.js` (`#/battles/arena/<id>`), `arenaPieces.js` (`keepClear`, obstacles).
   `habitats.js`; `look.js`; `skiLift.js`+`paraglider.js` (brake `HANDLES`); ride flyers (`stepFlyer`, power dive); sky drop
   (`stepSkydive`); hands: `reachArm`; `armSwing.js`. ⚙ `game/settings.js` (pure) +

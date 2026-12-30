@@ -864,6 +864,7 @@ try {
   step('Sanctuary ✎ Edit map: place a pine, move it, undo and redo, remove a rock, save');
   let removedRock = null;
   let savedHill = null;
+  let savedLake = null;
   {
     // (In CI's software renderer a Standard frame of the Sanctuary takes seconds, and clicks wait for one:
     // give every action in this step more time. A real GPU draws it many times a second.)
@@ -979,6 +980,59 @@ try {
     await page.keyboard.press('Enter');
     await panel.getByText(/Path 1 · \d+ m/).waitFor();
     await page.keyboard.press('Escape');
+    // Water: a pond placed with a click, and the lake moved; the pier and the shore's sign go with it.
+    const wet = await forge((from) => {
+      const f = document.querySelector('.sanc').sanctuary.forge;
+      const fits = (id, r, near) => {
+        for (let d = 0; d < 120; d += 6) for (let a = 0; a < 6.28; a += 0.5) {
+          const [x, z] = [Math.round(near.x + Math.cos(a) * d), Math.round(near.z + Math.sin(a) * d)];
+          if (!f.waterProblem(id, x, z, r)) return { x, z };
+        }
+        return null;
+      };
+      return { onPlaza: f.water('new', 0, 0, 8), pond: fits('new', 8, from) };
+    }, spot);
+    assert.match(wet.onPlaza ?? '', /plaza/, 'no water on the plaza');
+    assert.ok(wet.pond, 'a place for a pond');
+    await view(wet.pond.x - 6, wet.pond.z + 14, 22, wet.pond.x - 6, wet.pond.z);
+    await page.keyboard.press('Escape');
+    await panel.getByRole('button', { name: '💧 Add a pond' }).click();
+    at = await screen(wet.pond.x, wet.pond.z);
+    assert.ok(at.x > edge.x + edge.width, 'the pond is beside the panel');
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.click(at.x, at.y);
+    await panel.getByText('Pond 1 · 16 m').waitFor();
+    const pond = await forge(() => {
+      const f = document.querySelector('.sanc').sanctuary.forge;
+      const [p] = f.doc.ponds;
+      return { ...p, level: f.waterAt(p.x, p.z), ground: f.heightAt(p.x, p.z) };
+    });
+    assert.ok(Math.hypot(pond.x - wet.pond.x, pond.z - wet.pond.z) < 1 && pond.ground < pond.level - 1, `a pond ${pond.level - pond.ground} m deep`);
+    await page.keyboard.press('Escape');
+    const moved = await forge(([p]) => {
+      const s = document.querySelector('.sanc').sanctuary;
+      const f = s.forge;
+      for (let d = 40; d < 130; d += 6) for (let a = 0; a < 6.28; a += 0.4) {
+        const [x, z] = [Math.round(Math.cos(a) * d), Math.round(Math.sin(a) * d)];
+        if (Math.hypot(x - 27, z + 21) < 40 || f.water('lake', x, z, 13)) continue;
+        const pier = s.plan.find((o) => o.kind === 'pier');
+        return { x, z, pond: p, lake: { ...f.lake }, old: f.waterAt(27, -21), pier: Math.hypot(pier.x - x, pier.z - z) };
+      }
+      return null;
+    }, [pond]);
+    assert.ok(moved && moved.lake.moved && moved.lake.shore === 13, 'the lake moved');
+    assert.equal(moved.old, null, 'its old place is dry');
+    assert.ok(Math.abs(moved.pier - 11.8) < 0.01, `the pier stands in the new lake: ${moved.pier}`);
+    // A pond on the lake's old place: the lake can't be put back on top of it.
+    assert.equal(await forge(() => document.querySelector('.sanc').sanctuary.forge.water('new', 27, -21, 6)), null);
+    await page.keyboard.press('Escape');
+    await panel.getByRole('button', { name: 'Put the lake back' }).click();
+    await page.locator('.sanc-toast', { hasText: 'A pond is where the lake was' }).waitFor();
+    await page.keyboard.press('Control+KeyZ');
+    assert.deepEqual(await forge(() => { const { doc } = document.querySelector('.sanc').sanctuary.forge; return [doc.ponds.length, doc.lake.r]; }), [1, 13]);
+    await view(moved.x * 0.6, moved.z * 0.6, 18, moved.x, moved.z);
+    await page.waitForTimeout(3000); // (the grass there is worked out over a dozen frames)
+    await shot('50-map-editor-water');
     // Save: everyone sees it from now on.
     await panel.getByRole('button', { name: 'Save' }).click();
     await page.locator('.sanc-toast', { hasText: 'Map saved' }).waitFor();
@@ -987,9 +1041,12 @@ try {
     assert.equal(saved.map.added.length, 1);
     assert.equal(saved.map.removed.length, 1);
     assert.equal(saved.map.paths.length, 1);
+    assert.equal(saved.map.ponds.length, 1);
+    assert.equal(saved.map.lake.r, 13);
+    savedLake = saved.map.lake;
     assert.equal(saved.map.paths[0].points.length, 3);
     assert.ok(Object.keys(saved.map.land).length >= 1, 'the raised ground is saved');
-    assert.match(await panel.locator('.forge-status').innerText(), /4 changes .*saved/);
+    assert.match(await panel.locator('.forge-status').innerText(), /6 changes .*saved/);
     savedHill = { x: hill.x, z: hill.z, y: hill.after.ground };
     await panel.getByRole('button', { name: '✕ Done' }).click();
     await panel.waitFor({ state: 'hidden' });
@@ -1023,6 +1080,14 @@ try {
   // …and the hill, which the trainer walks on too.
   const hillNow = await page.evaluate(([x, z]) => document.querySelector('.sanc').sanctuary.forge.heightAt(x, z), [savedHill.x, savedHill.z]);
   assert.ok(Math.abs(hillNow - savedHill.y) < 0.02, `the hill is back: ${hillNow}`);
+  // …and the lake where it was moved: that's where the dive came up, and the shore's Pokémon went with it.
+  const inLake = await page.evaluate((l) => {
+    const { player, creatures } = document.querySelector('.sanc').sanctuary;
+    const swimmers = creatures.filter((c) => c.plan.mode === 'swim');
+    return { player: Math.hypot(player.x - l.x, player.z - l.z), dry: swimmers.filter((c) => document.querySelector('.sanc').sanctuary.forge.waterAt(c.x, c.z) == null).length };
+  }, savedLake);
+  assert.ok(inLake.player < savedLake.r, `up in the moved lake, ${inLake.player} m from its middle`);
+  assert.equal(inLake.dry, 0, 'every swimmer is in water');
   // Back in the lake: meet the Pokémon again and go to a battle with it.
   await sanc(() => {
     const { player, creatures } = document.querySelector('.sanc').sanctuary;

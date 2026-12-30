@@ -3,7 +3,8 @@
 // top of it, a small document:
 //
 //   { version, savedAt, removed: [{ model, x, z }], added: [{ id, model, x, z, scale, turn }],
-//     land, paths }   (the ground moved and the dirt paths drawn: landEdits.js)
+//     land, paths,    (the ground moved and the dirt paths drawn: landEdits.js)
+//     lake, ponds }   (the lake moved or resized, and ponds: waterEdits.js)
 //
 // Deleting a generated tree or rock removes it (by model and spot); moving, turning or resizing one
 // removes it and adds the changed copy; the owner's own pieces are changed in place. Heights are never
@@ -53,7 +54,7 @@ export function sinkFor(kind, model, scale) {
   return model === 'Mushroom_Common' ? 0 : 0.05;
 }
 
-export const emptyMap = () => ({ version: 0, savedAt: null, removed: [], added: [], land: {}, paths: [] });
+export const emptyMap = () => ({ version: 0, savedAt: null, removed: [], added: [], land: {}, paths: [], lake: null, ponds: [] });
 
 const round = (v, step) => Math.round(v / step) * step;
 const clean = (it) => ({
@@ -93,8 +94,9 @@ function lookup(items) {
  * pieces carry their `id`. groundAt(x, z): the ground's drawn height. shift(x, z): how far the owner moved
  * the ground there (the generated pieces ride on it). pathDistance(x, z): metres to the nearest path the
  * owner drew (generated pieces make way for it, as they do for the built-in ones; the owner's own stay).
+ * makesWay(kind, piece, trunk radius, own): whether a piece, the owner's too, is left out for the water.
  */
-export function applyEdits(base, edits, { groundAt, roles, shift = null, pathDistance = null }) {
+export function applyEdits(base, edits, { groundAt, roles, shift = null, pathDistance = null, makesWay = null }) {
   const models = placeable(roles);
   const plan = {};
   let skipped = 0;
@@ -116,9 +118,11 @@ export function applyEdits(base, edits, { groundAt, roles, shift = null, pathDis
       });
     }
   }
+  const trunk = (it) => (TRUNK[it.model] ?? 0) * it.scale;
+  if (makesWay) for (const kind of KINDS) plan[kind] = plan[kind].filter((it) => !makesWay(kind, it, trunk(it), false));
   for (const a of edits?.added ?? []) {
     const kind = kindOf(a.model, models);
-    if (!kind) continue;
+    if (!kind || makesWay?.(kind, a, trunk(a), true)) continue;
     plan[kind].push({ id: a.id, model: a.model, x: a.x, y: groundAt(a.x, a.z) - sinkFor(kind, a.model, a.scale), z: a.z, scale: a.scale, turn: a.turn });
   }
   return { plan, skipped };
@@ -151,8 +155,9 @@ export function deleteItem(doc, item) {
   return { ...doc, removed: [...doc.removed, { model: item.model, x: item.x, z: item.z }] };
 }
 
-/** How many changes a document holds (for the status line): each piece and path, and the reshaped ground as one. */
+/** How many changes a document holds (for the status line): each piece, path and pond, the lake moved, and the reshaped ground as one. */
 export const changeCount = (doc) => (doc.added?.length ?? 0) + (doc.removed?.length ?? 0) + (doc.paths?.length ?? 0)
+  + (doc.ponds?.length ?? 0) + (doc.lake ? 1 : 0)
   + (Object.keys(doc.land ?? {}).length ? 1 : 0);
 
 /**

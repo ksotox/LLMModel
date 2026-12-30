@@ -191,20 +191,21 @@ const CAUSTIC_GLSL = `
 /**
  * Add moving caustics (rippling light) to a standard material, where `mask(world position)` (GLSL
  * float expression of `cw`, the world position) is above 0: on the seabed, the lake floor, the
- * beach's shallows. `time` is a { value } the caller advances.
+ * beach's shallows. `time` is a { value } the caller advances; `uniforms` and
+ * their GLSL (`declare`) are for a mask that can change.
  */
-export function addCaustics(material, time, { strength = 0.55, color = [0.75, 0.95, 1.0], scale = 1, mask = '1.0' } = {}) {
+export function addCaustics(material, time, { strength = 0.55, color = [0.75, 0.95, 1.0], scale = 1, mask = '1.0', uniforms = {}, declare = '' } = {}) {
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
-    shader.uniforms.uCausticTime = time;
+    Object.assign(shader.uniforms, uniforms, { uCausticTime: time });
     shader.vertexShader = `varying vec3 vCausticPos;\n${shader.vertexShader}`.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 cw = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
         cw = instanceMatrix * cw;
       #endif
       vCausticPos = (modelMatrix * cw).xyz;`);
-    shader.fragmentShader = `uniform float uCausticTime;\nvarying vec3 vCausticPos;\n${CAUSTIC_GLSL}\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    shader.fragmentShader = `uniform float uCausticTime;\n${declare}\nvarying vec3 vCausticPos;\n${CAUSTIC_GLSL}\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {
         vec3 cw = vCausticPos;
         float m = clamp(${mask}, 0.0, 1.0);

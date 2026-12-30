@@ -74,6 +74,48 @@ export function layoutHabitats(cards, { blocked = () => false, water = null, pla
   return out;
 }
 
+/** The free spot nearest (x, z), itself when it is free (looked for in widening circles up to `reach` metres). */
+export function freeSpot(x, z, blocked, reach = 40) {
+  if (!blocked(x, z)) return { x, z };
+  for (let d = 1; d <= reach; d += 1) {
+    const n = Math.ceil(d * 4);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      if (!blocked(x + Math.cos(a) * d, z + Math.sin(a) * d)) return { x: x + Math.cos(a) * d, z: z + Math.sin(a) * d };
+    }
+  }
+  return { x, z };
+}
+
+/**
+ * The lake moved or changed size, or water came where they lived: every creature somewhere it can be.
+ * Those of the shore go with the lake (swimmers spread over the new water, the rest as far from its edge
+ * as before); the others only step aside when they'd stand in water. `from`, `to`: { x, z, shore }.
+ */
+export function settleCreatures(creatures, from, to, blocked) {
+  const went = from.x !== to.x || from.z !== to.z || from.shore !== to.shore;
+  for (const c of creatures) {
+    if (c.ridden) continue;
+    const swims = c.plan.mode === 'swim';
+    const free = (x, z) => blocked(x, z, swims ? 'swim' : 'walk');
+    const move = (p) => {
+      let { x, z } = p;
+      if (went && c.habitat.id === 'shore') {
+        const d = Math.hypot(x - from.x, z - from.z);
+        const k = d < 0.01 ? 0 : (swims ? d * (to.shore / from.shore) : d - from.shore + to.shore) / d;
+        x = to.x + (x - from.x) * k;
+        z = to.z + (z - from.z) * k;
+      }
+      return freeSpot(x, z, free);
+    };
+    c.home = move(c.home);
+    const at = move(c);
+    if (at.x === c.x && at.z === c.z) continue;
+    Object.assign(c, at, { target: null });
+    if (c.state === 'wander') c.state = 'idle';
+  }
+}
+
 export const CREATURE = { walk: 1.3, follow: 4.6, roam: 6, keep: 2.4, catchUp: 14, climb: 2.5 };
 
 /** A creature's state for stepCreature(). */
@@ -85,7 +127,7 @@ export function createCreature(spot, id) {
 /**
  * Advance one creature: it idles, wanders near its home, or follows the trainer (keeping a little
  * distance, hurrying when left behind), at the pace its size and build allow. `world`: { heightAt,
- * blocked(x, z, mode), waterLevel? }: `blocked` says where a creature that moves this way can't go
+ * blocked(x, z, mode), waterAt?(x, z) }: `blocked` says where a creature that moves this way can't go
  * (the page keeps swimmers in the lake and lets flyers cross it).
  */
 export function stepCreature(c, dt, player, rand, world) {
@@ -150,7 +192,8 @@ export function stepCreature(c, dt, player, rand, world) {
   const ground = world.heightAt(c.x, c.z);
   // Swimmers float at the surface, mostly under it, as a whale or a fish does: by the model's own
   // height (`c.sink`, set when it loads), else a guess from its size.
-  c.y = plan.mode === 'swim' && world.waterLevel != null ? world.waterLevel - (c.sink ?? plan.heightM * (plan.long ? 0.15 : 0.4)) : ground + c.alt;
+  const level = plan.mode === 'swim' ? world.waterAt?.(c.x, c.z) ?? null : null;
+  c.y = level != null ? level - (c.sink ?? plan.heightM * (plan.long ? 0.15 : 0.4)) : ground + c.alt;
   return c;
 }
 
