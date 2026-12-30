@@ -115,7 +115,7 @@ export async function renderSanctuary(root) {
 
 function start3d(root, cards, world3d) {
   const [THREE, worldKit, { createModelLoader, loadModel, pickClips, precompile, shaderChecks, warmUp }, stadiumKit, surfaceKit] = world3d;
-  const { buildWorld, preferredQuality, saveQuality, terrainHeight, LAKE } = worldKit;
+  const { buildWorld, preferredQuality, saveQuality, LAKE } = worldKit;
 
   // ---- the page ----
   const el = h('div.sanc');
@@ -152,6 +152,7 @@ function start3d(root, cards, world3d) {
   const dark = document.documentElement.dataset.theme === 'dark'
     || (document.documentElement.dataset.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   const world = buildWorld({ scene, renderer, camera, dark, mode: 'sanctuary', quality: markLoad(preferredQuality(renderer)) });
+  const terrainHeight = world.heightAt; // (the generated land with the owner's changes to the ground)
   // The ⚙ settings (game/settings.js): key bindings, the mouse, graphics and the performance readout.
   let settings = loadSettings();
   const perf = createPerf(renderer, () => world.pixelTop, world.effects, { dynamic: () => settings.video.renderScale === 'auto' });
@@ -402,7 +403,8 @@ function start3d(root, cards, world3d) {
     },
   });
   // ✎ Edit map (forge.js): the owner's map editor. Everyone's visit draws the saved edits.
-  const forge = createForge({ THREE, el, renderer, scene, camera, world, settings: () => settings, touch, toast: (text) => toast(text) });
+  const forge = createForge({ THREE, el, renderer, scene, camera, world, settings: () => settings, touch, toast: (text) => toast(text), landBase: worldKit.terrainHeight, landKeep: worldKit.landKeep });
+  let forged = false; // the editor was open last frame
   topBar.prepend(forge.button);
   forge.load().catch((err) => console.warn('Sanctuary map edits unavailable (the generated map shows):', err?.message ?? err));
   const paused = () => ui.isOpen() || !cardModal.hidden || menu.isOpen() || forge.active;
@@ -742,7 +744,13 @@ function start3d(root, cards, world3d) {
     const pitch = look.pitch;
     readPad(dt);
     // ✎ Edit map: the editor flies the camera; the trainer and the Pokémon wait where they are.
+    if (!forge.active && forged) {
+      // The ground may have moved under the trainer meanwhile.
+      forged = false;
+      if (player.mode === 'walk') prevP.y = player.y = terrainHeight(player.x, player.z);
+    }
     if (forge.active) {
+      forged = true;
       forge.frame(dt);
       world.followSun(camera.position.x, world.groundAt(camera.position.x, camera.position.z), camera.position.z);
       habitats.update(t);

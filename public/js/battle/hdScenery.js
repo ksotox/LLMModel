@@ -13,17 +13,18 @@ const GROUND_OFF = 'pokedex.hdGroundOff.v2';
 const groundRefused = () => { try { return localStorage.getItem(GROUND_OFF) === '1'; } catch { return false; } };
 
 /** Per-vertex ground layers (soil, sand, rock, snow) as the `aLayers` attribute. */
-export function addGroundLayers(geo, { inLake, noise, path = null }) {
+export function addGroundLayers(geo, { inLake, noise, path = null }, only = null) {
   const pos = geo.attributes.position;
   const nor = geo.attributes.normal;
-  const out = new Float32Array(pos.count * 4);
-  for (let i = 0; i < pos.count; i++) {
+  const out = only ? geo.attributes.aLayers.array : new Float32Array(pos.count * 4); // (`only`: these points again)
+  for (let k = 0; k < (only?.length ?? pos.count); k++) {
+    const i = only ? only[k] : k;
     const x = pos.getX(i);
     const z = pos.getZ(i);
     const w = groundWeights({ y: pos.getY(i), ny: nor.getY(i), lake: inLake(x, z), n1: noise(x * 0.02 + 40, z * 0.02), n2: noise(x * 0.03, z * 0.03), path: path ? path(x, z) : 0 });
     out.set([w.soil, w.sand, w.rock, w.snow], i * 4);
   }
-  geo.setAttribute('aLayers', new THREE.BufferAttribute(out, 4));
+  if (!only) geo.setAttribute('aLayers', new THREE.BufferAttribute(out, 4));
 }
 
 const f = (v) => v.toFixed(2);

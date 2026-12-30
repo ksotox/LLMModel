@@ -11,6 +11,10 @@
 //   frame(dt): while open, the fly camera, the preview and the live nature (the Sanctuary's loop calls it
 //   instead of moving the trainer).
 //
+// With store.land (the Sanctuary's), brushes shape the ground (raise, lower, flatten, smooth, back to the
+// original) and dirt paths are drawn by clicking points (sanctuary/landEdits.js): kit.landBase is the land
+// before any change, kit.landKeep how much a change shows at a spot (0: the ground there is fixed).
+//
 // The same editor makes custom battle arenas (battle/arenaEditor.js): kit.store says where the document
 // comes from and goes, how far out pieces may go, and any rule of its own (sanctuaryStore is the default).
 
@@ -23,6 +27,10 @@ import {
   addItem, applyEdits, blockKey, blockLimit, blockLoad, changeCount, createHistory, deleteItem, emptyMap,
   groundHit, kindOf, MAP_LIMITS, pickAlongRay, placeable, sinkFor, updateItem,
 } from './mapEdits.js';
+import {
+  addPath, brush as dab, BRUSHES, changedChunks, chunkBox, deletePath, drawnLine, LAND, landField, lineLength, packLand, steepest,
+} from './landEdits.js';
+import { MOVE } from './player.js';
 
 const MANIFEST_URL = '/assets/sanctuary-nature/manifest.json';
 /** The palette, in order: a heading and the manifest roles it shows. */
@@ -35,6 +43,8 @@ const SNAPS = [['Off', 0], ['0.5 m', 0.5], ['1 m', 1], ['2 m', 2]];
 const TURN = Math.PI / 12; // 15°
 const FLY = 14; // m/s (×3 with sprint)
 const THUMB = 72;
+const BRUSH_LABELS = { raise: '⛰ Raise', lower: '🕳 Lower', flatten: '▬ Flatten', smooth: '〰 Smooth', original: '↺ Original' };
+const RING = 72; // points round the brush's circle
 
 /** A friendly name for a pack model: 'CommonTree_3_Autumn' → 'Tree 3 (autumn)'. */
 export function pieceName(model) {
@@ -63,7 +73,8 @@ export function sanctuaryStore() {
   return {
     title: '✎ Edit map',
     load: loadMapEdits,
-    save: (doc) => api.saveSanctuaryMap({ baseVersion: doc.version, removed: doc.removed, added: doc.added }),
+    save: (doc) => api.saveSanctuaryMap({ baseVersion: doc.version, removed: doc.removed, added: doc.added, land: doc.land, paths: doc.paths }),
+    land: true, // (its ground can be shaped, and paths drawn on it)
     versions: () => api.sanctuaryMapVersions(),
     restore: (v) => api.restoreSanctuaryMap(v),
     radius: MAP_LIMITS.radius,
@@ -73,7 +84,7 @@ export function sanctuaryStore() {
   };
 }
 
-export function createForge({ THREE, el, renderer, scene, camera, world, settings, touch, toast, store = sanctuaryStore() }) {
+export function createForge({ THREE, el, renderer, scene, camera, world, settings, touch, toast, store = sanctuaryStore(), landBase = null, landKeep = () => 1 }) {
   let data = null; // { map, canEdit, roles, triangles }
   const budget = store.budget ?? null; // triangles for all the pieces together (else: per land block)
   let models = new Map(); // placeable model → role
@@ -86,6 +97,13 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   let pendingDraw = false;
   let active = false;
   let tool = null; // null: Select; else the model being placed
+  let brushKind = null; // the ground brush in hand (landEdits.js BRUSHES)
+  let brushSize = 8; // its radius (m)
+  let brushSpeed = 5; // m/s in its middle
+  let stroke = null; // while the button is down: { field, touched, target }
+  let pathPoints = null; // the path being drawn: [[x, z], …]
+  let drawnLand = {}; // the land and paths the world shows now
+  let drawnPaths = [];
   let snap = 0;
   let selected = null; // { item, kind }
   let ghost = null; // { model, group, materials, dispose }
@@ -106,6 +124,20 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   const snapSel = h('select', { 'aria-label': 'Snap to grid', onchange: () => { snap = Number(snapSel.value); applySnap(); } },
     SNAPS.map(([label, v]) => h('option', { value: String(v) }, label)));
   const palette = h('div.forge-palette');
+  const brushButtons = new Map(BRUSHES.map((kind) => [kind, h('button.btn.small.forge-tool', { type: 'button', dataset: { brush: kind }, 'aria-pressed': 'false', onclick: () => chooseBrush(kind) }, BRUSH_LABELS[kind])]));
+  const slider = (label, min, max, value, unit, set) => {
+    const out = h('output', `${value} ${unit}`);
+    const input = h('input', { type: 'range', min: String(min), max: String(max), step: '1', value: String(value), 'aria-label': label, oninput: () => { set(Number(input.value)); out.textContent = `${input.value} ${unit}`; }, onchange: () => input.blur() }); // (the keys go back to flying)
+    return { input, row: h('label.forge-slider', h('span', label), input, out), show: (v) => { input.value = String(v); out.textContent = `${v} ${unit}`; } };
+  };
+  const sizeSlider = slider('Brush size', LAND.brushMin, LAND.brushMax, brushSize, 'm', (v) => { brushSize = v; });
+  const speedSlider = slider('Strength', 1, 15, brushSpeed, '', (v) => { brushSpeed = v; });
+  const pathBtn = h('button.btn.small.forge-tool', { type: 'button', 'aria-pressed': 'false', onclick: () => choosePath() }, '✏ Draw a path');
+  const finishBtn = h('button.btn.small.primary', { type: 'button', hidden: true, onclick: () => finishPath() }, '✓ Finish path');
+  const pathList = h('ul.forge-paths');
+  const landBox = store.land ? h('div.forge-land',
+    h('h3', 'Ground'), h('div.forge-row', [...brushButtons.values()]), sizeSlider.row, speedSlider.row,
+    h('h3', 'Dirt paths'), h('div.forge-row', pathBtn, finishBtn), pathList) : null;
   const pieceButtons = new Map(); // model → button
   const selName = h('strong');
   const selBox = h('div.forge-selected', { hidden: true },
@@ -130,6 +162,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     status,
     selBox,
     h('div.forge-row', selectBtn, h('label.forge-snap', 'Snap ', snapSel)),
+    landBox,
     palette,
     store.versions ? h('div.forge-row', versionsSel, restoreBtn) : null,
     help);
@@ -170,8 +203,22 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   const on = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); cleanup.push(() => target.removeEventListener(type, fn, opts)); };
 
   // ---- the document ----
+  /** The ground and paths of the document, drawn where they differ from what shows now. */
+  const drawLand = () => {
+    const { land = {}, paths = [] } = history.current;
+    const keys = changedChunks(drawnLand, land);
+    if (keys.length) world.setLand(landField(land), keys.map(chunkBox));
+    drawnLand = land;
+    if (JSON.stringify(paths) !== JSON.stringify(drawnPaths)) world.setPaths(paths);
+    drawnPaths = paths;
+    showPaths();
+  };
   const draw = () => {
-    ({ plan, skipped } = applyEdits(world.natureBasePlan, history.current, { groundAt: world.groundAt, roles: data.roles }));
+    if (store.land) drawLand();
+    ({ plan, skipped } = applyEdits(world.natureBasePlan, history.current, {
+      groundAt: world.groundAt, roles: data.roles,
+      ...(store.land ? { shift: world.landShift, pathDistance: history.current.paths?.length ? world.ownPathDistance : null } : {}),
+    }));
     load = blockLoad(plan, data.triangles);
     pendingDraw = true;
   };
@@ -288,15 +335,146 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     if (ghost) { ghost.model = model; scene.add(ghost.group); }
   };
   const choose = (model) => {
+    endStroke();
     tool = model;
+    brushKind = null;
+    pathPoints = null;
+    showTool();
     select(null);
-    selectBtn.setAttribute('aria-pressed', String(!model));
     for (const [m, b] of pieceButtons) b.setAttribute('aria-pressed', String(m === model));
     ghostTurn = 0;
     ghostScale = 1;
     setGhost(model);
     showHelp();
   };
+  /** Which tool button is down. */
+  const showTool = () => {
+    selectBtn.setAttribute('aria-pressed', String(!tool && !brushKind && !pathPoints));
+    for (const [kind, b] of brushButtons) b.setAttribute('aria-pressed', String(kind === brushKind));
+    pathBtn.setAttribute('aria-pressed', String(Boolean(pathPoints)));
+    finishBtn.hidden = !pathPoints;
+    finishBtn.disabled = !(pathPoints?.length >= 2);
+  };
+
+  // ---- the ground: brushes (a stroke, from button down to up, is one change) ----
+  const chooseBrush = (kind) => {
+    choose(null);
+    brushKind = kind;
+    showTool();
+    showHelp();
+  };
+  const baseHeights = new Map(); // (flatten and smooth ask for the same grid points every frame)
+  const baseAt = (x, z) => {
+    const k = `${x},${z}`;
+    if (!baseHeights.has(k)) baseHeights.set(k, landBase(x, z));
+    return baseHeights.get(k);
+  };
+  const FIXED = 'The ground is fixed here: the plaza, habitats, lake and ski lift stand on it';
+  const startStroke = (x, z) => {
+    if (landKeep(x, z) < 0.05) { toast(FIXED); return false; }
+    stroke = { field: landField(history.current.land), touched: new Set(), target: world.groundAt(x, z) };
+    strokeAt(x, z, 0.1); // (so a single click does something)
+    return true;
+  };
+  const strokeAt = (x, z, dt) => {
+    const amount = brushKind === 'raise' || brushKind === 'lower' ? brushSpeed * dt : Math.min(1, brushSpeed * dt * 0.8);
+    const keys = dab(stroke.field, { kind: brushKind, x, z, radius: brushSize, amount, target: stroke.target, baseAt });
+    if (!keys.size) return;
+    for (const k of keys) stroke.touched.add(k);
+    // (Only the ground under the brush, not the whole chunks: this runs every frame.)
+    const pad = brushSize + LAND.step;
+    world.setLand(stroke.field, [{ minX: x - pad, maxX: x + pad, minZ: z - pad, maxZ: z + pad }], { live: true });
+  };
+  const endStroke = () => {
+    if (!stroke) return;
+    const { field, touched } = stroke;
+    stroke = null;
+    const land = packLand(field, history.current.land);
+    // (The strokes showed finer steps than the whole centimetres kept: those chunks are drawn again.)
+    drawnLand = { ...history.current.land };
+    for (const k of touched) drawnLand[k] = null;
+    if (changedChunks(history.current.land, land).length) change({ ...history.current, land });
+    else draw();
+  };
+
+  // ---- dirt paths: click points, then Enter ----
+  const choosePath = () => {
+    choose(null);
+    pathPoints = [];
+    showTool();
+    showHelp();
+  };
+  /** Why the path can't go on to (x, z), or null. */
+  const pathProblem = (x, z) => {
+    if (Math.hypot(x, z) > store.radius) return 'Outside the map';
+    if (pathPoints.length >= LAND.points) return `A path has at most ${LAND.points} points: finish it and start another`;
+    const line = drawnLine([...pathPoints, [x, z]]);
+    if (line.some(([a, b]) => world.lakeAt(a, b))) return 'A path can’t cross the lake';
+    if (steepest(line, world.groundAt) > MOVE.maxClimb) return 'Too steep to walk: lower or smooth the ground first, or go round';
+    return null;
+  };
+  const addPathPoint = (x, z) => {
+    const last = pathPoints.at(-1);
+    if (last && Math.hypot(last[0] - x, last[1] - z) < 1) { finishPath(); return false; } // (the last point again: done)
+    if (!pathPoints.length && (history.current.paths?.length ?? 0) >= LAND.paths) { toast(`At most ${LAND.paths} paths: delete one first`); return false; }
+    const problem = pathProblem(x, z);
+    if (problem) { toast(problem); return false; }
+    pathPoints.push([x, z]);
+    showTool();
+    showStatus();
+    return true;
+  };
+  const finishPath = () => {
+    if (!pathPoints) return;
+    if (pathPoints.length < 2) { toast('Click at least two spots for a path'); return; }
+    change(addPath(history.current, pathPoints).doc);
+    pathPoints = []; // (ready for another)
+    showTool();
+  };
+  /** The owner's paths, with how long each is and whether it can still be walked. */
+  const showPaths = () => {
+    pathList.replaceChildren(...(history.current.paths ?? []).map((p, i) => {
+      const line = drawnLine(p.points);
+      const steep = steepest(line, world.groundAt) > MOVE.maxClimb;
+      return h('li', h('span', `Path ${i + 1} · ${Math.round(lineLength(line))} m`), steep ? h('span.forge-warn', '⚠ too steep to walk now') : null,
+        h('button.btn.small.danger-text', { type: 'button', 'aria-label': `Delete path ${i + 1}`, onclick: () => change(deletePath(history.current, p.id)) }, '🗑'));
+    }));
+  };
+
+  // The brush's circle and the path being drawn, lying on the ground (seen through what's in front).
+  const lineMat = (color) => new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 });
+  const ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(RING * 3), 3)), lineMat(0x4ade80));
+  const PREVIEW = 800;
+  const trail = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(PREVIEW * 3), 3)), lineMat(0xfacc15));
+  const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(LAND.points * 3), 3)), new THREE.PointsMaterial({ color: 0xffffff, size: 9, sizeAttenuation: false, depthTest: false, transparent: true }));
+  const marks = [ring, trail, dots];
+  if (store.land) for (const m of marks) { m.visible = false; m.frustumCulled = false; m.renderOrder = 20; scene.add(m); }
+  const lay = (object, points) => {
+    const p = object.geometry.attributes.position;
+    const n = Math.min(points.length, p.count);
+    for (let i = 0; i < n; i++) p.setXYZ(i, points[i][0], world.groundAt(points[i][0], points[i][1]) + 0.15, points[i][1]);
+    p.needsUpdate = true;
+    object.geometry.setDrawRange(0, n);
+    object.visible = n > 0;
+  };
+  const showMarks = (at) => {
+    ring.visible = false;
+    trail.visible = false;
+    dots.visible = false;
+    if (brushKind && at) {
+      lay(ring, Array.from({ length: RING }, (_, i) => [at.x + Math.cos((i / RING) * Math.PI * 2) * brushSize, at.z + Math.sin((i / RING) * Math.PI * 2) * brushSize]));
+      ring.material.color.setHex(landKeep(at.x, at.z) < 0.05 ? 0xef4444 : 0x4ade80);
+    }
+    if (pathPoints) {
+      const next = at ? [...pathPoints, [at.x, at.z]] : pathPoints;
+      if (next.length > 1) {
+        lay(trail, drawnLine(next));
+        trail.material.color.setHex(at && pathProblem(at.x, at.z) ? 0xef4444 : 0xfacc15);
+      }
+      lay(dots, next);
+    }
+  };
+
   /** Why a piece can't go at (x, z), or null. */
   const problemAt = (model, x, z, scale, ignore = null) => {
     const kind = kindOf(model, models);
@@ -379,11 +557,19 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     select(null);
     change(deleteItem(history.current, item));
   };
-  const undo = () => { select(null); history.undo(); draw(); showStatus(); };
-  const redo = () => { select(null); history.redo(); draw(); showStatus(); };
+  const undo = () => {
+    if (stroke) return;
+    if (pathPoints?.length) { pathPoints.pop(); showTool(); return; } // (a path being drawn: its last point)
+    select(null);
+    history.undo();
+    draw();
+    showStatus();
+  };
+  const redo = () => { if (stroke) return; select(null); history.redo(); draw(); showStatus(); };
 
   // ---- saving ----
   const save = async () => {
+    endStroke();
     if (!history.dirty) return;
     saveBtn.disabled = true;
     try {
@@ -457,9 +643,12 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   };
   const close = () => {
     if (!active) return;
+    endStroke();
     if (history.dirty && !confirm('Leave the editor without saving? Your changes are thrown away.')) return;
     if (history.dirty) { history.reset(saved); draw(); }
+    if (pendingDraw) { pendingDraw = false; world.natureReplace(plan); } // (no more frames here to draw it)
     choose(null);
+    showMarks(null);
     select(null);
     active = false;
     gizmo.enabled = false;
@@ -473,7 +662,9 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     const b = settings().bindings;
     const k = (a) => keyLabel(b[a]?.[0]);
     help.textContent = `${k('forward')}${k('left')}${k('back')}${k('right')} fly · ${k('jump')} up · ${k('dive')} down · ${k('sprint')} faster · right-drag to look · `
-      + (tool ? 'click to place · Q/E or wheel turn · [ ] size · Esc stop placing'
+      + (brushKind ? `hold the left button to ${{ raise: 'raise the ground', lower: 'lower the ground', flatten: 'level it to where you start', smooth: 'smooth bumps out', original: 'bring the original ground back' }[brushKind]} · wheel or [ ] size · Ctrl+Z undo · Esc stop`
+        : pathPoints ? 'click spots along the path · Enter (or the last spot again) to finish · Backspace takes one back · Esc stop'
+        : tool ? 'click to place · Q/E or wheel turn · [ ] size · Esc stop placing'
         : 'click a piece to select · 1 move · 2 turn · Q/E turn · [ ] size · Delete · Ctrl+Z undo · Ctrl+Y redo');
   };
 
@@ -491,7 +682,14 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     ndc(e);
     if (e.button === 2) { lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); return; }
     if (e.button !== 0 || gizmo.axis) return; // (a click on the handles is theirs)
-    if (tool) { const at = groundHit(rayFrom(mouse).origin, rayFrom(mouse).direction, world.groundAt); if (at) place(at.x, at.z); return; }
+    if (tool || brushKind || pathPoints) {
+      const at = groundHit(rayFrom(mouse).origin, rayFrom(mouse).direction, world.groundAt);
+      if (!at) return;
+      if (tool) place(at.x, at.z);
+      else if (pathPoints) addPathPoint(at.x, at.z);
+      else if (startStroke(at.x, at.z)) renderer.domElement.setPointerCapture(e.pointerId);
+      return;
+    }
     const ray = rayFrom(mouse);
     select(pickAlongRay(plan, ray.origin, ray.direction));
   });
@@ -508,8 +706,8 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     }
   });
   const endLook = (e) => { if (lookDrag?.id === e.pointerId) lookDrag = null; };
-  on(renderer.domElement, 'pointerup', endLook);
-  on(renderer.domElement, 'pointercancel', endLook);
+  on(renderer.domElement, 'pointerup', (e) => { endLook(e); if (e.button === 0) endStroke(); });
+  on(renderer.domElement, 'pointercancel', (e) => { endLook(e); endStroke(); });
   on(renderer.domElement, 'pointerleave', () => { mouseIn = false; });
   on(renderer.domElement, 'contextmenu', (e) => { if (active) e.preventDefault(); });
   on(renderer.domElement, 'wheel', (e) => {
@@ -517,6 +715,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     e.preventDefault();
     e.stopImmediatePropagation();
     if (tool) { ghostTurn += Math.sign(e.deltaY) * TURN; return; }
+    if (brushKind) { setBrushSize(brushSize - Math.sign(e.deltaY)); return; }
     // Otherwise the wheel flies forward and back along the view.
     const step = -Math.sign(e.deltaY) * 3;
     fly.x += -Math.sin(fly.yaw) * Math.cos(fly.pitch) * step;
@@ -529,7 +728,9 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     if (ctrl && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (ctrl && e.code === 'KeyY') { e.preventDefault(); redo(); return; }
     if (ctrl && e.code === 'KeyS') { e.preventDefault(); save(); return; }
-    if (e.code === 'Escape') { e.preventDefault(); if (tool) choose(null); else if (selected) select(null); else close(); return; }
+    if (e.code === 'Escape') { e.preventDefault(); if (tool || brushKind || pathPoints) choose(null); else if (selected) select(null); else close(); return; }
+    if (pathPoints && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.preventDefault(); finishPath(); return; }
+    if (pathPoints && e.code === 'Backspace') { e.preventDefault(); if (pathPoints.length) undo(); return; }
     if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); deleteSelected(); return; }
     if (e.code === 'Digit1') { gizmo.setMode('translate'); return; }
     if (e.code === 'Digit2') { gizmo.setMode('rotate'); return; }
@@ -539,6 +740,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
       return;
     }
     if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+      if (brushKind) { setBrushSize(brushSize + (e.code === 'BracketRight' ? 1 : -1)); return; }
       const k = e.code === 'BracketRight' ? 1.1 : 1 / 1.1;
       if (tool) ghostScale = Math.min(MAP_LIMITS.scaleMax, Math.max(MAP_LIMITS.scaleMin, ghostScale * k)); else resizeSelected(k);
       return;
@@ -546,7 +748,8 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     if (!ctrl) keys.add(e.code);
   });
   on(window, 'keyup', (e) => keys.delete(e.code));
-  on(window, 'blur', () => keys.clear());
+  on(window, 'blur', () => { keys.clear(); endStroke(); });
+  const setBrushSize = (v) => { brushSize = Math.min(LAND.brushMax, Math.max(LAND.brushMin, v)); sizeSlider.show(brushSize); };
 
   // ---- each frame while open ----
   const v = new THREE.Vector3();
@@ -576,6 +779,12 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     aim();
     if (pendingDraw) { pendingDraw = false; world.natureReplace(plan); }
     drawThumb();
+    if (brushKind || pathPoints) {
+      const ray = rayFrom(mouse);
+      const at = mouseIn || stroke ? groundHit(ray.origin, ray.direction, world.groundAt) : null;
+      if (stroke && at) strokeAt(at.x, at.z, Math.min(dt, 0.1));
+      showMarks(at);
+    } else if (ring.visible || trail.visible || dots.visible) showMarks(null);
     // The preview of the piece being placed, on the ground under the cursor.
     if (ghost) {
       const ray = rayFrom(mouse);
@@ -618,6 +827,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
       gizmo.dispose();
       gizmoHelper.removeFromParent();
       proxy.removeFromParent();
+      for (const m of marks) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
       thumbKit?.target.dispose();
       panel.remove();
     },
@@ -626,6 +836,18 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
       get plan() { return plan ?? world.naturePlan; },
       get doc() { return history?.current; },
       get selected() { return selected?.item ?? null; },
+      /** The ground walked on at (x, z), and whether it may be shaped freely there. */
+      heightAt: (x, z) => world.heightAt(x, z),
+      free: (x, z) => landKeep(x, z) > 0.99,
+      /** Hold a brush down at (x, z) for `seconds`, as the mouse would (CI draws a frame in seconds). */
+      stroke(kind, x, z, { radius = 10, seconds = 1 } = {}) {
+        chooseBrush(kind);
+        setBrushSize(radius);
+        if (!startStroke(x, z)) return false;
+        for (let t = 0.1; t < seconds; t += 0.1) strokeAt(x, z, 0.1);
+        endStroke();
+        return true;
+      },
       get thumbsLeft() { return thumbQueue.length; },
       /** Where (x, z) on the ground shows on the page (client pixels), or null when off screen. */
       screenOf(x, z, up = 0) {

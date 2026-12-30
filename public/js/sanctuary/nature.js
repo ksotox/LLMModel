@@ -573,6 +573,21 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
       if (far) writeFar();
       treesAt = null;
     },
+    /**
+     * The ground (or a path) changed in these boxes ({ minX, maxX, minZ, maxZ }): the grass there is worked
+     * out again, at once near you (so it never blinks out), else when you next come near.
+     */
+    refreshGrass(boxes) {
+      let now = 80;
+      for (const key of [...cells.keys()].reverse()) { // (most recently drawn first)
+        const [i, j] = key.split(',').map(Number);
+        const x = i * GRASS_CELL;
+        const z = j * GRASS_CELL;
+        if (!boxes.some((b) => x + GRASS_CELL >= b.minX && x <= b.maxX && z + GRASS_CELL >= b.minZ && z <= b.maxZ)) continue;
+        if (now-- > 0) cells.set(key, makeCell(i, j)); else cells.delete(key);
+        grassDirty = true;
+      }
+    },
     /** The plan drawn now (without the habitats' trees). */
     get plan() { return plan; },
     /**

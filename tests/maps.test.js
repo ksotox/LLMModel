@@ -8,6 +8,7 @@ import { after, before, describe, test } from 'node:test';
 import express from 'express';
 import { createApp } from '../server/app.js';
 import { KEEP_VERSIONS, mapsRouter, natureModels, natureTriangles, validArena, validSanctuaryMap } from '../server/maps.js';
+import { LAND } from '../public/js/sanctuary/landEdits.js';
 import { mockCatalog, startMockSources } from './helpers/mock-sources.js';
 
 const models = natureModels();
@@ -28,6 +29,36 @@ describe('map edits: checking a saved map', () => {
     bad({ removed: [], added: [pine('a1'), pine('a1')] }, /bad id/);
     bad({ removed: [{ model: 'Rock_Medium_1', x: NaN, z: 0 }], added: [] }, /removed/);
     bad({ removed: [], added: Array.from({ length: 2001 }, (_, i) => pine(`a${i + 1}`)) }, /Too many/);
+  });
+});
+
+describe('map edits: checking the ground and the paths', () => {
+  const chunk = (v = 0) => Array.from({ length: LAND.chunk ** 2 }, () => v);
+  const map = (extra) => ({ removed: [], added: [], ...extra });
+  test('an older save without them is fine: none', () => {
+    const ok = validSanctuaryMap(map(), models);
+    assert.deepEqual(ok.land, {});
+    assert.deepEqual(ok.paths, []);
+  });
+  test('whole centimetres in range, chunks on the map; paths inside the map with 2 points or more', () => {
+    const ok = validSanctuaryMap(map({ land: { '-2,3': chunk(150) }, paths: [{ id: 'p1', points: [[60, 60], [80, 70]], extra: 1 }] }), models);
+    assert.equal(ok.land['-2,3'][0], 150);
+    assert.deepEqual(ok.paths, [{ id: 'p1', points: [[60, 60], [80, 70]] }]);
+    const bad = (body, re) => assert.throws(() => validSanctuaryMap(map(body), models), (err) => err.status === 400 && re.test(err.message));
+    bad({ land: [1] }, /readable/);
+    bad({ land: { '99,0': chunk() } }, /outside/);
+    bad({ land: { '../x': chunk() } }, /outside/);
+    bad({ land: { __proto__x: chunk() } }, /outside/);
+    bad({ land: { '1,1': [1, 2] } }, /raised/);
+    bad({ land: { '1,1': chunk(LAND.up * 100 + 1) } }, /raised/);
+    bad({ land: { '1,1': chunk(-LAND.down * 100 - 1) } }, /raised/);
+    bad({ land: { '1,1': chunk(0.5) } }, /raised/);
+    bad({ land: { '1,1': chunk('5') } }, /raised/);
+    bad({ paths: 'x' }, /readable/);
+    bad({ paths: [{ id: 'p1', points: [[1, 1]] }] }, /2 to/);
+    bad({ paths: [{ id: 'p1', points: [[1, 1], [400, 0]] }] }, /outside/);
+    bad({ paths: [{ id: 'x', points: [[1, 1], [2, 2]] }] }, /bad id/);
+    bad({ paths: Array.from({ length: LAND.paths + 1 }, (_, i) => ({ id: `p${i + 1}`, points: [[1, 1], [9, 9]] })) }, /Too many paths/);
   });
 });
 
