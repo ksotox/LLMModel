@@ -874,6 +874,8 @@ try {
     const levelBefore = await page.getByLabel('Graphics quality').inputValue();
     if (levelBefore === 'basic') await page.getByLabel('Graphics quality').selectOption('standard', { timeout: 120000 });
     await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.natureShown, null, { timeout: 120000 });
+    // (Switched up from Basic, the ground is the photo one, as when starting on Standard.)
+    await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.photoGround, null, { timeout: 120000 });
     await page.getByRole('button', { name: '✎ Edit map' }).click();
     const panel = page.getByRole('complementary', { name: 'Map editor' });
     await panel.waitFor();

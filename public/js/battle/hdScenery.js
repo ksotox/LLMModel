@@ -167,7 +167,7 @@ export function hdScenery({ renderer, scene, ground, stoneMat, boulders = [], tr
     }
     for (const r of extraRocks) r.alt.visible = on;
     for (const r of extraRocks) r.base.visible = !on;
-    scene.environment = on && loaded?.env ? loaded.env.texture : procEnv;
+    scene.environment = on ? loaded?.env?.texture ?? procEnv : null; // (off is Basic: no sky light)
   };
 
   const load = async () => {

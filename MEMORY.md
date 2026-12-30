@@ -61,7 +61,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 
 ## Gotchas
 - OpenCV.js 4.12 module is a *thenable*: wrap it as `{cv}` before resolving, or `await` hangs.
-  Free every `cv.Mat` after use (a use-after-free crashed).
+  Free every `cv.Mat` after use.
 - tcgcsv.com answered **401** to the owner's PC: the client sends `USER_AGENT` (`server/prices.js`). Promo pictures:
   guessed dataset URLs, then (with a key) PokemonPriceTracker's (`tracker.pictureUrls`).
 - Updater data safety (keep): backup to `<app>.backups/` before each swap; a failed `data/` move undoes it; a `data/`
@@ -96,7 +96,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
   `settingsMenu.js` (`pokedex.gameSettings`): keys (`actionFor`/`held`), mouse look (lock on 1st key; drag opt.),
   `world.setOptions`, FPS·CPU·GPU readout (`createGpuTimer`).
 - `battle/perf.js`: dynamic res. (Auto only; ≥5%, ≤1 change/4 s), crash-safe start; drops `postfx.js` first. `warmUp`,
-  `precompile` (hidden too), `shaderChecks` (off for players), `shaderGuard.js` (Apple: no High passes). `hdScenery.js` (once). Nature: `meshHeight`, refill budget, 64 m culled blocks; grass `viewCone`; phones 512 px textures. Walk 290 m; `seat.js`; Land key; `paths.js` + `meadowHills`. `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
+  `precompile` (hidden too), `shaderChecks` (off for players), `shaderGuard.js` (Apple: no High passes). `hdScenery.js` (once; on the full materials, `swapSurfaces`). Nature: `meshHeight`, refill budget, 64 m culled blocks; grass `viewCone`; phones 512 px textures. Walk 290 m; `seat.js`; Land key; `paths.js` + `meadowHills`. `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
   `#/sanctuary/reef` (`reefSanctuary.js`, `stepSwimmer`), battle arena `reef`, caustics; `ambience.js` sound.
 - **3D Pop-out** (gallery): `pokemon-popout.js` (owner's package, 4 prepared scenes) + `popoutRender.js` (model
   drawn once per form/id, data/popout). A copy's **diorama** wins: `server/cardDioramas.js` (27 in `assets/card-effects`,
@@ -106,7 +106,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
   result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
   advice. Back centering needs Viridian's `card_back.jpg` (not shipped).
 - Pull rates: SV, Mega only. Set rarities: English only.
-- Forgotten password: no reset (delete `users`/`sessions` rows).
+- No password reset (delete `users`/`sessions` rows).
 
 ## Conventions
 - Plain, friendly UI text. The README is written for a non-developer.
