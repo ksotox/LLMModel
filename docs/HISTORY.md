@@ -1348,6 +1348,7 @@ check the real services with `npm run check:live`.
   sound and ripples. Trees, rocks and grass make way. The old bed fills in and can be shaped.
 - Fixed on the way: the lake's sand was a flat disc hiding half of the water (now a beach draped on the ground); the thick grass read a
   private copy of the baked ground, so it stayed at the old height after an edit (since Phase 77).
+- The cloud launcher's test asks the system for a free port: its random one could be 4190, which `fetch` always refuses.
 - Ponds have no mirror on High (each would draw the scene once more).
 - Tests: `tests/waterEdits.test.js` (water held in on both meshes, ground restored, places refused, shore, creatures),
   `tests/maps.test.js`; e2e adds a pond, moves the lake, saves, and comes up from the Reef in the moved lake. Screenshot
