@@ -40,10 +40,24 @@ export function createGpuTimer(renderer) {
   if (!gl || !ext || typeof gl.createQuery !== 'function') return { begin() {}, end() {}, ms: null, supported: false, dispose() {} };
   const waiting = [];
   let active = null;
+  // Take the results that are ready (oldest first).
+  const collect = () => {
+    while (waiting.length) {
+      const q = waiting[0];
+      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+      const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT);
+      const ns = gl.getQueryParameter(q, gl.QUERY_RESULT);
+      if (!disjoint) timer.ms = timer.ms == null ? ns / 1e6 : timer.ms * 0.85 + (ns / 1e6) * 0.15;
+      gl.deleteQuery(q);
+      waiting.shift();
+    }
+  };
   const timer = {
     supported: true,
     ms: null,
     begin() {
+      // (Before the check below: with five waiting and nobody collecting them, the readout froze for good.)
+      collect();
       if (active || waiting.length > 4) return; // (the GPU is behind: skip this frame's measure)
       active = gl.createQuery();
       gl.beginQuery(ext.TIME_ELAPSED_EXT, active);
@@ -53,16 +67,6 @@ export function createGpuTimer(renderer) {
       gl.endQuery(ext.TIME_ELAPSED_EXT);
       waiting.push(active);
       active = null;
-      // Collect what's ready (oldest first).
-      while (waiting.length) {
-        const q = waiting[0];
-        if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
-        const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT);
-        const ns = gl.getQueryParameter(q, gl.QUERY_RESULT);
-        if (!disjoint) timer.ms = timer.ms == null ? ns / 1e6 : timer.ms * 0.85 + (ns / 1e6) * 0.15;
-        gl.deleteQuery(q);
-        waiting.shift();
-      }
     },
     dispose() { for (const q of waiting) gl.deleteQuery(q); waiting.length = 0; },
   };

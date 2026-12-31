@@ -224,6 +224,7 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
   let level = 'high';
   let grassDensity = 1;
   let shadows = true;
+  const ghosts = new Map(); // material → its see-through copy (modelGroup)
   let treesAt = null; // where the near sets were last filled round
   let grassAt = null;
   let grassDirty = false; // new grass cells came in: write them on the next quiet frame
@@ -592,8 +593,9 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
     get plan() { return plan; },
     /**
      * One model as a small group (instanced, like the sets, so the wind shader fits), for the map editor's
-     * preview and palette pictures. `ghost`: see-through copies of the materials (tint them via `materials`).
-     * null until the pack has loaded.
+     * preview and palette pictures. `ghost`: see-through copies of the materials (tint them via `materials`),
+     * one per material for as long as the nature lives: thrown away with each preview, their shaders were
+     * built again at every pick, and the game stood still for it. null until the pack has loaded.
      */
     modelGroup(name, { ghost = false } = {}) {
       if (!parts?.[name]) return null;
@@ -602,9 +604,15 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
       for (const part of parts[name]) {
         let material = part.material;
         if (ghost) {
-          material = part.material.clone();
-          Object.assign(material, { transparent: true, opacity: 0.62, depthWrite: false });
-          materials.push(material);
+          material = ghosts.get(part.material);
+          if (!material) {
+            material = part.material.clone();
+            // (One pass: three.js draws both sides of a see-through material apart, with two shaders.)
+            Object.assign(material, { transparent: true, opacity: 0.62, depthWrite: false, forceSinglePass: true });
+            ghosts.set(part.material, material);
+          }
+          material.emissive?.setHex(0x000000); // (the last preview may have left its tint)
+          if (!materials.includes(material)) materials.push(material);
         }
         const mesh = new THREE.InstancedMesh(part.geometry, material, 1);
         mesh.setMatrixAt(0, part.local);
@@ -612,7 +620,7 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
         mesh.castShadow = !ghost;
         group.add(mesh);
       }
-      return { group, materials, dispose() { group.removeFromParent(); for (const m of group.children) m.dispose(); for (const m of materials) m.dispose(); } };
+      return { group, materials, dispose() { group.removeFromParent(); for (const m of group.children) m.dispose(); } };
     },
     /** A trunk or a big rock within `pad` metres of (x, z)? (The trainer walks round them.) */
     solid: (x, z, pad = 0) => solid(x, z, pad),
@@ -654,6 +662,7 @@ export function buildNature(plan, { renderer = null, heightAt, clear = () => fal
       for (const sl of slots.values()) sl.mesh?.dispose();
       for (const set of sets.values()) set.dispose();
       for (const o of owned) o.dispose?.();
+      for (const m of ghosts.values()) m.dispose();
     },
   };
 }
