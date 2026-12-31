@@ -392,10 +392,10 @@ reasons: [`docs/adr/`](adr/README.md).
 | G5 | Benchmark and decision | Same PC, path and content; PresentMon on both; 6 matched views scored without labels | The write-up is committed |
 
 **G1's biggest risk**, the server on Electron 45.8.3's own Node (24.24, `ELECTRON_RUN_AS_NODE`) with `node:sqlite`, is checked by
-CI on Windows (job "The Windows game"). Still missing: the frame-rate baseline from the owner's PC.
+CI on Windows (job "The Windows game"). The frame-rate baseline from the owner's PC: [WINDOWS_GAME](WINDOWS_GAME.md#measured-on-the-owners-pc).
 
 **G2, decided by the owner** (2026-12-31): the name Anthropómorphic, the icon (a ball upside down, in space), and public
-releases with automatic updates ([0005](adr/0005-public-releases-that-update-themselves.md)). Its frame-rate target can only be measured on the owner's PC.
+releases with automatic updates ([0005](adr/0005-public-releases-that-update-themselves.md)). Measured on the owner's PC: the 1% low is met; the freezes over 50 ms were in the map editor (Phase 83) and one frame after arriving.
 
 **Rule for going on with Unity** (fixed before measuring): all recordings match; 1% low ≥ 60 fps at 1440p; and either the
 views score ≥ 1 point (of 5) higher, or the 1% low is ≥ 25% better at an equal score; and the owner accepts the

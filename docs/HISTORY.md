@@ -1394,3 +1394,12 @@ check the real services with `npm run check:live`.
 - `npm run golden` records what the JavaScript rules do (`contracts/golden`, made-up creatures); every test run compares.
 - Tests: `gameApi` (real answers against the contract; new dev tools `ajv`, `yaml`), `golden`; the walkthrough compares the API's
   world with the one on screen, and makes, uses and disconnects a key (`52-connected-programs.png`).
+
+## Phase 83: what the owner's recording showed
+- The first measurements on the owner's gaming PC: `docs/WINDOWS_GAME.md`. 1% low above 60 at 1440p on High, as wanted; the freezes weren't.
+- **Map editor:** picking a piece froze the game for up to half a second, every time: its see-through preview got new materials, so new
+  shaders (2 for a rock, 4 for a tree, counted in the browser). Now one per material, kept, built in the background; the second pick builds none.
+  The palette's pictures are built and read back without waiting too.
+- **F3:** the GPU line stopped for good once the GPU fell five frames behind. It goes on now.
+- The stamina ring no longer stands in the middle of the screen while the map is edited.
+- Tests: the readout after falling behind, previews keep their materials, warming up for another target; the walkthrough checks the pictures and the ring.
