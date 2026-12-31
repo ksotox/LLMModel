@@ -1027,7 +1027,8 @@ try {
     assert.equal(await forge(() => document.querySelector('.sanc').sanctuary.forge.water('new', 27, -21, 6)), null);
     await page.keyboard.press('Escape');
     await panel.getByRole('button', { name: 'Put the lake back' }).click();
-    await page.locator('.sanc-toast', { hasText: 'A pond is where the lake was' }).waitFor();
+    // (Said for 1.6 s: with frames that take seconds, it can be hidden again before the test looks.)
+    await page.locator('.sanc-toast', { hasText: 'A pond is where the lake was' }).waitFor({ state: 'attached' });
     await page.keyboard.press('Control+KeyZ');
     assert.deepEqual(await forge(() => { const { doc } = document.querySelector('.sanc').sanctuary.forge; return [doc.ponds.length, doc.lake.r]; }), [1, 13]);
     await view(moved.x * 0.6, moved.z * 0.6, 18, moved.x, moved.z);
@@ -1035,7 +1036,7 @@ try {
     await shot('50-map-editor-water');
     // Save: everyone sees it from now on.
     await panel.getByRole('button', { name: 'Save' }).click();
-    await page.locator('.sanc-toast', { hasText: 'Map saved' }).waitFor();
+    await page.locator('.sanc-toast', { hasText: 'Map saved' }).waitFor({ state: 'attached' });
     const saved = await forge(() => fetch('/api/maps/sanctuary').then((r) => r.json()));
     assert.equal(saved.map.version, 1);
     assert.equal(saved.map.added.length, 1);
