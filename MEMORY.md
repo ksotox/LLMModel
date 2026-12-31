@@ -1,6 +1,6 @@
 # Project memory — handoff notes for the next agent
 
-> **Read this first**: the current state, for any agent.
+> **Read this first.**
 > **At most 150 lines and 10 KB** (`tests/memory.test.js`). Replace lines, don't append.
 > Finished work: one line in [`docs/HISTORY.md`](docs/HISTORY.md); sources and APIs:
 > [`docs/SOURCES.md`](docs/SOURCES.md), user docs in [`README.md`](README.md): link, don't copy.
@@ -9,7 +9,7 @@
 A personal Pokédex: a local web app for your own Pokémon TCG cards and the packs, tins
 and bundles they came from. It reads cards from photos, shows the official image, and adds rarity,
 pull chance, market price, eBay sold prices and a daily price history. The owner (GitHub `ksotox`)
-runs it on Windows with PowerShell and is not a developer. Give copy-paste steps.
+runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 
 ## Run / test
 - Node **≥ 22.5** (uses built-in `node:sqlite`). `npm install`, `npm start` → http://localhost:3000.
@@ -21,7 +21,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 - **Cloud (PC off):** `scripts/cloud-setup.sh` (systemd `pokedex` = `launcher.mjs --server`: updates, nightly
   backups; `HOST=127.0.0.1` + `TRUST_PROXY=loopback` behind `tailscale serve`). Desktop `remoteUrl` opens it;
   Public: Funnel `POKEDEX_PUBLIC=1` or `CLOUDFLARE_TUNNEL_TOKEN`.
-- `npm run check:live`. Data: `DATA_DIR` (`./data`): back it up.
+- `npm run check:live`. Data: `DATA_DIR` (`./data`).
 
 ## Architecture (where to look)
 - `server/app.js`: Express 5 routes; `createApp({dataDir, catalog, ebay, priceTracker, requireLogin})` (tests pass
@@ -46,18 +46,18 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 
 ## Decisions that must hold
 - **Free sources only.** No scraping of eBay or other sites (against their terms). eBay sold data
-  comes from the official Insights API (needs approval; not checked live) or the user pasting eBay's own sold search.
+  comes from the official Insights API (needs approval, unchecked) or the user pasting eBay's own sold search.
 - **Photos stay in the browser** for detection and OCR; the server gets cropped cards and text. Owner-approved
   exception: Profile → Scanner tests saves a photo to `data/scan-bench/` on Save (`server/scanLabels.js`).
 - **Never overwrite what the user typed** with automatic readings. Auto-match only when the name agrees.
-- **Pull chance and prices are estimates.** Say so in the UI.
+- **Pull chance and prices are estimates**: the UI says so.
 - **Prices in USD only** (owner): TCGplayer via TCGdex → tcgcsv → Cardmarket EUR converted (`server/fx.js`).
-  Images: TCGdex → dataset → TCGplayer via tcgcsv (`fallbackImages`).
+  Images: TCGdex → dataset → tcgcsv (`fallbackImages`).
 - **Unlinked cards are linked automatically** by `refreshCardMarket` (Update prices, opening a card,
   hourly job) via `identifyCard`, only at `confidence === 'high'`. A linked card missing its image is retried too.
 - **PokemonPriceTracker budget:** ≤ `POKEMONPRICETRACKER_DAILY_CREDITS` (100) a day; ~3 credits a card.
   24h cache, 30% reserve kept from background use, 1-day backoff after errors. Nothing bypasses `PriceTrackerService`.
-- Trend colours: green up, red down, yellow within ±2%.
+- Trends: green up, red down, yellow ±2%.
 
 ## Gotchas
 - OpenCV.js 4.12 module is a *thenable*: wrap it as `{cv}` before resolving, or `await` hangs.
@@ -70,10 +70,10 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 - PRs target `main`.
 
 ## Current state (2026-12-31)
-- `main` has PRs #1–#65, #67–#69. **Plan: `docs/ROADMAP.md`** (next: G3 contracts; E4; D). Why: `docs/adr/`.
+- `main` has PRs #1–#65, #67–#70. **Plan: `docs/ROADMAP.md`** (next: G4 Unity; E4; D). Why: `docs/adr/`.
 - **Anthropómorphic**, the Windows game (`docs/WINDOWS_GAME.md`): `apps/windows` shows `/game.html` (`game/shell.js`). A new
-  `version` on `main` = a public release.
-- Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`.
+  `version` on `main` = a public release. Other clients: `/api/v1/game` (`contracts/`); rule changed: `npm run golden`.
+- Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`, `worldPlan.js`.
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
 
 ## Open items / ideas

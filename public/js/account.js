@@ -287,6 +287,50 @@ function imagesPanel() {
   return panel;
 }
 
+// Profile & settings → Connected programs: keys for other programs that play with this collection
+// (server/devices.js). A key is shown once, when it is made.
+function devicesPanel() {
+  const list = h('div');
+  const made = h('div', { role: 'status' });
+  const name = h('input', { type: 'text', required: true, maxLength: 60, placeholder: 'For example: Unity on my PC' });
+  const day = (iso) => new Date(iso).toLocaleDateString();
+  const load = async () => {
+    const devices = await api.devices();
+    clear(list, devices.length ? h('table.simple-table',
+      h('thead', h('tr', h('th', 'Program'), h('th', 'Connected'), h('th', 'Last used'), h('th', ''))),
+      h('tbody', devices.map((d) => h('tr', h('td', d.name), h('td', day(d.created_at)), h('td', d.last_used_at ? day(d.last_used_at) : 'Not yet'),
+        h('td', h('button.btn.small.ghost.danger-text', {
+          type: 'button',
+          onclick: async () => {
+            if (!(await confirmDialog(`Disconnect ${d.name}? Its key stops working at once.`, { okLabel: 'Disconnect' }))) return;
+            try { await api.deleteDevice(d.id); } catch (err) { toast(err.message, 'error'); }
+            clear(made);
+            load();
+          },
+        }, 'Disconnect')))))) : h('p.small.muted', 'None connected.'));
+  };
+  const form = h('form.form.inline-form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      try {
+        const { device, key } = await api.addDevice(name.value);
+        name.value = '';
+        const shown = h('input.device-key', { type: 'text', readOnly: true, value: key, 'aria-label': `Key for ${device.name}`, onfocus: () => shown.select() });
+        clear(made, h('p', `Key for ${device.name}. Copy it now: it won’t be shown again.`),
+          h('div.field-row', shown, h('button.btn', {
+            type: 'button',
+            onclick: async () => { try { await navigator.clipboard.writeText(key); toast('Copied', 'success'); } catch { shown.select(); toast('Press Ctrl+C to copy it', 'info'); } },
+          }, 'Copy')));
+        load();
+      } catch (err) { toast(err.message, 'error'); }
+    },
+  }, field('Name of the program', name), h('button.btn', { type: 'submit' }, 'Make a key'));
+  load().catch((err) => clear(list, h('p.small.danger-text', err.message)));
+  return h('section.panel.devices', h('h2', 'Connected programs'),
+    h('p.muted', 'For developers: a key lets another program, such as a game you are building, read your Pokémon, the Sanctuary’s map and the arenas. It can’t change anything or see prices, notes or photos.'),
+    list, form, made);
+}
+
 export async function renderProfile(root, { user, onUserChange }) {
   const display = h('input', { type: 'text', value: user.display_name });
   const theme = h('select', h('option', { value: 'light' }, 'Light'), h('option', { value: 'dark' }, 'Dark'), h('option', { value: 'system' }, 'Match my computer'));
@@ -363,6 +407,7 @@ export async function renderProfile(root, { user, onUserChange }) {
     collectionPanel(),
     modelsPanel(),
     imagesPanel(),
+    devicesPanel(),
     h('section.panel', h('h2', 'Your profile'), saveName),
     h('section.panel', h('h2', 'Password'), passwordForm),
     user.is_owner && h('section.panel', h('h2', 'Profiles'), h('p.muted', 'Everyone gets their own collection. Only you (the owner) can add or remove profiles.'), profiles),

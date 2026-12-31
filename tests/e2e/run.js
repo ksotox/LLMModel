@@ -1089,6 +1089,30 @@ try {
   }, savedLake);
   assert.ok(inLake.player < savedLake.r, `up in the moved lake, ${inLake.player} m from its middle`);
   assert.equal(inLake.dry, 0, 'every swimmer is in water');
+  // The game API describes exactly the world drawn here, edits and all: another client builds the same place.
+  const described = await page.evaluate(async () => {
+    const { sanctuary } = document.querySelector('.sanc');
+    const world = await (await fetch('/api/v1/game/world/sanctuary')).json();
+    const heights = new Float32Array(await (await fetch(world.ground.heights.url)).arrayBuffer());
+    const { size, points } = world.ground;
+    const gap = size / (points - 1);
+    const land = [Infinity, -Infinity]; // (how far feet stand above the ground described: the same everywhere)
+    for (let j = 100; j <= 240; j += 3) for (let i = 100; i <= 240; i += 3) {
+      const above = sanctuary.forge.heightAt(i * gap - size / 2, j * gap - size / 2) - heights[j * points + i];
+      land[0] = Math.min(land[0], above);
+      land[1] = Math.max(land[1], above);
+    }
+    const place = (p) => `${p.model} ${p.x.toFixed(3)} ${p.z.toFixed(3)} ${p.scale.toFixed(3)}`;
+    const missing = {};
+    for (const kind of ['trees', 'plants', 'rocks', 'stones']) {
+      const [api, drawn] = [world.nature[kind], sanctuary.naturePlan[kind] ?? []].map((list) => new Set(list.map(place)));
+      missing[kind] = [[...api].filter((p) => !drawn.has(p)).length, [...drawn].filter((p) => !api.has(p)).length, api.size];
+    }
+    return { land, missing, waters: world.waters.length, version: world.mapVersion, wet: world.waters.every((w) => Math.abs(sanctuary.forge.waterAt(w.x, w.z) - w.level) < 0.01) };
+  });
+  assert.ok(described.land.every((d) => Math.abs(d - 0.03) < 0.001), `the ground as drawn, 3 cm under the feet everywhere: ${described.land}`);
+  for (const [kind, [extra, lost, count]] of Object.entries(described.missing)) assert.deepEqual([extra, lost], [0, 0], `the same ${kind} (${count})`);
+  assert.deepEqual([described.waters, described.version, described.wet], [2, 1, true]);
   // Back in the lake: meet the Pokémon again and go to a battle with it.
   await sanc(() => {
     const { player, creatures } = document.querySelector('.sanc').sanctuary;
@@ -1214,6 +1238,26 @@ try {
   await page.getByRole('button', { name: 'Clear session' }).click();
   await page.locator('dialog').getByRole('button', { name: 'Clear session' }).click();
   await page.locator('.scan-card').first().waitFor({ state: 'detached' });
+
+  step('connected programs: a key opens the game API for another program, until it is disconnected');
+  await page.goto(`${base}/#/profile`);
+  const devices = page.locator('.devices');
+  await devices.getByText('None connected.').waitFor();
+  await devices.getByLabel('Name of the program').fill('Unity on my PC');
+  await devices.getByRole('button', { name: 'Make a key' }).click();
+  const deviceKey = await devices.getByLabel('Key for Unity on my PC').inputValue();
+  await devices.locator('tr', { hasText: 'Unity on my PC' }).getByText('Not yet').waitFor();
+  const asProgram = (p) => fetch(base + p, { headers: { authorization: `Bearer ${deviceKey}` } });
+  const roster = await (await asProgram('/api/v1/game/roster')).json();
+  assert.ok(roster.cards.some((c) => c.name === 'Voltorb' && c.species?.heightM === 0.5), 'it reads this collection');
+  assert.equal((await asProgram('/api/cards')).status, 401, 'and nothing else');
+  await devices.locator('.device-key').evaluate((el) => { el.value = 'pdx_••••••••••••••••••••••••••••••••'; }); // (no keys in pictures)
+  if (SHOTS) await devices.screenshot({ path: path.join(SHOTS, '52-connected-programs.png') });
+  await devices.getByRole('button', { name: 'Disconnect' }).click();
+  await page.locator('dialog').getByRole('button', { name: 'Disconnect' }).click();
+  await devices.getByText('None connected.').waitFor();
+  assert.equal(await devices.locator('.device-key').count(), 0, 'the key is no longer shown');
+  assert.equal((await asProgram('/api/v1/game/roster')).status, 401, 'its key stopped working');
 
   step('scanner tests (owner): mark the cards in your own photo, save it for the benchmark, delete it');
   await page.goto(`${base}/#/profile`);

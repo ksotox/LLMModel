@@ -1,0 +1,87 @@
+# Contracts: what another game client can build on
+
+The Pokédex server and the JavaScript game rules, described so a client that isn't this web page (the planned Unity one)
+can use them without reading the code. Why: [`docs/adr/0006`](../docs/adr/0006-a-versioned-contract-for-other-clients.md).
+
+| File | What it is | Checked by |
+|---|---|---|
+| [`openapi.yaml`](openapi.yaml) | `/api/v1/game`: every address and the exact shape of every answer (OpenAPI 3.1) | `tests/gameApi.test.js`: real answers must fit, with nothing the contract doesn't name |
+| [`golden/*.json`](golden) | What the JavaScript rules do: random numbers, whole battles, movement, creature sizes | `tests/golden.test.js`: the rules still do the same |
+
+## Connecting
+
+1. In the Pokédex: **Profile → Connected programs → Make a key**. It is shown once; the server keeps only its SHA-256.
+2. Send it with every request:
+
+   ```bash
+   curl -H "Authorization: Bearer pdx_…" http://127.0.0.1:3000/api/v1/game/roster
+   ```
+
+A key reads one profile's Pokémon, the Sanctuary's map, the arenas and the asset list. It can't change anything, and never sees
+prices, notes, storage places or photos. **Disconnect** ends it at once; so does changing the password.
+Files under `/assets/` need no key.
+
+## Versions
+
+- `GET /api/v1/game` says the contract's version (`contract`). Check that it starts with `1.`.
+- Within 1.x, answers only gain fields: **ignore fields you don't know**. Anything else becomes `/api/v2/game`.
+- `/world/sanctuary` and its heights carry an `ETag`: send it back as `If-None-Match`, and unchanged worlds answer 304.
+
+## Units and axes
+
+- Metres, seconds, kilograms, radians. **y is up**, and the axes are **right-handed** (as in three.js and glTF).
+- The Sanctuary's plaza is the origin. North is −z, east is +x.
+- `turn` and `facing` turn about y: 0 looks along +z, and a quarter turn (π/2) looks along +x: `forward = (sin a, 0, cos a)`.
+- Colours in textures are sRGB, except normal and roughness maps.
+
+### To Unity
+
+Unity is left-handed, y up. This is the one conversion to use, everywhere:
+
+| Here | In Unity |
+|---|---|
+| position or direction `(x, y, z)` | `(−x, y, z)` |
+| `turn`, `facing` (radians) | `Quaternion.Euler(0, −degrees, 0)` |
+| rotation `(x, y, z, w)` | `(x, −y, −z, w)` |
+| triangle `a, b, c` | `a, c, b` |
+
+Mirroring x keeps "forward" along +z. **To check in G4:** a glTF importer does its own conversion, and importers differ in
+which axis they mirror. Place one nature model with a known `turn` beside this table's result before trusting either.
+
+## The Sanctuary's world
+
+`/world/sanctuary` has the owner's map edits already applied: moved water, raised land, added and removed pieces.
+
+- **Ground:** `points` × `points` float32 heights (little-endian) from `ground.heights.url`, x fastest, then z.
+  Each square is two flat triangles split from (i, j+1) to (i+1, j). Follow that split and feet touch the drawn ground.
+  (The JavaScript game draws it 3 cm under the height its trainer walks on, so that paths and shadows lie on top.)
+- **Nature:** `model` is a node's name in the `nature-models` asset. Put it at x, y, z, scale it, turn it.
+- **Props** (the pier, the fire pit, signs) are drawn in code here: `kind`, place, turn and size say what goes where.
+- **Solid things** have a `radius`. **Grass** isn't listed: grow your own where there is no water, path or plaza.
+- Creatures aren't placed: pick each one's home from `roster[].habitat` and `habitats`.
+
+## The recordings
+
+They are the proof that another client's rules play the same game ([0004](../docs/adr/0004-layers-and-reference-rules.md)).
+Numbers may differ by 1 in a million; everything else must be equal. The creatures are made up.
+
+| File | To replay it |
+|---|---|
+| `rng.json` | `createRng(seed)`, then compare the first eight values |
+| `turn-battles.json` | Start the battle with the seed and weather, play each `turns[].action`, compare its `events`; at the end `hp` and `winner` |
+| `realtime-battles.json` | 60 steps a second. `inputs` play side 0 (an entry holds until the next); null means the computer plays both, side 0 choosing first. Compare `events` and a snapshot every 30 steps |
+| `movement.json` | 60 steps a second. Hold each `inputs` entry for its seconds; `ground` and `sea` are built as in `testGround()` in [`scripts/golden.mjs`](../scripts/golden.mjs). Compare a state every 15 steps |
+| `creatures.json` | A species in, its drawn heights, way of moving and battle body out |
+
+Missing values: an obstacle's `h` of null is a wall nothing jumps over.
+
+A rule changed on purpose? Record again, and say so in the pull request, because every other client must follow:
+
+```bash
+npm run golden
+```
+
+## What may be reused
+
+`/assets` lists every file with its licence. `fanContent: true` shows someone else's character: fine for playing at home, but
+**don't commit it to a Unity project** or show it in public material. Models from `/models/` are always that.
