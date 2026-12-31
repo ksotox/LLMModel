@@ -1,8 +1,8 @@
 # Project memory — handoff notes for the next agent
 
-> **Read this first**: the short, current state, so any agent can pick up the work.
-> **At most 150 lines and 10 KB** (`tests/memory.test.js`). Keep it *current*: replace lines, don't append.
-> Finished work goes to one line in [`docs/HISTORY.md`](docs/HISTORY.md); sources and APIs live in
+> **Read this first**: the current state, for any agent.
+> **At most 150 lines and 10 KB** (`tests/memory.test.js`). Replace lines, don't append.
+> Finished work: one line in [`docs/HISTORY.md`](docs/HISTORY.md); sources and APIs:
 > [`docs/SOURCES.md`](docs/SOURCES.md), user docs in [`README.md`](README.md): link, don't copy.
 
 ## What this is
@@ -21,7 +21,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 - **Cloud (PC off):** `scripts/cloud-setup.sh` (systemd `pokedex` = `launcher.mjs --server`: updates, nightly
   backups; `HOST=127.0.0.1` + `TRUST_PROXY=loopback` behind `tailscale serve`). Desktop `remoteUrl` opens it;
   Public: Funnel `POKEDEX_PUBLIC=1` or `CLOUDFLARE_TUNNEL_TOKEN`.
-- `npm run check:live`. Data: `DATA_DIR` (default `./data`): back it up.
+- `npm run check:live`. Data: `DATA_DIR` (`./data`): back it up.
 
 ## Architecture (where to look)
 - `server/app.js`: Express 5 routes; `createApp({dataDir, catalog, ebay, priceTracker, requireLogin})` (tests pass
@@ -69,8 +69,9 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 - Cross-site mutating `/api` requests are refused (Origin/Sec-Fetch-Site check, `server/app.js`).
 - PRs target `main`.
 
-## Current state (2026-12-30)
-- `main` has PRs #1–#65, #67. **Plan: `docs/ROADMAP.md`** (next: G1, the Windows game, G0 done; E4; D). Why: `docs/adr/`.
+## Current state (2026-12-31)
+- `main` has PRs #1–#65, #67, #68. **Plan: `docs/ROADMAP.md`** (next: G2 installer; E4; D). Why: `docs/adr/`.
+- **Windows game** (`docs/WINDOWS_GAME.md`): `apps/windows` (Electron) shows `/game.html` (`game/shell.js`, `session.js`: pause).
 - Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`.
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
 
@@ -108,8 +109,8 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 - No password reset (delete `users`/`sessions` rows).
 
 ## Conventions
-- Plain, friendly UI text. The README is written for a non-developer.
-- Match the surrounding code style: ES modules, small pure helpers, comments explain *why*.
+- Plain, friendly UI text; README for a non-developer.
+- Match the code style: ES modules, small pure helpers, comments explain *why*.
 - Add or extend tests with every change. Update the e2e and screenshots when the UI changes.
-- After a change: update this file (replace, don't append), add a line to `docs/HISTORY.md`, and
+- After a change: update this file, add a line to `docs/HISTORY.md`, and
   update `docs/SOURCES.md` if a source or API changed.

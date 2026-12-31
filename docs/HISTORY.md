@@ -1366,7 +1366,7 @@ check the real services with `npm run check:live`.
 - Tests: `tests/architecture.test.js` (the layers, following imports), `tests/gateway.test.js` (against the real server),
   `tests/terrain.test.js` (recorded heights).
 
-## Phase 80: the photo ground after switching up from Basic
+## Phase 79b: the photo ground after switching up from Basic
 - Reported: in the Sanctuary, picking Standard (or High) after Basic left the ground dark, saturated green; starting on
   Standard showed the photo ground.
 - Cause: `setQuality` only put a big surface's full material back if the mesh already wore one of that type. Once on Basic's
@@ -1377,3 +1377,14 @@ check the real services with `npm run check:live`.
 - Compared in the software renderer: every switch now gives the same ground colour as starting on that level.
 - Tests: `tests/graphicsSwitch.test.js`; the walkthrough checks the photo ground (`sanctuary.photoGround`) after switching up.
   Screenshots 47, 49 and 50 taken again.
+
+## Phase 80: the Windows game's own window (G1)
+- `apps/windows` (Electron, its own `package.json`): finds the Pokédex on this PC (or its `remoteUrl`, or makes a collection
+  of its own), uses the server that's running or starts it, and shows the new `/game.html`. How: `docs/WINDOWS_GAME.md`.
+- **Game page:** title screen (Sanctuary, PokéBattles, the Reef, settings, My Pokédex), a loading screen until the world is
+  drawn, and a pause menu (Esc, or switching away) that stops all drawing and movement. The pages behind it are unchanged.
+- **Sharing one server:** closing the Pokédex used to stop the server under the game. Now each app holds a lease, a lock keeps
+  the game out while an update moves `data/`, "Restart to update" waits for the game, and a server whose app crashed ends itself.
+- `battle/quality.js` split from `world.js`, so the title can show the graphics level without loading the 3D world.
+- Tests: `runtimeLease`, `windowsGame`, `gameShell`; e2e walks the game page (screenshot `51-game-title.png`);
+  `apps/windows/test/run.js` drives the real window, on Windows in CI.

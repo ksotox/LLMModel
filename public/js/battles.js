@@ -10,6 +10,7 @@ import { between, createRealtime, dodgeJumpReady, step as stepRealtime, STEP, TI
 import { act, attackCost, cpuChoice, createBattle, damageFor, expectedDamage, makeFighter, MAX_ENERGY } from './battle/engine.js';
 import { clear, h, toast } from './ui.js';
 import { gateway } from './game/gateway.js';
+import { startPlaying } from './game/session.js';
 import { arenaObstacles } from './battle/arenaPieces.js';
 import { placeable } from './sanctuary/mapEdits.js';
 import { BATTLE_SIZES, battleBody, battleScale, bodyPlan, sizedSpecies } from './creature/body.js';
@@ -450,8 +451,11 @@ function graphicsToggle(a, stage) {
 
 function cleanupOnLeave(stage, shell) {
   shell.setStage(stage);
+  const playing = startPlaying();
+  stage.afterFrame = playing.drawn;
   const done = () => {
     window.removeEventListener('hashchange', done);
+    playing.end();
     shell.dispose();
     try { stage.dispose(); } catch { /* already gone */ }
     if (activeCleanup === done) activeCleanup = null;

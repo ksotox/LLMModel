@@ -17,6 +17,7 @@ import { clearLoad, createPerf, markLoad } from '../battle/perf.js';
 import { createFrameMeter, createGpuTimer } from '../battle/frameMeter.js';
 import { gateway } from '../game/gateway.js';
 import { actionFor, GRASS_DENSITY, held, keyLabel, loadSettings, mouseTurn, VIEW_DISTANCE } from '../game/settings.js';
+import { isPaused, startPlaying } from '../game/session.js';
 import { createSettingsMenu } from '../game/settingsMenu.js';
 import { createAmbience } from '../ambience.js';
 import { createForge } from './forge.js';
@@ -425,6 +426,7 @@ function start3d(root, cards, world3d) {
   topBar.prepend(forge.button);
   forge.load().catch((err) => console.warn('Sanctuary map edits unavailable (the generated map shows):', err?.message ?? err)).finally(() => { fromReef = false; });
   const paused = () => ui.isOpen() || !cardModal.hidden || menu.isOpen() || forge.active;
+  const playing = startPlaying({ canPause: () => !paused(), openSettings: () => menu.open() }); // (the Windows game pauses it)
 
   // ---- input ----
   const keys = new Set();
@@ -749,6 +751,11 @@ function start3d(root, cards, world3d) {
     // A frame limit (⚙ Graphics): skip screen refreshes until it's time (1 ms early, so 60 on a 60 Hz
     // screen doesn't drop to 30).
     if (settings.video.frameLimit && now - last < 1000 / settings.video.frameLimit - 1) return;
+    if (isPaused()) { // the last picture stays
+      last = now;
+      if (locked()) document.exitPointerLock?.();
+      return;
+    }
     const cpuStart = performance.now();
     meter.frame(now - last, { cpu: cpuMs, gpu: gpuTimer });
     // (Never below 0: the browser's frame time can be a moment before the clock read at setup, and a
@@ -1063,12 +1070,14 @@ function start3d(root, cards, world3d) {
     world.render();
     if (meter.timingGpu) gpuTimer.end();
     cpuMs = performance.now() - cpuStart;
+    playing.drawn();
   });
 
   leave = () => {
     if (!alive) return;
     alive = false;
     leave = null;
+    playing.end();
     renderer.setAnimationLoop(null);
     clearTimeout(loadTimer);
     clearLoad();

@@ -12,7 +12,7 @@ const JS = fileURLToPath(new URL('../public/js/', import.meta.url));
 /** The game's rules, movement and layouts: plain numbers and objects. */
 const RULES = [
   'battle/engine.js', 'battle/realtime.js', 'battle/arenaPieces.js',
-  'creature/body.js',
+  'creature/body.js', 'game/routes.js', 'game/session.js',
   'sanctuary/habitatPlan.js', 'sanctuary/landEdits.js', 'sanctuary/landShape.js', 'sanctuary/look.js',
   'sanctuary/mapEdits.js', 'sanctuary/natureLayout.js', 'sanctuary/paths.js', 'sanctuary/player.js',
   'sanctuary/rig.js', 'sanctuary/seat.js', 'sanctuary/terrain.js', 'sanctuary/waterEdits.js', 'sanctuary/zoo.js',
@@ -23,7 +23,7 @@ const GAME_DIRS = ['battle', 'creature', 'game', 'reef', 'sanctuary'];
 /** What may use the network: the gateway, and the loaders of the app's own static files. */
 const NETWORK = ['battle/assets.js', 'game/gateway.js', 'sanctuary/nature.js'];
 /** The game's pages and editors: they put the layers together, so they may ask the gateway. */
-const PAGES = ['battle/arenaEditor.js', 'sanctuary/forge.js', 'sanctuary/reefSanctuary.js', 'sanctuary/sanctuary.js', 'sanctuary/sanctuaryUI.js'];
+const PAGES = ['battle/arenaEditor.js', 'game/shell.js', 'sanctuary/forge.js', 'sanctuary/reefSanctuary.js', 'sanctuary/sanctuary.js', 'sanctuary/sanctuaryUI.js'];
 
 const read = (file) => fs.readFileSync(path.join(JS, file), 'utf8');
 /** The code without its comments and strings' contents, so a word in a sentence doesn't count. */

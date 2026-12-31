@@ -1,0 +1,15 @@
+{
+  "name": "pokedex-game-windows",
+  "version": "0.1.0",
+  "description": "The Sanctuary and PokéBattles as a Windows game: a window round the Pokédex's own server and game pages.",
+  "private": true,
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/run.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.3"
+  }
+}

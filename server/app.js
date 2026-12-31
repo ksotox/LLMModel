@@ -26,6 +26,7 @@ import { Models3D } from './models3d.js';
 import { safeName, writeZip, zipSize } from './zip.js';
 import { formKey, speciesForCardName, speciesInfo } from './species.js';
 import { AiModels, aiModelsRouter } from './aiModels.js';
+import { createLeases, fromThisPc } from './runtimeLease.js';
 import { scanLabelsRouter } from './scanLabels.js';
 import { mapsRouter } from './maps.js';
 import { CardDioramas, cardDioramasRouter } from './cardDioramas.js';
@@ -410,7 +411,7 @@ export function createApp({
     req.user = requireLogin ? auth.userFor(req) : localUser;
     next();
   });
-  const PUBLIC_API = new Set(['GET /api/meta', 'GET /api/desktop', 'GET /api/auth/state', 'POST /api/auth/setup', 'POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout']);
+  const PUBLIC_API = new Set(['GET /api/meta', 'GET /api/desktop', 'GET /api/desktop/lease', 'POST /api/desktop/lease', 'DELETE /api/desktop/lease', 'GET /api/auth/state', 'POST /api/auth/setup', 'POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout']);
   app.use(['/api', '/media'], (req, res, next) => {
     if (req.user || PUBLIC_API.has(`${req.method} ${req.baseUrl}${req.path}`)) return next();
     res.status(401).json({ error: 'Please sign in', signIn: true });
@@ -554,8 +555,25 @@ export function createApp({
 
   app.post('/api/desktop/restart', (_req, res) => {
     if (!desktop?.restart) throw new HttpError(404, 'Only the desktop app can restart itself');
+    if (leases.apps().includes('game')) throw new HttpError(409, 'The game is open and uses this Pokédex. Close it first, then update.');
     res.json({ restarting: true });
     setTimeout(() => desktop.restart(), 200); // after the answer has gone out
+  });
+
+  // The apps on this PC sharing this server (runtimeLease.js): theirs only, never the network's.
+  const leases = createLeases();
+  app.locals.leases = leases;
+  app.use('/api/desktop/lease', (req, _res, next) => {
+    next(desktop && fromThisPc(req) ? undefined : new HttpError(404, 'Not found'));
+  });
+  app.get('/api/desktop/lease', (_req, res) => { res.json({ apps: leases.apps() }); });
+  app.post('/api/desktop/lease', (req, res) => {
+    if (!leases.hold(req.body)) throw new HttpError(400, 'Not a valid lease');
+    res.json({ apps: leases.apps() });
+  });
+  app.delete('/api/desktop/lease', (req, res) => {
+    leases.release(req.body?.id);
+    res.status(204).end();
   });
 
   app.get('/api/meta', (req, res) => {
