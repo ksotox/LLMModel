@@ -68,7 +68,7 @@ A file added outside Unity needs an id: `node scripts/unity-metas.mjs` (the test
 | `Movement.MoverRules` (on foot, in the air, under water) | `public/js/sanctuary/player.js` |
 | `BodyPlan`, `BodyInBattle`, `CreaturePose` | `public/js/creature/body.js` |
 | `Zoo` | `public/js/sanctuary/zoo.js` |
-| `Skeletons.cs` | `public/js/creature/autoRig.js`, `animate.js` (bones by name) |
+| `Skeletons.cs` | `public/js/creature/bones.js` |
 | `HumanPose.cs` | `public/js/sanctuary/rig.js` |
 
 Positions are as in [the contract](../contracts/README.md): metres, y up, right-handed, in `double`. The Unity scene turns them round when it draws.

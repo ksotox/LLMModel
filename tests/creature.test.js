@@ -132,7 +132,7 @@ describe('sizes on screen: by real height, compressed to fit', () => {
 
 describe('bones: found by name in the game rigs', () => {
   test('legs, arms, tail, spine and wings', async () => {
-    const { sortBones } = await import('../public/js/creature/animate.js');
+    const { sortBones } = await import('../public/js/creature/bones.js');
     const charizard = sortBones(['Waist_63', 'Spine1_40', 'LFeeler1_5', 'LFeeler2_4', 'RFeeler1_11', 'Spine2_39', 'LArm_20', 'LForeArm_19', 'RArm_37', 'Neck1_28', 'Head_25', 'RThigh_44', 'RLeg_43', 'Tail1_57', 'Tail2_56', 'Tail3_55', 'LThigh_61'], { flies: true });
     assert.deepEqual(charizard.feeler.map((w) => [w.name, w.side]), [['LFeeler1_5', 1], ['RFeeler1_11', -1]], 'a dragon’s wing candidates');
     assert.deepEqual(charizard.thigh.map((t) => t.side).sort(), [-1, 1]);
@@ -148,7 +148,7 @@ describe('bones: found by name in the game rigs', () => {
   });
 
   test('a flyer’s wing on each side: the chain that reaches furthest out', async () => {
-    const { wingSide } = await import('../public/js/creature/animate.js');
+    const { wingSide } = await import('../public/js/creature/bones.js');
     assert.equal(wingSide({ armReach: 1.4 }), 'arm', 'a bird: its arms');
     assert.equal(wingSide({ armReach: 0.5, feelerReach: 2.5 }), 'feeler', 'a dragon: its feelers, arms stay arms');
     assert.equal(wingSide({ armReach: 1.2, feelerReach: 1.25 }), 'arm', 'about the same: the arms');
@@ -185,7 +185,7 @@ describe('a skeleton for models without one (autoRig.js)', () => {
   const heaviest = (layout, x, y, z) => layout.bones[layout.assign(x, y, z)[0][0]].name;
 
   test('a T-posed person: legs, arms, head and body each follow their own bones', async () => {
-    const { rigLayout, measure } = await import('../public/js/creature/autoRig.js');
+    const { rigLayout, measure } = await import('../public/js/creature/bones.js');
     // Ash (as the attached model): 5 tall, arms straight out to ±2.4, chest about ±0.5.
     const box = { minX: -2.4, maxX: 2.4, minY: 0, maxY: 5, minZ: -0.8, maxZ: 0.6 };
     const points = [];
@@ -206,7 +206,7 @@ describe('a skeleton for models without one (autoRig.js)', () => {
   });
 
   test('four legs, a snake’s chain, a bird’s wings', async () => {
-    const { rigLayout } = await import('../public/js/creature/autoRig.js');
+    const { rigLayout } = await import('../public/js/creature/bones.js');
     const quad = rigLayout({ minX: -0.4, maxX: 0.4, minY: 0, maxY: 1.6, minZ: -1, maxZ: 1 }, 'quad');
     assert.equal(heaviest(quad, 0.2, 0.1, 0.7), 'LForeArm', 'front left foot');
     assert.equal(heaviest(quad, -0.2, 0.5, -0.7), 'RThigh', 'back right leg');

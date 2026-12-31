@@ -9,8 +9,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { act, cpuChoice, createBattle, createRng } from '../public/js/battle/engine.js';
 import { aiIntent, createRealtime, idle, moveSpecs, step } from '../public/js/battle/realtime.js';
-import { sortBones } from '../public/js/creature/animate.js';
-import { measure, rigLayout } from '../public/js/creature/autoRig.js';
+import { measure, rigLayout, sortBones } from '../public/js/creature/bones.js';
 import { BATTLE_SIZES, battleBody, battleScale, bodyPlan, creaturePose, displayHeight, gaitRate, SANCTUARY_SIZES, sizedSpecies } from '../public/js/creature/body.js';
 import { createPlayer, createSwimmer, startSkyDrop, stepFlyer, stepPlayer, stepSwimmer } from '../public/js/sanctuary/player.js';
 import { emptyMap } from '../public/js/sanctuary/mapEdits.js';
@@ -278,7 +277,7 @@ export const record = () => copy({
   'poses.json': { about: 'creature/body.js creaturePose({ mode }, at.phase, at): the angles of a creature\'s limbs at a moment.', recordings: poses() },
   'trainer.json': { about: 'sanctuary/rig.js: trainerState(player, the state before), gait(state, phase, speed, t) and findRig(bone names).', recordings: trainer() },
   'zoo.json': { about: 'sanctuary/zoo.js: layoutHabitats() and stepCreature() at 60 steps a second on the land zoo() in scripts/golden.mjs describes; every 120 steps.', recordings: zoo() },
-  'skeletons.json': { about: 'creature/autoRig.js rigLayout(box, mode, measured) and what ties a point to its bones; creature/animate.js sortBones(bones, { flies }).', recordings: skeletons() },
+  'skeletons.json': { about: 'creature/bones.js: rigLayout(box, mode, measured) and what ties a point to its bones; sortBones(bones, { flies }).', recordings: skeletons() },
 });
 
 /** The first place two recordings differ by more than the tolerance, as a sentence, or null. */
