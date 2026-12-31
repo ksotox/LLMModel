@@ -1,6 +1,6 @@
 # 0003: Unity is prototyped (URP) and measured before any rewrite
 
-**Status:** accepted, 2026-12-30.
+**Status:** replaced by [0007](0007-the-3d-game-moves-to-unity.md), 2026-12-31. Accepted 2026-12-30.
 
 **Context.** The long-term goal is a high-end 3D Sanctuary and battles. A native engine may look and run better, but
 means rewriting the game.

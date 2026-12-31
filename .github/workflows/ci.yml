@@ -65,6 +65,25 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npm test
 
+  unity-rules:
+    name: The C# rules play the same game (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Against the recordings in contracts/golden
+        run: dotnet test unity/rules-tests/Tests
+      - name: Against the JavaScript rules, in 2,000 made-up battles
+        run: |
+          node scripts/golden.mjs many "$RUNNER_TEMP/many" 1000
+          GOLDEN_DIR="$RUNNER_TEMP/many" dotnet test unity/rules-tests/Tests --no-build
+
   windows-game:
     name: The Windows game, installed and played (Windows)
     runs-on: windows-latest

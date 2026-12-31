@@ -35,7 +35,7 @@ flowchart LR
   UI <--> API
   VIS --> API
   G3D <--> API
-  NEXT["Another game client<br/>(planned: Unity)"] -->|device key| GAPI
+  NEXT["Another game client<br/>(being built: Unity)"] -->|device key| GAPI
   GAPI --> DB
   API --> DB
   API --> FILES

@@ -50,7 +50,7 @@ run on, since nothing in it depends on time.
 ## Measured on the owner's PC
 
 From the F3 readout in an 86 s screen recording (2026-12-31; High, 2560 × 1440, a 280 Hz screen, 32 Pokémon, recording at the same
-time), read every 2 s. This is what later changes, and the Unity prototype, are compared with.
+time), read every 2 s. This is what later changes, and the Unity game, are compared with.
 
 | Where | Frames a second | 1% low | CPU per frame |
 |---|---|---|---|
@@ -83,7 +83,7 @@ server; other `https` links open in your browser; everything else is refused.
 
 ## Other clients
 
-A second client, such as the planned Unity prototype, uses `/api/v1/game` with a key from Profile → Connected programs:
+A second client, such as [the Unity game](../unity/README.md), uses `/api/v1/game` with a key from Profile → Connected programs:
 [`contracts/README.md`](../contracts/README.md).
 
 ## Working on it

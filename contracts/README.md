@@ -1,6 +1,6 @@
 # Contracts: what another game client can build on
 
-The Pokédex server and the JavaScript game rules, described so a client that isn't this web page (the planned Unity one)
+The Pokédex server and the JavaScript game rules, described so a client that isn't this web page ([the Unity one](../unity/README.md))
 can use them without reading the code. Why: [`docs/adr/0006`](../docs/adr/0006-a-versioned-contract-for-other-clients.md).
 
 | File | What it is | Checked by |
@@ -72,6 +72,7 @@ Numbers may differ by 1 in a million; everything else must be equal. The creatur
 | `realtime-battles.json` | 60 steps a second. `inputs` play side 0 (an entry holds until the next); null means the computer plays both, side 0 choosing first. Compare `events` and a snapshot every 30 steps |
 | `movement.json` | 60 steps a second. Hold each `inputs` entry for its seconds; `ground` and `sea` are built as in `testGround()` in [`scripts/golden.mjs`](../scripts/golden.mjs). Compare a state every 15 steps |
 | `creatures.json` | A species in, its drawn heights, way of moving and battle body out |
+| `poses.json` | A way of moving and a moment in, the angles of its limbs out |
 
 Missing values: an obstacle's `h` of null is a wall nothing jumps over.
 
