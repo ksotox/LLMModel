@@ -1403,3 +1403,4 @@ check the real services with `npm run check:live`.
 - **F3:** the GPU line stopped for good once the GPU fell five frames behind. It goes on now.
 - The stamina ring no longer stands in the middle of the screen while the map is edited.
 - Tests: the readout after falling behind, previews keep their materials, warming up for another target; the walkthrough checks the pictures and the ring.
+- Released as Anthropómorphic 1.0.1.

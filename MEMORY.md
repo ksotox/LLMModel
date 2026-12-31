@@ -70,7 +70,7 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 - PRs target `main`.
 
 ## Current state (2026-12-31)
-- `main` has PRs #1–#65, #67–#71. **Plan: `docs/ROADMAP.md`** (next: G4 Unity; E4; D). Why: `docs/adr/`.
+- `main` has PRs #1–#65, #67–#72. **Plan: `docs/ROADMAP.md`** (next: G4 Unity; E4; D). Why: `docs/adr/`.
 - **Anthropómorphic**, the Windows game (`docs/WINDOWS_GAME.md`): `apps/windows` shows `/game.html` (`game/shell.js`). A new
   `version` on `main` = a public release. Other clients: `/api/v1/game` (`contracts/`); rule changed: `npm run golden`.
 - Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`, `worldPlan.js`.
