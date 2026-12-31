@@ -106,11 +106,10 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
   → optional Python `services/grading/app.py` (127.0.0.1:8765, MIT Viridian, `scripts/grading-setup.*`). Label every
   result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
   advice. Back centering needs Viridian's `card_back.jpg` (not shipped).
-- Pull rates: SV, Mega. Set rarities: English.
+- Pull rates: SV, Mega; rarities: English.
 - No password reset (delete `users`/`sessions` rows).
 
 ## Conventions
-- Plain, friendly UI text and README.
-- Match the code style: small pure helpers, comments explain *why*.
-- Add or extend tests with every change. Update the e2e and screenshots when the UI changes.
+- Plain, friendly UI text and README. Small pure helpers; comments explain *why*.
+- Tests with every change; e2e and screenshots when the UI changes.
 - After a change: this file, `docs/HISTORY.md`, and `docs/SOURCES.md` if a source changed.
