@@ -3,12 +3,13 @@
 //
 //   npm run golden            write the recordings again (only when a rule is meant to change)
 //   npm run golden -- check   compare only (tests/golden.test.js does the same on every test run)
+//   npm run golden -- many <folder> [battles]   the same files with many made-up battles, to try another client harder
 
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { act, cpuChoice, createBattle, createRng } from '../public/js/battle/engine.js';
 import { aiIntent, createRealtime, idle, moveSpecs, step } from '../public/js/battle/realtime.js';
-import { BATTLE_SIZES, battleBody, battleScale, bodyPlan, displayHeight, gaitRate, SANCTUARY_SIZES, sizedSpecies } from '../public/js/creature/body.js';
+import { BATTLE_SIZES, battleBody, battleScale, bodyPlan, creaturePose, displayHeight, gaitRate, SANCTUARY_SIZES, sizedSpecies } from '../public/js/creature/body.js';
 import { createPlayer, createSwimmer, startSkyDrop, stepFlyer, stepPlayer, stepSwimmer } from '../public/js/sanctuary/player.js';
 
 const DIR = new URL('../contracts/golden/', import.meta.url);
@@ -29,9 +30,10 @@ function rngRecording() {
 }
 
 /** Turn-based battles: both sides choose as the computer does; the actions and every event. */
-function turnBattles() {
-  return [['cinder', 'brine', 1, 'clear'], ['slate', 'gale', 2, 'sand'], ['brine', 'cinder', 3, 'rain'], ['cinder', 'slate', 4, 'sun'], ['gale', 'brine', 5, 'snow']].map(([a, b, seed, weather]) => {
-    const battle = createBattle({ ...FIGHTERS[a], cardId: 1 }, { ...FIGHTERS[b], cardId: 2 }, { rng: createRng(seed), weather });
+const TURN_SETUPS = [['cinder', 'brine', 1, 'clear'], ['slate', 'gale', 2, 'sand'], ['brine', 'cinder', 3, 'rain'], ['cinder', 'slate', 4, 'sun'], ['gale', 'brine', 5, 'snow']];
+function turnBattles(setups = TURN_SETUPS, fighters = FIGHTERS) {
+  return setups.map(([a, b, seed, weather]) => {
+    const battle = createBattle({ ...fighters[a], cardId: 1 }, { ...fighters[b], cardId: 2 }, { rng: createRng(seed), weather });
     const turns = [];
     while (!battle.over && turns.length < 400) {
       const who = battle.turn;
@@ -43,20 +45,21 @@ function turnBattles() {
 }
 
 const fighterState = (f) => ({ x: f.x, y: f.y, z: f.z, hp: f.hp, energy: f.energy, facing: f.facing, dodges: f.dodges, action: f.action?.index ?? null });
+// A player who runs in a square, jumps, dodges and attacks now and then: [from step, input], held until the next.
+const square = Array.from({ length: 60 * 181 / 20 }, (_, i) => ({ step: i * 20 + 1, ...idle(), move: [{ x: 1, z: 0 }, { x: 0, z: 1 }, { x: -1, z: 0 }, { x: 0, z: -1 }][Math.floor(i / 3) % 4], jump: i % 11 === 5, dodge: i % 13 === 7, use: i % 4 === 1 ? 0 : i % 9 === 2 ? 1 : null }));
+const REALTIME_SETUPS = [
+  { fighters: ['cinder', 'brine'], seed: 11, weather: 'clear', arena: 'meadow', difficulty: 'normal' },
+  { fighters: ['slate', 'gale'], seed: 12, weather: 'sand', arena: 'league', difficulty: 'hard' },
+  { fighters: ['gale', 'cinder'], seed: 13, weather: 'rain', arena: 'floating', difficulty: 'easy', inputs: square },
+  { fighters: ['brine', 'slate'], seed: 14, weather: 'snow', arena: 'meadow', difficulty: 'normal', obstacles: [{ x: 1.5, z: 0.5, r: 0.5, h: 0.9 }, { x: -2, z: -1.5, r: 0.4, h: null }] },
+];
 /**
  * Real-time battles, a snapshot every half second and every event. The computer plays both sides
  * (side 0's choice first, each step), or `inputs` play side 0.
  */
-function realtimeBattles() {
-  // A player who runs in a square, jumps, dodges and attacks now and then: [from step, input], held until the next.
-  const square = Array.from({ length: 60 * 181 / 20 }, (_, i) => ({ step: i * 20 + 1, ...idle(), move: [{ x: 1, z: 0 }, { x: 0, z: 1 }, { x: -1, z: 0 }, { x: 0, z: -1 }][Math.floor(i / 3) % 4], jump: i % 11 === 5, dodge: i % 13 === 7, use: i % 4 === 1 ? 0 : i % 9 === 2 ? 1 : null }));
-  return [
-    { fighters: ['cinder', 'brine'], seed: 11, weather: 'clear', arena: 'meadow', difficulty: 'normal' },
-    { fighters: ['slate', 'gale'], seed: 12, weather: 'sand', arena: 'league', difficulty: 'hard' },
-    { fighters: ['gale', 'cinder'], seed: 13, weather: 'rain', arena: 'floating', difficulty: 'easy', inputs: square },
-    { fighters: ['brine', 'slate'], seed: 14, weather: 'snow', arena: 'meadow', difficulty: 'normal', obstacles: [{ x: 1.5, z: 0.5, r: 0.5, h: 0.9 }, { x: -2, z: -1.5, r: 0.4, h: null }] },
-  ].map((setup) => {
-    const pair = setup.fighters.map((id) => FIGHTERS[id]);
+function realtimeBattles(setups = REALTIME_SETUPS, fighters = FIGHTERS) {
+  return setups.map((setup) => {
+    const pair = setup.fighters.map((id) => fighters[id]);
     const plans = pair.map((f) => bodyPlan(sizedSpecies(f.species, BATTLE_SIZES)));
     const scale = battleScale(plans.map((p) => p.heightM));
     const [a, b] = pair.map((f, i) => ({ name: f.name, cardId: i + 1, battle: f.battle, body: battleBody(plans[i], scale) }));
@@ -64,7 +67,7 @@ function realtimeBattles() {
     const snapshots = [{ step: 0, fighters: state.fighters.map(fighterState) }];
     const events = [];
     let held = null;
-    for (let n = 1; !state.over && n <= 60 * 181; n++) {
+    for (let n = 1; !state.over && n <= 60 * (setup.seconds ?? 181); n++) {
       if (setup.inputs) held = setup.inputs.find((i) => i.step === n) ?? held;
       const intent = setup.inputs ? { move: held.move, jump: held.jump, dodge: held.dodge, use: held.use } : aiIntent(state, 0);
       for (const e of step(state, [intent, null])) events.push({ step: n, ...copy(e) });
@@ -72,6 +75,39 @@ function realtimeBattles() {
     }
     return { ...setup, bodies: [a.body, b.body], moves: pair.map((f) => copy(moveSpecs(f.battle))), inputs: setup.inputs?.filter((i) => i.step <= snapshots.at(-1).step) ?? null, snapshots, events, winner: state.winner };
   });
+}
+
+/**
+ * `count` battles of each kind between made-up creatures: every type, build, weather and arena. The same every time.
+ * Of the real-time ones, the first 15 seconds: two bodies pushing each other double a difference in the last digit again
+ * and again, so after 20 or more even these rules with another square root in them no longer play the same battle.
+ */
+function manyBattles(count) {
+  const r = createRng(20261231);
+  const pick = (list) => list[Math.floor(r() * list.length)];
+  const some = (n, make) => Array.from({ length: Math.floor(r() * (n + 1)) }, make);
+  const types = ['Fire', 'Water', 'Lightning', 'Psychic', 'Grass', 'Dragon', 'Fairy', 'Fighting', 'Metal', 'Darkness', 'Colorless'];
+  const creature = (_, i) => ({
+    name: `Creature ${i}`,
+    species: { heightM: 0.2 + r() ** 3 * 9, weightKg: 1 + r() ** 3 * 500, shape: pick(['quadruped', 'fish', 'upright', 'wings', 'squiggle', 'blob', 'tentacles', 'humanoid', 'bug-wings']), types: [pick(['fire', 'water', 'flying', 'ghost', 'normal'])], levitates: r() < 0.1 },
+    battle: {
+      hp: 30 + Math.floor(r() * 30) * 10, types: [pick(types)],
+      attacks: [0, 1, 2, 3].slice(0, 1 + Math.floor(r() * 4)).map((n) => attack(pick([`Move ${n}`, 'Flame Wheel']), Math.floor(r() * 5), pick([0, 10, 30, 50, 90, 120]), pick([null, null, '+', 'x']), pick(['', 'Heal 20 damage.']))),
+      abilities: some(1, () => ({ name: 'Knack', effect: '' })),
+      weaknesses: some(1, () => ({ type: pick(types), value: '', ...pick([{ mult: 2 }, { add: 20 }]) })),
+      resistances: some(1, () => ({ type: pick(types), value: '', ...pick([{ sub: 30 }, { sub: 20 }, {}]) })),
+    },
+  });
+  const fighters = Object.fromEntries(Array.from({ length: count * 2 }, creature).map((c, i) => [`c${i}`, c]));
+  const setups = Array.from({ length: count }, (_, i) => ({
+    fighters: [`c${i * 2}`, `c${i * 2 + 1}`], seed: Math.floor(r() * 2 ** 32), weather: pick(['clear', 'sun', 'rain', 'sand', 'snow']), arena: pick(['meadow', 'league', 'floating']),
+    seconds: 15, difficulty: pick(['easy', 'normal', 'hard']), ...(r() < 0.25 ? { inputs: square } : {}),
+    obstacles: some(4, () => ({ x: r() * 8 - 4, z: r() * 8 - 4, r: 0.2 + r() * 0.6, h: r() < 0.5 ? null : 0.4 + r() })),
+  }));
+  return {
+    'turn-battles.json': { fighters, recordings: turnBattles(setups.map((s) => [...s.fighters, s.seed, s.weather]), fighters) },
+    'realtime-battles.json': { fighters, recordings: realtimeBattles(setups, fighters) },
+  };
 }
 
 /** The ground of a movement recording, from its description (so another language can build the same one). */
@@ -128,6 +164,16 @@ function creatures() {
   }));
 }
 
+/** Poses: every way of moving, standing to running, on the ground and off it, at moments round the gait. */
+function poses() {
+  const moments = [0, 0.7, 2.4, 3.9, 5.5].flatMap((phase, i) => [0, 0.4, 1].flatMap((move) => [false, true].map((air) => ({ phase, move, t: i * 1.7, air }))));
+  return ['walk', 'quad', 'slither', 'swim', 'fly', 'hover', 'hop'].map((mode) => ({
+    mode,
+    poses: [...moments, ...(mode === 'fly' ? [0, 0.6, 1.5].map((effort) => ({ phase: 1.2, move: 0.5, t: 3, air: true, effort })) : [])]
+      .map((at) => ({ at, pose: creaturePose({ mode }, at.phase, at) })),
+  }));
+}
+
 /** Every recording: { 'name.json': data }. */
 export const record = () => copy({
   'rng.json': { about: 'createRng(seed): the first values. Unsigned 32-bit arithmetic.', recordings: rngRecording() },
@@ -135,6 +181,7 @@ export const record = () => copy({
   'realtime-battles.json': { about: 'battle/realtime.js at 60 steps a second. Each step, side 0 plays the `inputs` entry it has reached or, where they are null, the computer\'s choice (aiIntent(state, 0)); the computer plays side 1.', fighters: FIGHTERS, recordings: realtimeBattles() },
   'movement.json': { about: 'sanctuary/player.js at 60 steps a second. `ground` is described in scripts/golden.mjs testGround().', recordings: movement() },
   'creatures.json': { about: 'creature/body.js: how big a creature is drawn, how it moves, and its body in a battle.', recordings: creatures() },
+  'poses.json': { about: 'creature/body.js creaturePose({ mode }, at.phase, at): the angles of a creature\'s limbs at a moment.', recordings: poses() },
 });
 
 /** The first place two recordings differ by more than the tolerance, as a sentence, or null. */
@@ -150,6 +197,13 @@ export function difference(got, want, at = '') {
 export const recorded = (name) => JSON.parse(fs.readFileSync(new URL(name, DIR), 'utf8'));
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === 'many') {
+    const [folder, count = 200] = process.argv.slice(3);
+    fs.mkdirSync(folder, { recursive: true });
+    for (const [name, data] of Object.entries({ ...record(), ...copy(manyBattles(Number(count))) })) fs.writeFileSync(`${folder}/${name}`, JSON.stringify(data));
+    console.log(`${count} battles of each kind: ${folder}`);
+    process.exit();
+  }
   const only = process.argv.includes('check');
   for (const [name, data] of Object.entries(record())) {
     if (!only) fs.writeFileSync(new URL(name, DIR), `${JSON.stringify(data)}\n`);

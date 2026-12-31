@@ -1,0 +1,7 @@
+{
+  "name": "com.anthropomorphic.rules",
+  "version": "0.1.0",
+  "displayName": "Anthropomorphic Rules",
+  "description": "The game's rules in plain C#: battles, movement and creatures. No Unity engine code. Proven against contracts/golden.",
+  "unity": "6000.7"
+}

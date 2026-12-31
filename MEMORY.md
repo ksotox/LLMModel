@@ -2,8 +2,7 @@
 
 > **Read this first.**
 > **At most 150 lines and 10 KB** (`tests/memory.test.js`). Replace lines, don't append.
-> Finished work: one line in [`docs/HISTORY.md`](docs/HISTORY.md); sources and APIs:
-> [`docs/SOURCES.md`](docs/SOURCES.md), user docs in [`README.md`](README.md): link, don't copy.
+> Finished work: one line in `docs/HISTORY.md`; sources and APIs: `docs/SOURCES.md`; user docs: `README.md`: link, don't copy.
 
 ## What this is
 A personal Pokédex: a local web app for your own Pokémon TCG cards and the packs, tins
@@ -14,7 +13,7 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 ## Run / test
 - Node **≥ 22.5** (uses built-in `node:sqlite`). `npm install`, `npm start` → http://localhost:3000.
 - `npm test` (node:test), `npm run test:e2e` (Playwright; `SCREENSHOTS=1` refreshes screenshots: restore the
-  others after), `npm run bench:scan`, `bench:3d`. Local mocks; CI.
+  others after), `npm run bench:scan`, `bench:3d`. Mocks; CI.
 - **Desktop app (Windows):** `desktop/install.ps1` builds `Pokedex.exe` (csc.exe) into `%LOCALAPPDATA%\Pokedex`; it runs
   `launcher.mjs` (self-updating): newest commit via `.git/info/refs`, codeload zip, swap `LLMModel-main` (keeps
   `.previous`, moves `data/`, rolls back if it won't start), IPC (`/api/desktop`), Edge `--app` window.
@@ -67,12 +66,13 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 - Updater data safety (keep): backup to `<app>.backups/` before each swap; a failed `data/` move undoes it; a `data/`
   left in `.previous` goes to `<app>.rescued-data-*`.
 - Cross-site mutating `/api` requests are refused (Origin/Sec-Fetch-Site check, `server/app.js`).
-- PRs target `main`.
 
 ## Current state (2026-12-31)
-- `main` has PRs #1–#65, #67–#72. **Plan: `docs/ROADMAP.md`** (next: G4 Unity; E4; D). Why: `docs/adr/`.
+- `main` has PRs #1–#65, #67–#72. **Plan: `docs/ROADMAP.md`** (next: G4 Unity scene). Why: `docs/adr/`.
+- **The 3D game moves to Unity 6.7** (`unity/README.md`, ADR 0007): C# rules follow the JS.
+- **Every update to the owner: % done (step, overall) and time left** (yours, theirs).
 - **Anthropómorphic**, the Windows game (`docs/WINDOWS_GAME.md`): `apps/windows` shows `/game.html` (`game/shell.js`). A new
-  `version` on `main` = a public release. Other clients: `/api/v1/game` (`contracts/`); rule changed: `npm run golden`.
+  `version` on `main` = a public release. Other clients: `/api/v1/game` (`contracts/`); rule changed: `npm run golden` + C#.
 - Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`, `worldPlan.js`.
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
 
@@ -106,12 +106,10 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
   → optional Python `services/grading/app.py` (127.0.0.1:8765, MIT Viridian, `scripts/grading-setup.*`). Label every
   result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
   advice. Back centering needs Viridian's `card_back.jpg` (not shipped).
-- Pull rates: SV, Mega. Set rarities: English.
+- Pull rates: SV, Mega; rarities: English.
 - No password reset (delete `users`/`sessions` rows).
 
 ## Conventions
-- Plain, friendly UI text and README.
-- Match the code style: ES modules, small pure helpers, comments explain *why*.
-- Add or extend tests with every change. Update the e2e and screenshots when the UI changes.
-- After a change: update this file, add a line to `docs/HISTORY.md`, and
-  update `docs/SOURCES.md` if a source or API changed.
+- Plain, friendly UI text and README. Small pure helpers; comments explain *why*.
+- Tests with every change; e2e and screenshots when the UI changes.
+- After a change: this file, `docs/HISTORY.md`, and `docs/SOURCES.md` if a source changed.

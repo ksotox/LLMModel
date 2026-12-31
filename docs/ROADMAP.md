@@ -376,7 +376,7 @@ plays then sees that version. Nothing here is built yet.
 **Not planned:** live co-editing as in Halo (needs real-time multiplayer, which the game doesn't have); editing on
 the iPhone (maps show there, but editing needs a mouse and keyboard).
 
-## The Windows game, and a measured path to Unity (G0–G5)
+## The Windows game, and the move to Unity (G0–G10)
 
 Added 2026-12-30 at the owner's request: the Sanctuary, the Reef and PokéBattles as an installed Windows game, for the
 owner and a few friends, sharing the owner's Pokédex. The backend and the web app stay as they are. Decisions and
@@ -388,8 +388,13 @@ reasons: [`docs/adr/`](adr/README.md).
 | G1 | Its own window (**built**, Phase 80: [WINDOWS_GAME](WINDOWS_GAME.md)) | `apps/windows/` (Electron): finds the Pokédex's data, connects to its server or starts one, a lease so neither app stops the other's server; `public/game.html` with a title screen, loading screen and pause menu; fullscreen | Playwright drives title → Sanctuary → battle → quit; `data/` untouched |
 | G2 | Installer and smooth play (**released** as 1.0.0, Phase 81) | NSIS `Setup.exe`, uninstaller that keeps `data/`; high-performance graphics card, raw mouse, warm-up behind the loading screen, first-run speed test | Windows CI installs, starts and uninstalls it; on the owner's PC: High at 1440p, 1% low ≥ 60 fps, no frame over 50 ms after loading |
 | G3 | Contracts (**built**, Phase 82: [contracts](../contracts/README.md)) | `/api/v1/game` (roster, battle data, the Sanctuary's world, arenas, asset list), `contracts/openapi.yaml`, device tokens, recorded rule results | Real responses match the schemas; tokens can be revoked and see only their profile |
-| G4 | Unity prototype | C# rules without the Unity engine (`dotnet test` against the recordings); a 128 m piece of the Sanctuary, 8 creatures, one recorded battle; CC0 or original assets only | Every recording matches; it loads from a running server |
-| G5 | Benchmark and decision | Same PC, path and content; PresentMon on both; 6 matched views scored without labels | The write-up is committed |
+| G4 | A first piece in Unity | **Rules (built**, Phase 84: [unity](../unity/README.md)): C# without the Unity engine. Then a 128 m piece of the Sanctuary, a trainer who walks, 8 creatures, one recorded battle | Every recording matches; it loads from a running server |
+| G5 | Quality check | Same PC, path and content; PresentMon on both; 6 matched views scored without labels | 1% low ≥ 60 fps at 1440p, and it looks clearly better; the write-up is committed |
+| G6 | The whole Sanctuary | All the land with the owner's map edits, water, habitats, weather and light, your Pokémon living in it | Everything the three.js Sanctuary shows, but for G8 and G9 |
+| G7 | PokéBattles | Arenas, attacks, effects, camera, controls, the computer and two players | Both kinds of battle played through |
+| G8 | Flying and the Reef | Riding, sky drop, paraglider, ski lift, the Reef | Each way of moving, as recorded |
+| G9 | The editors | The map and custom arenas | An edit made in one game shows in the other |
+| G10 | The switch | Menus, settings, sign-in, installer, updates | A parity checklist passes; the owner says so |
 
 **G1's biggest risk**, the server on Electron 45.8.3's own Node (24.24, `ELECTRON_RUN_AS_NODE`) with `node:sqlite`, is checked by
 CI on Windows (job "The Windows game"). The frame-rate baseline from the owner's PC: [WINDOWS_GAME](WINDOWS_GAME.md#measured-on-the-owners-pc).
@@ -397,12 +402,9 @@ CI on Windows (job "The Windows game"). The frame-rate baseline from the owner's
 **G2, decided by the owner** (2026-12-31): the name Anthropómorphic, the icon (a ball upside down, in space), and public
 releases with automatic updates ([0005](adr/0005-public-releases-that-update-themselves.md)). Measured on the owner's PC: the 1% low is met; the freezes over 50 ms were in the map editor (Phase 83) and one frame after arriving.
 
-**Rule for going on with Unity** (fixed before measuring): all recordings match; 1% low ≥ 60 fps at 1440p; and either the
-views score ≥ 1 point (of 5) higher, or the 1% low is ≥ 25% better at an equal score; and the owner accepts the
-feature-by-feature estimate. Otherwise the Electron game stays the product.
-
-**Before G4:** Unity Editor (current LTS), a free Personal licence and the graphics card are on the owner's PC; the C# rules can be
-written and tested without them.
+**Decided by the owner** (2026-12-31): the Sanctuary and PokéBattles move to Unity, in the order above; the benchmark is a quality check,
+not a yes or no ([0007](adr/0007-the-3d-game-moves-to-unity.md)). The three.js game stays until G10. Unity 6.7 LTS (6000.7.1f1) and a free
+Personal licence are on the owner's PC.
 
 ## Folded-in stages from the earlier plan
 - **G. Battle graphics remainder:**

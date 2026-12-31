@@ -1404,3 +1404,8 @@ check the real services with `npm run check:live`.
 - The stamina ring no longer stands in the middle of the screen while the map is edited.
 - Tests: the readout after falling behind, previews keep their materials, warming up for another target; the walkthrough checks the pictures and the ring.
 - Released as Anthropómorphic 1.0.1.
+
+## Phase 84: the move to Unity starts with the rules (G4, first half)
+- The owner decided: the Sanctuary and PokéBattles move to Unity 6.7 LTS; the benchmark becomes a quality check (ADR 0007, roadmap G4–G10).
+- `unity/Anthropomorphic/Packages/com.anthropomorphic.rules`: both kinds of battle, the computer player, all movement, creature sizes and poses, in C# without Unity code.
+- Proven the same: every recording in `contracts/golden` (new: `poses.json`), and 2,000 made-up battles (`golden.mjs many`). A new CI job runs both.
