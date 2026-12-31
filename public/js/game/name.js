@@ -1,2 +1,2 @@
-/** The game's working name, everywhere: its title screen and its window (apps/windows). */
-export const GAME_NAME = 'Pokédex Sanctuary';
+/** The game's name, everywhere: its title screen, its window and its installer (apps/windows). */
+export const GAME_NAME = 'Anthropómorphic';

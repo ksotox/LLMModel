@@ -1,7 +1,9 @@
 // The Windows game: the Sanctuary, the Reef and PokéBattles in a window of their own. It finds your
 // Pokédex (lib/find.js), connects to its server or starts it (lib/server.js), and shows /game.html.
 //
-//   npm install, npm start        POKEDEX_LOCAL=<folder>: another %LOCALAPPDATA% (the tests)
+//   npm install, npm start; npm run dist: the installer
+//   For the tests: POKEDEX_LOCAL=<folder>, another %LOCALAPPDATA% (and no looking for new versions);
+//   GAME_UPDATES=http://127.0.0.1:<port>, new versions from there instead of GitHub (this PC only)
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron';
 import fs from 'node:fs';
@@ -10,8 +12,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULTS, makeLogger } from '../../desktop/launcher.mjs';
 import { GAME_NAME } from '../../public/js/game/name.js';
-import { FOLDER, findPokedex } from './lib/find.js';
+import { APP_ID, FOLDER, findPokedex } from './lib/find.js';
 import { connect, logFile } from './lib/server.js';
+import { watchUpdates } from './lib/updates.js';
 import { MIN, placeWindow, whereTo, windowKey } from './lib/window.js';
 
 const local = process.env.POKEDEX_LOCAL || process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share');
@@ -22,6 +25,9 @@ const stateFile = path.join(home, 'window.json');
 const read = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return null; } };
 
 app.setName(GAME_NAME);
+app.setAppUserModelId(APP_ID); // (the same as its shortcuts': one taskbar button)
+// PCs with two graphics chips: the fast one.
+app.commandLine.appendSwitch('force_high_performance_gpu');
 app.setPath('userData', path.join(home, 'window'));
 Menu.setApplicationMenu(null);
 
@@ -29,6 +35,7 @@ let win = null;
 let link = null; // the server (lib/server.js connect)
 let url = 'http://127.0.0.1'; // its address, kept when it goes away for a moment
 let opening = false;
+let updates = null; // new versions (lib/updates.js), when installed
 let closing = null; // waiting for the Pokédex to be done with our server
 
 function pageSettings() {
@@ -70,6 +77,7 @@ function openWindow() {
   const { maximized, fullScreen, ...bounds } = placeWindow(saved, screen.getAllDisplays());
   win = new BrowserWindow({
     ...bounds, minWidth: MIN.width, minHeight: MIN.height, show: false, backgroundColor: '#0b1a24', title: GAME_NAME, fullscreen: fullScreen,
+    icon: fileURLToPath(new URL(`./build/icon.${process.platform === 'win32' ? 'ico' : 'png'}`, import.meta.url)),
     webPreferences: pageSettings(),
   });
   if (maximized && !fullScreen) win.maximize();
@@ -152,10 +160,22 @@ async function leave() {
   app.quit();
 }
 
+const testFeed = /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(process.env.GAME_UPDATES ?? '') ? process.env.GAME_UPDATES : null;
+async function lookForUpdates() {
+  try {
+    const { default: { autoUpdater } } = await import('electron-updater');
+    if (testFeed) autoUpdater.setFeedURL({ provider: 'generic', url: testFeed });
+    updates = watchUpdates(autoUpdater, { log, onReady: (version) => win?.webContents.send('update-ready', version) });
+  } catch (err) { log(`no updates: ${err.message}`); }
+}
+
 // One game at a time: starting it again shows the one that's open.
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', open);
+  // (The driver restarting shows here; the page then starts its graphics again: shell.js.)
+  app.on('child-process-gone', (_e, { type, reason }) => { if (reason !== 'clean-exit') log(`${type} process stopped: ${reason}`); });
+  ipcMain.handle('about', () => ({ version: app.getVersion(), update: updates?.ready ?? null }));
   ipcMain.on('quit', () => { for (const w of BrowserWindow.getAllWindows()) w.close(); });
   app.whenReady().then(() => {
     // The game asks for nothing but the mouse and the whole screen (the Pokédex's scanner: the camera).
@@ -163,6 +183,7 @@ else {
     session.defaultSession.setPermissionRequestHandler((contents, permission, answer) => {
       answer(allowed.has(permission) && whereTo(contents.getURL(), url) === 'stay');
     });
+    if (app.isPackaged && (testFeed || !process.env.POKEDEX_LOCAL)) lookForUpdates();
     return open();
   });
   app.on('window-all-closed', () => { if (!opening) leave(); }); // (while opening, open() sees that it closed)

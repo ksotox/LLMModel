@@ -4,18 +4,19 @@
 
 import { api } from '../api.js';
 import { applyTheme, renderLogin, renderSetup } from '../account.js';
-import { preferredQuality, saveQuality } from '../battle/quality.js';
+import { chosenQuality, preferredQuality, saveQuality } from '../battle/quality.js';
 import { clear, h } from '../ui.js';
 import { GAME_NAME } from './name.js';
 import { LOADING, screenFor } from './routes.js';
-import { framesDrawn, isPaused, isPlaying, onPause, pauseGame, resumeGame, settingsOpener } from './session.js';
+import { framesDrawn, graphicsLevel, isPaused, isPlaying, isReady, onPause, pauseGame, resumeGame, setTesting, settingsOpener } from './session.js';
 import { keyLabel, loadSettings } from './settings.js';
 import { createSettingsMenu } from './settingsMenu.js';
+import { shouldTest, speedTest } from './speedTest.js';
 
 const view = document.getElementById('view');
 const loading = document.getElementById('loading');
 const pause = document.getElementById('pause');
-/** The Windows app's own controls ({ quit() }), or null in a browser. */
+/** The Windows app's own controls (apps/windows/preload.cjs), or null in a browser. */
 const native = window.gameWindow ?? null;
 
 let user = null;
@@ -73,17 +74,63 @@ async function show() {
     if (mine !== seq) return;
     clear(root, h('div.empty', h('h2', 'Something went wrong'), h('p.muted', err.message), h('a.btn', { href: '#/' }, 'Back to the title')));
   }
-  // The loading screen stays until the world is on the screen (or there turned out to be none to draw).
-  const until = performance.now() + 60_000;
-  while (mine === seq && isPlaying() && framesDrawn() < 3 && performance.now() < until) await nextFrame();
+  if (LOADING[screen]) await settle(() => mine !== seq || !isPlaying());
   if (mine === seq) hideLoading();
+}
+
+/**
+ * The loading screen stays until the world is on the screen, and then (a while at most: some of it comes
+ * from the internet) until its scenery and the nearest Pokémon are too, so nothing pops up or stalls the
+ * first steps. `stopped()`: the page was left, or there turned out to be nothing to draw.
+ */
+async function settle(stopped) {
+  const wait = async (done, ms) => {
+    for (const until = performance.now() + ms; !stopped() && !done() && performance.now() < until;) await nextFrame();
+  };
+  await wait(() => framesDrawn() >= 3, 60_000);
+  await wait(isReady, 15_000);
+  const level = graphicsLevel();
+  if (stopped() || !level || level.get() === 'basic' || !shouldTest(localStorage, chosenQuality())) return;
+  loading.querySelector('p').textContent = 'Finding the best graphics for this PC (only this once)…';
+  setTesting(true);
+  try {
+    const frame = () => new Promise((r) => { requestAnimationFrame(r); });
+    const best = await speedTest({ level: level.get(), setLevel: level.set, nextFrame: frame, storage: localStorage, stopped: () => stopped() || document.hidden });
+    if (best) saveQuality(best);
+  } finally {
+    setTesting(false);
+  }
 }
 
 const backToTitle = h('a.btn.small.game-back', { href: '#/' }, '☰ Title');
 
+// The Windows game's version, and the newer one waiting (it installs when the game closes).
+const news = h('p.game-news', { 'aria-live': 'polite', hidden: true });
+let about = { version: '', update: null };
+const showNews = () => {
+  news.hidden = !about.version;
+  news.textContent = about.update ? `Version ${about.update} is ready. It installs when you close the game.` : `Version ${about.version}`;
+};
+native?.about?.().then((a) => { about = a; showNews(); }).catch(() => {});
+native?.onUpdate?.((version) => { about = { ...about, update: version }; showNews(); });
+
+// The graphics card's driver restarted: nothing can be drawn any more, so the page starts over where it
+// was. (Capture: the canvas tells only itself.) Twice within a few minutes: one graphics level lower.
+document.addEventListener('webglcontextlost', () => {
+  if (!isPlaying()) return;
+  const LOST = 'pokedex.graphicsLost';
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(LOST) ?? 0) < 5 * 60_000) saveQuality(graphicsLevel()?.get() === 'high' ? 'standard' : 'basic');
+    sessionStorage.setItem(LOST, String(Date.now()));
+  } catch { /* storage unavailable */ }
+  showLoading('Starting the graphics again');
+  setTimeout(() => location.reload(), 1500);
+}, true);
+
 function title(root) {
   backToTitle.remove();
   const count = h('p.game-count', { 'aria-live': 'polite' });
+  showNews();
   const item = (label, about, props) => h(props.href ? 'a.game-item' : 'button.game-item', { ...(props.href ? {} : { type: 'button' }), ...props }, h('strong', label), h('small', about));
   const host = h('div.game-title',
     h('div.game-title-inner',
@@ -96,6 +143,7 @@ function title(root) {
         item('Settings', 'Keys, mouse and graphics', { onclick: () => titleMenu.open() }),
         item('My Pokédex', 'Add and look after your cards', { href: '/', target: '_blank' }),
         native && item('Quit', 'Back to Windows', { onclick: () => native.quit() }))),
+    news,
     loginRequired && user && h('p.game-who', `Playing as ${user.display_name || user.username} · `,
       h('button.link', { type: 'button', onclick: async () => { await api.logout().catch(() => {}); signedOut(); } }, 'Sign out')));
   clear(root, host);

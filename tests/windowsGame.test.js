@@ -9,6 +9,9 @@ import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { codeFor, findPokedex, FOLDER, OWN_PORT } from '../apps/windows/lib/find.js';
 import { connect } from '../apps/windows/lib/server.js';
+import { EventEmitter } from 'node:events';
+import { watchUpdates } from '../apps/windows/lib/updates.js';
+import { runtimePackages, wanted } from '../apps/windows/build/stage.mjs';
 import { MIN, placeWindow, whereTo, windowKey } from '../apps/windows/lib/window.js';
 import { claimStart, holdLease, isUp, startServer, waitUntilUp } from '../desktop/launcher.mjs';
 
@@ -142,6 +145,36 @@ describe('the server, shared', () => {
     await assert.rejects(connect(t, { log }), /another program may be using port/i);
     other.close();
     await assert.rejects(connect({ kind: 'remote', url: 'http://127.0.0.1:9' }, { log }), /isn’t answering/);
+  });
+});
+
+describe('the installed game', () => {
+  test('a new version downloads quietly and waits for the game to close', async () => {
+    const updater = Object.assign(new EventEmitter(), { asked: 0, checkForUpdates: async () => { updater.asked++; } });
+    const said = [];
+    const ready = [];
+    const updates = watchUpdates(updater, { log: (t) => said.push(t), onReady: (v) => ready.push(v), everyMs: 20 });
+    assert.ok(updater.autoDownload && updater.autoInstallOnAppQuit);
+    updater.emit('error', new Error('no connection\nlots of detail')); // (an unheard error would end the game)
+    assert.deepEqual(said, ['couldn\'t look for a new version: no connection']);
+    await wait(60);
+    assert.ok(updater.asked > 1, 'asks again later');
+    updater.emit('update-downloaded', { version: '1.2.0' });
+    assert.equal(updates.ready, '1.2.0');
+    assert.deepEqual(ready, ['1.2.0']);
+    const { asked } = updater;
+    await wait(60);
+    assert.equal(updater.asked, asked, 'nothing more to look for');
+    updates.stop();
+  });
+
+  test('ships what the server and the pages load, not everything the packages bring', () => {
+    const names = runtimePackages(JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8')));
+    assert.ok(names.includes('node_modules/express') && names.includes('node_modules/three'));
+    assert.ok(!names.some((n) => /playwright|sharp|gltf-transform/.test(n)));
+    for (const file of ['three/build/three.module.js', 'three/build/three.core.js', 'three/build/three.cjs', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/libs/draco/gltf/draco_decoder.wasm',
+      'onnxruntime-web/dist/ort.webgpu.min.mjs', 'onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm', 'onnxruntime-web/dist/ort-wasm-simd-threaded.mjs', 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js', 'express/index.js']) assert.ok(wanted(file), file);
+    for (const file of ['three/src/Three.js', 'three/build/three.webgpu.js', 'onnxruntime-web/dist/ort.all.js', 'onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm', 'x/y.js.map', 'tesseract.js-core/tesseract-core.wasm']) assert.ok(!wanted(file), file);
   });
 });
 

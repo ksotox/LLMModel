@@ -70,8 +70,9 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 - PRs target `main`.
 
 ## Current state (2026-12-31)
-- `main` has PRs #1–#65, #67, #68. **Plan: `docs/ROADMAP.md`** (next: G2 installer; E4; D). Why: `docs/adr/`.
-- **Windows game** (`docs/WINDOWS_GAME.md`): `apps/windows` (Electron) shows `/game.html` (`game/shell.js`, `session.js`: pause).
+- `main` has PRs #1–#65, #67–#69. **Plan: `docs/ROADMAP.md`** (next: G3 contracts; E4; D). Why: `docs/adr/`.
+- **Anthropómorphic**, the Windows game (`docs/WINDOWS_GAME.md`): `apps/windows` shows `/game.html` (`game/shell.js`). A new
+  `version` on `main` = a public release.
 - Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`.
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
 
@@ -96,7 +97,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
   `settingsMenu.js` (`pokedex.gameSettings`): keys (`actionFor`/`held`), mouse look (lock on 1st key; drag opt.),
   `world.setOptions`, FPS·CPU·GPU readout (`createGpuTimer`).
 - `battle/perf.js`: dynamic res. (Auto only; ≥5%, ≤1 change/4 s), crash-safe start; drops `postfx.js` first. `warmUp`,
-  `precompile` (hidden too), `shaderChecks` (off for players), `shaderGuard.js` (Apple: no High passes). `hdScenery.js` (once; on the full materials, `swapSurfaces`). Nature: `meshHeight`, refill budget, 64 m culled blocks; grass `viewCone`; phones 512 px textures. Walk 290 m; `seat.js`; Land key; `paths.js` + `meadowHills`. `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
+  `precompile` (hidden too), `shaderChecks` (off for players), `shaderGuard.js` (Apple: no High passes). `hdScenery.js` (once; shows via `swapSurfaces`). Nature: `meshHeight`, refill budget, 64 m culled blocks; grass `viewCone`; phones 512 px textures. Walk 290 m; `seat.js`; Land key; `paths.js` + `meadowHills`. `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
   `#/sanctuary/reef` (`reefSanctuary.js`, `stepSwimmer`), battle arena `reef`, caustics; `ambience.js` sound.
 - **3D Pop-out** (gallery): `pokemon-popout.js` (owner's package, 4 prepared scenes) + `popoutRender.js` (model
   drawn once per form/id, data/popout). A copy's **diorama** wins: `server/cardDioramas.js` (27 in `assets/card-effects`,
@@ -105,11 +106,11 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
   → optional Python `services/grading/app.py` (127.0.0.1:8765, MIT Viridian, `scripts/grading-setup.*`). Label every
   result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
   advice. Back centering needs Viridian's `card_back.jpg` (not shipped).
-- Pull rates: SV, Mega only. Set rarities: English only.
+- Pull rates: SV, Mega. Set rarities: English.
 - No password reset (delete `users`/`sessions` rows).
 
 ## Conventions
-- Plain, friendly UI text; README for a non-developer.
+- Plain, friendly UI text and README.
 - Match the code style: ES modules, small pure helpers, comments explain *why*.
 - Add or extend tests with every change. Update the e2e and screenshots when the UI changes.
 - After a change: update this file, add a line to `docs/HISTORY.md`, and

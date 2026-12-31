@@ -66,6 +66,7 @@ export function createSettingsMenu(host, { onChange = () => {}, quality = null }
         return h('span.settings-range', el, out);
       })()),
       row('Invert up and down', toggle(settings.mouse.invertY, (v) => change({ ...settings, mouse: { ...settings.mouse, invertY: v } }))),
+      row('Raw mouse movement', toggle(settings.mouse.raw, (v) => change({ ...settings, mouse: { ...settings.mouse, raw: v } })), 'Leaves out the pointer acceleration of Windows, so the same hand movement always turns you the same'),
     ],
     graphics: () => [
       quality ? row('Quality', select(quality.get(), [['high', 'High'], ['standard', 'Standard'], ['basic', 'Basic (no graphics card)']], (v) => { quality.set(v); render(); })) : '',

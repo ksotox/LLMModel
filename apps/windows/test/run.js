@@ -3,7 +3,7 @@
 // closing while the Pokédex still uses its server. The online sources are the tests' stand-ins.
 //
 //   npm test   (in apps/windows, after npm ci there and in the project's main folder; Linux needs xvfb-run)
-//   SHOTS=<folder> keeps screenshots
+//   SHOTS=<folder> keeps screenshots; GAME_EXE=<file> plays the installed game (test/installer.js)
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -18,7 +18,7 @@ import { FOLDER, OWN_PORT } from '../lib/find.js';
 
 const require = createRequire(import.meta.url);
 const { _electron } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
-const electronPath = require('electron');
+const electronPath = process.env.GAME_EXE || require('electron');
 // (Without a slash at the end: on Windows Playwright quotes it for a command line, where \" isn't the end.)
 const APP = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const url = `http://127.0.0.1:${OWN_PORT}`;
@@ -40,7 +40,7 @@ const env = {
 };
 // (The test machines have no graphics card: Chromium draws in software when told it may. And Linux's
 // Chromium refuses to run as root with its sandbox, which is how containers run it.)
-const args = [APP, '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...(process.platform === 'linux' ? ['--no-sandbox', '--use-angle=swiftshader'] : [])];
+const args = [...(process.env.GAME_EXE ? [] : [APP]), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', ...(process.platform === 'linux' ? ['--no-sandbox', '--use-angle=swiftshader'] : [])];
 const errors = [];
 const launch = async () => {
   const app = await _electron.launch({ executablePath: electronPath, args, env, timeout: 60000 });
@@ -60,7 +60,7 @@ try {
   assert.ok(fs.existsSync(path.join(local, FOLDER, 'data', 'collection.db')));
 
   assert.deepEqual(await page.evaluate(() => ({ node: typeof require + typeof process + typeof module, bridge: Object.keys(window.gameWindow) })),
-    { node: 'undefinedundefinedundefined', bridge: ['quit'] });
+    { node: 'undefinedundefinedundefined', bridge: ['quit', 'about', 'onUpdate'] });
   const popups = await page.evaluate(() => [window.open('file:///etc/passwd'), window.open('http://127.0.0.1:1/')].map(Boolean));
   assert.deepEqual(popups, [false, false]);
   step('the page is sandboxed, and can’t open files or other servers');
@@ -78,6 +78,7 @@ try {
   });
   await page.reload();
   await page.getByText('3 different cards').waitFor();
+  await page.getByText(`Version ${JSON.parse(fs.readFileSync(path.join(APP, 'package.json'), 'utf8')).version}`).waitFor();
   await shot(page, 'title');
   step('profile made, three cards added, the title shows them');
 
@@ -98,6 +99,18 @@ try {
   await page.getByRole('button', { name: 'Back to the title' }).click();
   await page.getByRole('link', { name: /PokéBattles/ }).waitFor();
   step('the Sanctuary: loading screen, pause (nothing drawn), resume, back to the title');
+
+  // What a graphics driver restarting does to the page.
+  await page.getByRole('link', { name: /^Sanctuary/ }).click();
+  await until('the Sanctuary again', async () => (await frames(page)) >= 3 && !(await page.locator('#loading').isVisible()), 180000);
+  await Promise.all([
+    page.waitForEvent('load', { timeout: 60000 }),
+    page.evaluate(() => document.querySelector('.sanc canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()),
+  ]);
+  await until('the Sanctuary after the graphics restarted', async () => (await frames(page)) >= 3 && !(await page.locator('#loading').isVisible()), 180000);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Back to the title' }).click();
+  step('the graphics card gives up: the Sanctuary comes back by itself');
 
   await page.getByRole('link', { name: /PokéBattles/ }).click();
   await page.locator('.bt-tile', { hasText: 'Pikachu' }).click();

@@ -11,7 +11,8 @@ import { clearLoad, createPerf, markLoad } from '../battle/perf.js';
 import { createFrameMeter, createGpuTimer } from '../battle/frameMeter.js';
 import { actionFor, held, keyLabel, loadSettings, mouseTurn } from '../game/settings.js';
 import { gateway } from '../game/gateway.js';
-import { isPaused, startPlaying } from '../game/session.js';
+import { lockMouse } from '../game/mouse.js';
+import { isPaused, isTesting, startPlaying } from '../game/session.js';
 import { createSettingsMenu } from '../game/settingsMenu.js';
 import { createEffects } from '../battle/postfx.js';
 import { createAmbience } from '../ambience.js';
@@ -91,7 +92,7 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
   clear(root, el);
   document.body.classList.add('sanctuary-mode');
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.info.autoReset = false; // (reset once a frame)
   shaderChecks(renderer);
@@ -109,7 +110,7 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
   quality.addEventListener('change', () => { setLevel(quality.value); saveQuality(level); perf.settle(); resize(); });
   // The ⚙ settings (game/settings.js), shared with the meadow.
   let settings = loadSettings();
-  const perf = createPerf(renderer, pixelTop, effects, { dynamic: () => settings.video.renderScale === 'auto' });
+  const perf = createPerf(renderer, pixelTop, effects, { dynamic: () => settings.video.renderScale === 'auto' && !isTesting() });
   const meter = createFrameMeter(el); // F3: frame times
   const gpuTimer = createGpuTimer(renderer);
   const applySettings = (s) => {
@@ -237,7 +238,7 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
     },
   });
   const paused = () => ui.isOpen() || !cardModal.hidden || menu.isOpen();
-  const playing = startPlaying({ canPause: () => !paused(), openSettings: () => menu.open() });
+  const playing = startPlaying({ canPause: () => !paused(), openSettings: () => menu.open(), ready: () => loading === 0 });
 
   // Input: keyboard, mouse (drag or pointer lock), touch, gamepad.
   const keys = new Set();
@@ -260,7 +261,7 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
     } else keys.delete(e.code);
   };
   const locked = () => document.pointerLockElement === renderer.domElement;
-  const lockPointer = () => { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* not now */ } };
+  const lockPointer = () => lockMouse(renderer.domElement, { raw: settings.mouse.raw });
   let drag = null;
   const onDown = (e) => {
     if (locked()) return;
