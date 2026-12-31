@@ -154,6 +154,7 @@ flowchart LR
 | `sanctuary/zoo.js` | `HABITATS` (8: id, types, centre, radius), `habitatFor(card)`, `layoutHabitats`, `stepCreature` (wander, follow, idle, look at the trainer) |
 | `sanctuary/terrain.js` | Pure: the land. `terrainHeight`, `meshHeight` (as drawn), `LAKE`, `LIFT`, `PATHS`, `meadowHills`, `landKeep`, `lakeFill` and `WATER_KEEP_OUT` (for `waterEdits.js`). `tests/terrain.test.js` holds recorded heights: changing them moves the ground under saved maps |
 | `sanctuary/habitatPlan.js`, `habitats.js` | `planHabitats` (where props go) and `solidAt` (collision), pure; `buildHabitats` draws the props and signs |
+| `game/session.js`, `game/routes.js` | Pure: what is being played, pausing it, and the game's screens. `game/shell.js` (title, loading, pause) shows them on `/game.html`, the Windows game's page ([WINDOWS_GAME](WINDOWS_GAME.md)) |
 | `game/gateway.js` | Every call the game makes to the server: roster, battle data, trainers, the map, arenas |
 | `sanctuary/look.js` | Mouse and stick look, with two-stage smoothing; `ease(dt, rate) = 1 - exp(-dt·rate)` (frame-rate independent) |
 | `sanctuary/trainer.js` | The trainer: the built-in figure (`buildTrainer`), or an uploaded .glb (`load(url)`), animated by its clips or by `rigDriver` (bones turned about the character's own axes) |

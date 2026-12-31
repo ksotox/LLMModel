@@ -15,6 +15,8 @@
 //
 // Nothing plays until the first click, tap or key (browsers require it). M mutes; remembered.
 
+import { isPaused, onPause } from './game/session.js';
+
 const MUTE_KEY = 'pokedex.sound';
 
 export function isMuted(storage = globalThis.localStorage) {
@@ -118,9 +120,10 @@ export function createAmbience(kind) {
       graph.out.gain.setTargetAtTime(muted ? 0 : VOL, ac.currentTime, 1);
       timer = setInterval(() => graph.tick(state), 100);
     }
-    if (ac.state === 'suspended' && !document.hidden) ac.resume().catch(() => {});
+    if (ac.state === 'suspended' && !document.hidden && !isPaused()) ac.resume().catch(() => {});
   };
-  const onVisible = () => { if (ac) (document.hidden ? ac.suspend() : ac.resume()).catch(() => {}); };
+  const onVisible = () => { if (ac) (document.hidden || isPaused() ? ac.suspend() : ac.resume()).catch(() => {}); };
+  const stopWatching = onPause(onVisible);
   const events = ['pointerdown', 'keydown', 'touchstart'];
   for (const e of events) window.addEventListener(e, start, { passive: true });
   document.addEventListener('visibilitychange', onVisible);
@@ -136,6 +139,7 @@ export function createAmbience(kind) {
     dispose() {
       for (const e of events) window.removeEventListener(e, start);
       document.removeEventListener('visibilitychange', onVisible);
+      stopWatching();
       clearInterval(timer);
       ac?.close().catch(() => {});
     },

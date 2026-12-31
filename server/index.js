@@ -94,16 +94,24 @@ const scheduler = createScheduler({ store: app.locals.store, refreshCardMarket: 
 scheduler.start();
 
 if (desktop) {
+  const shutdown = () => {
+    scheduler.stop();
+    httpsServer?.close();
+    httpsServer?.closeAllConnections?.();
+    server.close();
+    server.closeAllConnections?.();
+    app.locals.store.close();
+    process.exit(0);
+  };
+  // The app that started us crashed: carry on only while another one on this PC is open (runtimeLease.js).
+  process.on('disconnect', () => {
+    for (const out of [process.stdout, process.stderr]) out.on('error', () => {}); // (nobody reads them now)
+    const alone = () => { if (!app.locals.leases.apps().length) shutdown(); };
+    alone();
+    setInterval(alone, 2000);
+  });
   process.on('message', (msg) => {
     if (msg?.type === 'update-available') desktop.update = { sha: msg.sha, message: msg.message, date: msg.date };
-    if (msg?.type === 'shutdown') {
-      scheduler.stop();
-      httpsServer?.close();
-      httpsServer?.closeAllConnections?.();
-      server.close();
-      server.closeAllConnections?.();
-      app.locals.store.close();
-      process.exit(0);
-    }
+    if (msg?.type === 'shutdown') shutdown();
   });
 }

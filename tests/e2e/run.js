@@ -1259,6 +1259,29 @@ try {
   }, [...addModel(3)]);
   assert.deepEqual(ai, { onPage: [11, 22, 33], inWorker: [3, 3, 3] });
 
+  step('the game’s own page: title, settings, battles, the Reef behind its loading screen, pause');
+  const pokedexUrl = page.url();
+  await page.goto(new URL('/game.html', pokedexUrl).href);
+  await page.getByText(/\d+ different cards/).waitFor();
+  await shot('51-game-title');
+  await page.getByRole('button', { name: /^Settings/ }).click();
+  await page.locator('.settings-modal').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.settings-modal').waitFor({ state: 'hidden' });
+  await page.getByRole('link', { name: /^PokéBattles/ }).click();
+  await page.locator('.bt-tile').first().waitFor();
+  await page.getByRole('link', { name: '☰ Title' }).click();
+  await page.getByRole('link', { name: /^The Reef/ }).click();
+  await page.locator('#loading').waitFor();
+  await page.locator('#loading').waitFor({ state: 'hidden', timeout: 120000 });
+  await page.keyboard.press('Escape');
+  await page.locator('#pause').waitFor();
+  await page.getByRole('button', { name: 'Back to the title' }).click();
+  await page.locator('.game-title').waitFor();
+  await page.evaluate(() => { location.hash = '#/add'; });
+  await page.getByText('That’s in your Pokédex').waitFor();
+  await page.goto(pokedexUrl);
+
   step('mobile layout');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();

@@ -13,6 +13,9 @@
 //     it too, on 127.0.0.1 only, and stops it with the app. Without Python nothing changes: the
 //     app shows pre-grading as offline. Its setup (.venv-grading, third_party/viridian) is carried
 //     across updates like the collection.
+//  6. The Windows game (apps/windows) can use the same server. Each app holds a "lease" on it while
+//     it's open (/api/desktop/lease), so closing one never stops the server under the other. A lock
+//     file here (starting.lock) keeps the game from starting the server in the middle of an update.
 // Everything is logged to launcher.log next to this file.
 //
 // Two other ways to run it (both set in config.json):
@@ -344,10 +347,11 @@ export async function waitUntilUp(url, { timeoutMs = 60000, child = null } = {})
   return false;
 }
 
-export function startServer({ appDir, port, log }) {
+/** Start the server in `appDir`. `env`: more settings for it (the Windows game adds its own). */
+export function startServer({ appDir, port, log, env = {} }) {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
     cwd: appDir,
-    env: { ...process.env, PORT: String(port), POKEDEX_DESKTOP: '1' },
+    env: { ...process.env, PORT: String(port), POKEDEX_DESKTOP: '1', ...env },
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     windowsHide: true,
   });
@@ -368,6 +372,102 @@ export function stopServer(child, { timeoutMs = 8000 } = {}) {
       child.kill();
     }
   });
+}
+
+// ---------------------------------------------------------------------------
+// Sharing the server with the Windows game (also used by apps/windows)
+
+const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const running = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === 'EPERM'; // (there, but not ours)
+  }
+};
+
+/**
+ * Wait for your turn to start (or update) the server, then hold it: only one app at a time may. Returns
+ * a function that lets go. A lock left by an app that is gone, or older than `staleMs`, is taken over.
+ */
+export async function claimStart(dir, { staleMs = 20 * 60 * 1000, everyMs = 300, pid = process.pid } = {}) {
+  const file = path.join(dir, 'starting.lock');
+  const mine = JSON.stringify({ pid, id: crypto.randomUUID() });
+  for (;;) {
+    try {
+      fs.writeFileSync(file, mine, { flag: 'wx' });
+      return () => {
+        try { if (fs.readFileSync(file, 'utf8') === mine) fs.rmSync(file); } catch { /* already gone */ }
+      };
+    } catch (err) {
+      if (err.code !== 'EEXIST') return () => {}; // (a folder that can't be written: carry on as before)
+    }
+    try {
+      const age = Date.now() - fs.statSync(file).mtimeMs;
+      let holder = null;
+      try { holder = JSON.parse(fs.readFileSync(file, 'utf8')).pid; } catch { /* being written this moment */ }
+      if (age > staleMs || (holder ? !running(holder) : age > 5000)) {
+        fs.rmSync(file, { force: true });
+        continue;
+      }
+    } catch { continue; /* let go meanwhile */ }
+    await pause(everyMs);
+  }
+}
+
+const leaseCall = async (url, method, body) => {
+  const res = await fetch(`${url}/api/desktop/lease`, {
+    method, signal: AbortSignal.timeout(4000), ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+  });
+  if (!res.ok) throw Object.assign(new Error(`lease: ${res.status}`), { status: res.status });
+  return res.status === 204 ? null : res.json();
+};
+
+/** Tell the server this app ('pokedex' or 'game') is open, until release(). A server without leases is fine. */
+export function holdLease(url, app, { everyMs = 10000 } = {}) {
+  const id = crypto.randomUUID();
+  const beat = () => leaseCall(url, 'POST', { id, app }).catch(() => {});
+  const ready = beat();
+  const timer = setInterval(beat, everyMs);
+  timer.unref?.();
+  return {
+    ready,
+    async release() {
+      clearInterval(timer);
+      await ready;
+      await leaseCall(url, 'DELETE', { id }).catch(() => {});
+    },
+  };
+}
+
+/**
+ * Resolves when no other app uses the server: at once if none does, else once they have been gone for
+ * `quietMs` (after the PC sleeps, an open app needs a moment to renew). Also when the server is gone.
+ * `cancelled()`: stop waiting. Returns false when cancelled.
+ */
+export async function untilAlone(url, { everyMs = 2000, quietMs = 12000, cancelled = () => false } = {}) {
+  let shared = false;
+  let quietSince = null;
+  let misses = 0;
+  for (;;) {
+    if (cancelled()) return false;
+    let apps = [];
+    try {
+      ({ apps } = await leaseCall(url, 'GET'));
+      misses = 0;
+    } catch (err) {
+      if (err.status || ++misses >= 3) return true; // (an older server without leases, or it stopped)
+      await pause(everyMs);
+      continue;
+    }
+    if (apps.length) { shared = true; quietSince = null; }
+    else {
+      quietSince ??= Date.now();
+      if (!shared || Date.now() - quietSince >= quietMs) return true;
+    }
+    await pause(everyMs);
+  }
 }
 
 /** The pre-grading service's Python, if it has been set up in the app folder. */
@@ -531,11 +631,18 @@ async function main() {
   }
   log(`starting${serverMode ? ' as a server' : ''} (app folder ${config.appDir})`);
 
+  // The game may be starting the server this moment: wait for it, then share it.
+  const letGo = serverMode ? () => {} : await claimStart(HERE);
   if (await isUp(url)) {
+    letGo();
     if (serverMode) throw new Error(`Something already answers on port ${config.port}: stop it first.`);
     // Already running (opened twice): just show another window.
     log('already running: opening a window');
-    openWindow(url, path.join(HERE, 'window'), log);
+    const shown = openWindow(url, path.join(HERE, 'window'), log);
+    if (shown) { // (the game started the server: it stays up while this window is open)
+      const lease = holdLease(url, 'pokedex');
+      shown.on('exit', () => lease.release());
+    }
     return;
   }
 
@@ -587,6 +694,7 @@ async function main() {
     if (restarting) return;
     restarting = true;
     log(why);
+    const done = serverMode ? () => {} : await claimStart(HERE); // (the game mustn't start it halfway)
     await stopServer(server);
     try {
       await bringUp();
@@ -596,6 +704,7 @@ async function main() {
       log(err.message);
       process.exit(1);
     } finally {
+      done();
       restarting = false;
     }
   };
@@ -612,7 +721,11 @@ async function main() {
     if (pending) server.send({ type: 'update-available', ...pending });
   };
 
-  await bringUp();
+  try {
+    await bringUp();
+  } finally {
+    letGo();
+  }
   listen();
 
   // A newer merged version: the app offers to restart; a server installs it straight away.
@@ -627,12 +740,14 @@ async function main() {
   }, config.checkEveryMinutes * 60 * 1000);
 
   let backups = null;
+  let lease = null;
   if (serverMode) {
     const backup = () => nightlyBackup({ ...config, log }).catch((err) => log(`nightly backup failed: ${err.message}`));
     backup();
     backups = setInterval(backup, 60 * 60 * 1000);
   } else {
     win = openWindow(url, path.join(HERE, 'window'), log);
+    if (win) lease = holdLease(url, 'pokedex');
   }
   const quit = async () => {
     clearInterval(timer);
@@ -642,7 +757,13 @@ async function main() {
     log('closed');
     process.exit(0);
   };
-  if (win) win.on('exit', quit);
+  if (win) {
+    win.on('exit', async () => {
+      await lease.release();
+      await untilAlone(url); // the game, or another Pokédex window, may still be using the server
+      quit();
+    });
+  }
   process.on('SIGINT', quit);
   process.on('SIGTERM', quit);
 }
