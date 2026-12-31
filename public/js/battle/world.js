@@ -23,8 +23,10 @@ import { buildNature } from '../sanctuary/nature.js';
 import { planNature } from '../sanctuary/natureLayout.js';
 import { applyEdits } from '../sanctuary/mapEdits.js';
 import { HABITATS } from '../sanctuary/zoo.js';
-import { buildPaths, pathLookup, WIDTH as PATH_WIDTH } from '../sanctuary/paths.js';
-import { drawnLine, lineBoxes } from '../sanctuary/landEdits.js';
+import { buildPaths, pathLookup, shoreLine, WIDTH as PATH_WIDTH } from '../sanctuary/paths.js';
+import { drawnLine, landField, lineBoxes, steepest } from '../sanctuary/landEdits.js';
+import { MOVE } from '../sanctuary/player.js';
+import { createWaters, WATER, waterProblem } from '../sanctuary/waterEdits.js';
 import { createLandShape, onMesh } from '../sanctuary/landShape.js';
 import { addGroundLayers, hdScenery } from './hdScenery.js';
 import { viewCone } from './viewCone.js';
@@ -165,8 +167,8 @@ export const inLakeWater = (x, z) => lakeDistance(x, z) < LAKE.r * 1.6 && terrai
 /** The Sanctuary's lake shore: sand out to this far from the lake's middle. */
 export const SHORE_SAND = LAKE.r * 1.75;
 
-/** The land before the lift's pads are flattened into it (terrainHeight below). */
-function rawHeight(x, z, flat = 16) {
+/** The land before the lift's pads are flattened into it (terrainHeight below); `dry`: without the lake's hollow. */
+function rawHeight(x, z, flat = 16, dry = false) {
   const d = Math.hypot(x, z);
   let h = (fbm(x * 0.035, z * 0.035, 4) - 0.48) * 1.8 * smooth(flat, flat + 14, d);
   h += smooth(flat + 14, 110, d) * (fbm(x * 0.011 + 7.3, z * 0.011 - 2.1, 5) - 0.4) * 16;
@@ -178,9 +180,12 @@ function rawHeight(x, z, flat = 16) {
     const range = ridged(wx * 0.0055 + 3.1, wz * 0.0055 + 9.4, 6);
     h += smooth(150, 270, d) * (range * 85 + ridged(wx * 0.03, wz * 0.03, 3) * 9 * range);
   }
-  const lake = 1 - smooth(LAKE.r * 0.5, LAKE.r * 1.3, lakeDistance(x, z));
+  const lake = dry ? 0 : 1 - smooth(LAKE.r * 0.5, LAKE.r * 1.3, lakeDistance(x, z));
   return h * (1 - lake) - 2.4 * lake;
 }
+
+/** Metres that fill the lake's hollow in at (x, z) (the owner moved the lake away). Pure. */
+export const lakeFill = (x, z) => (lakeDistance(x, z) < LAKE.r * 1.3 ? rawHeight(x, z, 16, true) - rawHeight(x, z) : 0);
 
 /**
  * The Sanctuary's ski lift: from the plaza's east edge (between the warm rocks and the lake shore) up to
@@ -332,25 +337,34 @@ export function meshHeight(x, z, segments = 340) {
 /**
  * How much of the owner's change to the ground shows at (x, z), 0–1 (sanctuary/landEdits.js): none on the
  * plaza, the habitats, the lake and its shore, or under the ski lift (what stands there was built on the
- * ground as it is), fading in round them, and none past the map's edge. Pure.
+ * ground as it is), fading in round them, and none past the map's edge. `lake`: whether the lake is where
+ * the game puts it (moved away, its old place is ground like any other). Pure.
  */
-export function landKeep(x, z) {
+export function landKeep(x, z, lake = true) {
   const d = Math.hypot(x, z);
   let keep = smooth(12, 20, d) * (1 - smooth(288, 298, d));
   if (keep <= 0) return 0;
-  keep *= smooth(SHORE_SAND + 0.5, SHORE_SAND + 9, lakeDistance(x, z)) * smooth(6, 15, liftLineDistance(x, z));
+  keep *= (lake ? smooth(SHORE_SAND + 0.5, SHORE_SAND + 9, lakeDistance(x, z)) : 1) * smooth(6, 15, liftLineDistance(x, z));
   if (keep <= 0) return 0;
   for (const s of [LIFT.base, LIFT.top]) keep *= smooth(LIFT.pad + 3, LIFT.pad + 14, Math.hypot(x - s.x, z - s.z));
   for (const h of HABITATS) if (h.id !== 'meadow' && h.id !== 'shore') keep *= smooth(h.r * 1.08 + 1, h.r * 1.08 + 9, Math.hypot(x - h.x, z - h.z));
   return keep;
 }
 
+/** What keeps its ground, so no water may reach it (waterEdits.js waterProblem): circles, and the lift's line. */
+export const WATER_KEEP_OUT = [
+  { name: 'the plaza', x: 0, z: 0, r: 12 },
+  ...HABITATS.filter((h) => h.id !== 'meadow' && h.id !== 'shore').map((h) => ({ name: `the ${h.name.toLowerCase()}`, x: h.x, z: h.z, r: h.r * 1.08 + 1 })),
+  ...[LIFT.base, LIFT.top].map((s) => ({ name: 'the ski lift', x: s.x, z: s.z, r: LIFT.pad + 3 })),
+];
+
 /**
  * Colour the land by height and slope, as in the Hi-Fi v4 reference: two meadow greens, dirt
- * patches, sand at the lake shore, rock on steep slopes and high up, snow on the peaks.
+ * patches, sand at the shore (shoreY(x, z, y): the height there as if the water lay at the lake's own
+ * level, null away from water), rock on steep slopes and high up, snow on the peaks.
  * The reference's colours are display (sRGB) values.
  */
-function paintTerrain(geo, dark, pathAt = null, only = null) {
+function paintTerrain(geo, dark, shoreY, pathAt = null, only = null) {
   const pos = geo.attributes.position;
   const nor = geo.attributes.normal;
   const colors = only ? geo.attributes.color.array : new Float32Array(pos.count * 3); // (`only`: these points again)
@@ -372,7 +386,8 @@ function paintTerrain(geo, dark, pathAt = null, only = null) {
     c.copy(meadowA).lerp(meadowB, fbm(x * 0.05, z * 0.05, 3));
     c.lerp(dirt, smooth(0.6, 0.8, fbm(x * 0.02 + 40, z * 0.02, 4)) * 0.28); // a few worn patches, not bald ones
     if (pathAt) c.lerp(trodden, pathAt(x, z) * 0.9);
-    if (lakeDistance(x, z) < LAKE.r * 1.6) c.lerp(sand, smooth(0.15, -0.6, y));
+    const sandY = shoreY(x, z, y);
+    if (sandY != null) c.lerp(sand, smooth(0.15, -0.6, sandY));
     // Rock: layered in bands (strata), darker on the steepest faces and in the gullies.
     const strata = 0.5 + 0.5 * Math.sin(y * 0.55 + fbm(x * 0.03, z * 0.03, 3) * 5);
     const rockHere = rock.clone().multiplyScalar(0.72 + strata * 0.38 - smooth(0.62, 0.3, ny) * 0.25 + (fbm(x * 0.09, z * 0.09, 3) - 0.5) * 0.3);
@@ -546,14 +561,41 @@ function lake({ colors, sunDir, mirror }) {
         float edge = uLake.z - length(p - uLake.xy) + sin(uTime * 0.8 + atan(p.y - uLake.y, p.x - uLake.x) * 5.0) * 0.12;
         float foam = smoothstep(0.55, 0.0, abs(edge - 0.25)) * (0.55 + 0.45 * nFbm3(p * 2.5 + uTime * 0.2));
         col = mix(col, vec3(0.97), clamp(foam, 0.0, 1.0) * 0.85);
-        gl_FragColor = vec4(col, 0.94);
+        // (Past its edge it thins out: the ground there dips under the level at the corners of its triangles.)
+        float thin = 1.0 - smoothstep(0.4, 1.4, length(p - uLake.xy) - uLake.z);
+        if (thin <= 0.0) discard;
+        gl_FragColor = vec4(col, 0.94 * thin);
         #include <fog_fragment>
       }`,
   });
-  const mesh = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r * 1.4, 72), mat);
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.set(LAKE.x, LAKE.level, LAKE.z);
-  return { mesh, uniforms: mat.uniforms };
+  const disc = new THREE.CircleGeometry(1, 72);
+  const sheet = (material) => {
+    const mesh = new THREE.Mesh(disc, material);
+    mesh.rotation.x = -Math.PI / 2;
+    return mesh;
+  };
+  /** Lay a sheet at { x, z, level }, `r` m to the water's edge (it thins out just past that). */
+  const lay = (mesh, { x, z, level }, r) => {
+    mesh.position.set(x, level, z);
+    mesh.scale.set(r + 1.5, r + 1.5, 1);
+    mesh.material.uniforms.uLake.value.set(x, z, r);
+  };
+  const mesh = sheet(mat);
+  const home = shoreRadius();
+  lay(mesh, LAKE, home);
+  return {
+    mesh,
+    uniforms: mat.uniforms,
+    lay,
+    home: () => lay(mesh, LAKE, home),
+    /** A pond's water: the same shader and clock, its own place. (Not mirrored: a mirror is a whole extra draw of the scene.) */
+    pond() {
+      return sheet(new THREE.ShaderMaterial({
+        transparent: true, toneMapped: false, fog: true, vertexShader: mat.vertexShader, fragmentShader: mat.fragmentShader,
+        uniforms: { ...mat.uniforms, uLake: { value: new THREE.Vector3() }, uMirror: { value: null }, uMirrorMat: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 } },
+      }));
+    },
+  };
 }
 
 /** Pollen and seeds drifting up through the air around the field. */
@@ -1042,6 +1084,8 @@ function grassField(count, { inner, outer, dark, view, sunDir, colors, seed = 7,
         #include <fog_fragment>
       }`,
   });
+  // (merge() copied the texture: use the one that is baked again when the owner moves the ground.)
+  if (follow) mat.uniforms.uGround.value = follow.ground.tex;
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   return { mesh, uniforms: mat.uniforms, max: n, follow: Boolean(follow) };
@@ -1330,6 +1374,12 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   let groundTex = null; // the ground baked for the grass
   let ownPaths = null; // the dirt paths the owner drew ({ lines, distance, mask })
   let drawOwnPaths = null;
+  let waters = null; // the owner's water, and the ground as it shapes it (sanctuary/waterEdits.js)
+  let drawWaters = null;
+  const homeLake = () => !waters?.lake.moved; // (the lake is where the game puts it)
+  // (With the lake moved away, the built-in path to its old shore goes too.)
+  const inlandPaths = mode === 'sanctuary' ? pathLookup(PATHS.lines.filter((l) => l.id !== 'shore')) : null;
+  const builtPaths = () => (homeLake() ? PATHS : inlandPaths);
   // Depth: soft dark patches under things, leaf-card crowns, and (below) normal maps and sky light.
   const time = { value: 0 };
   const contacts = contactShadows(track(contactTexture()));
@@ -1368,24 +1418,33 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   for (let i = 0; i < gp.count; i++) gp.setY(i, terrainHeight(gp.getX(i), gp.getZ(i)) - 0.03);
   groundGeo.computeVertexNormals();
   // (The dirt paths are the Sanctuary's: the built-in ones and those the owner drew.)
-  const onPath = mode === 'sanctuary' ? (x, z) => Math.max(pathMask(x, z), ownPaths ? ownPaths.mask(x, z) : 0) : null;
-  const groundLayers = { inLake: (x, z) => lakeDistance(x, z) < LAKE.r * 1.6, noise: (x, z) => fbm(x, z, 3), path: onPath };
-  paintTerrain(groundGeo, dark, onPath);
-  addGroundLayers(groundGeo, groundLayers);
+  const onPath = mode === 'sanctuary' ? (x, z) => Math.max(builtPaths().mask(x, z), ownPaths ? ownPaths.mask(x, z) : 0) : null;
+  const shoreY = (x, z, y) => {
+    if (homeLake() && lakeDistance(x, z) < LAKE.r * 1.6) return y;
+    const w = waters?.under(x, z, 3);
+    return w ? y - w.level + LAKE.level : null;
+  };
+  const groundLayers = { shoreY, noise: (x, z) => fbm(x, z, 3), path: onPath };
   if (mode === 'sanctuary') {
+    waters = createWaters({ home: { x: LAKE.x, z: LAKE.z, level: LAKE.level, shore: shoreRadius() }, homeReach: SHORE_SAND + 10, baseAt: terrainHeight, fill: lakeFill, keep: landKeep });
+  }
+  paintTerrain(groundGeo, dark, shoreY, onPath);
+  addGroundLayers(groundGeo, groundLayers);
+  if (waters) {
     land = createLandShape({
-      geo: groundGeo, size: TERRAIN_SIZE, segments, keep: landKeep,
+      geo: groundGeo, size: TERRAIN_SIZE, segments, shape: waters.shape,
       repaint: (points) => {
-        paintTerrain(groundGeo, dark, onPath, points);
+        paintTerrain(groundGeo, dark, shoreY, onPath, points);
         addGroundLayers(groundGeo, groundLayers, points);
         groundTex?.refresh(points);
       },
-      gone: (x, z) => Boolean(ownPaths) && ownPaths.distance(x, z) < PATH_WIDTH + 2,
+      gone: (x, z) => (Boolean(ownPaths) && ownPaths.distance(x, z) < PATH_WIDTH + 2) || Boolean(waters.under(x, z, 1.5)),
     });
   }
   const groundMat = new THREE.MeshStandardMaterial({ map: track(speckleTexture()), vertexColors: true, roughness: 0.95 });
   // Rippling light (caustics) on the lake floor (only there: a hollow elsewhere is dry).
-  addCaustics(groundMat, time, { strength: 0.8, mask: `clamp((${LAKE.level.toFixed(2)} - 0.05 - cw.y) / 0.9, 0.0, 1.0) * step(distance(cw.xz, vec2(${LAKE.x.toFixed(1)}, ${LAKE.z.toFixed(1)})), ${(LAKE.r * 1.6).toFixed(1)})` });
+  const lakeLight = { value: new THREE.Vector4(LAKE.x, LAKE.z, LAKE.r * 1.6, LAKE.level) }; // (x, z, how far out, the water's level)
+  addCaustics(groundMat, time, { strength: 0.8, uniforms: { uLakeLight: lakeLight }, declare: 'uniform vec4 uLakeLight;', mask: 'clamp((uLakeLight.w - 0.05 - cw.y) / 0.9, 0.0, 1.0) * step(distance(cw.xz, uLakeLight.xy), uLakeLight.z)' });
   ground = new THREE.Mesh(groundGeo, groundMat);
   bigSurfaces.push(ground);
   ground.receiveShadow = true;
@@ -1474,9 +1533,9 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
       || HABITATS.some((h) => h.id !== 'meadow' && Math.hypot(x - h.x, z - h.z) < h.r * (h.id === 'woods' ? 0.55 : 0.85) + r)
       || pathDistance(x, z) < PATH_WIDTH + 1 + r; // (the paths stay open)
     // (Grass grows right up to the plaza's edge and round the habitats; only the water and the lift pads stay bare.)
-    const grassClear = (x, z, r) => Math.hypot(x, z) < fieldR + 0.6 + r || lakeDistance(x, z) < LAKE.r * 1.35 + r
+    const grassClear = (x, z, r) => Math.hypot(x, z) < fieldR + 0.6 + r || (homeLake() && lakeDistance(x, z) < LAKE.r * 1.35 + r) || Boolean(waters.under(x, z, 0.8 + r)) || waters.under(x, z, 3 + r)?.id === 'lake'
       || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r)
-      || pathDistance(x, z) < PATH_WIDTH * 0.8 + r
+      || builtPaths().distance(x, z) < PATH_WIDTH * 0.8 + r
       || (ownPaths ? ownPaths.distance(x, z) < PATH_WIDTH * 0.8 + r : false);
     const groundSegments = terrainSegments();
     const groundAt = (x, z) => meshHeight(x, z, groundSegments);
@@ -1486,16 +1545,29 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
       vertexColors: true, transparent: true, depthWrite: false, roughness: 1,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
-    const strips = new THREE.Mesh(track(pathStrips(PATHS.lines, groundAt)), pathMat);
-    strips.receiveShadow = true;
-    strips.renderOrder = 1;
-    scene.add(strips);
-    land.followStrips(strips.geometry);
+    const [, shoreStrip] = [(id) => id !== 'shore', (id) => id === 'shore'].map((which) => { // (the shore's apart: it goes when the lake moves)
+      const strips = new THREE.Mesh(track(pathStrips(PATHS.lines.filter((l) => which(l.id)), groundAt)), pathMat);
+      strips.receiveShadow = true;
+      strips.renderOrder = 1;
+      scene.add(strips);
+      land.followStrips(strips.geometry);
+      return strips;
+    });
     // The owner's own paths (landEdits.js): the same surface, laid again whenever one is drawn or deleted.
+    // With the lake moved, a path leads from the plaza to its new sign, where one can be walked straight there.
+    const pathToShore = () => {
+      const line = shoreLine(waters.lake);
+      const open = line.points.every(([x, z]) => !waters.under(x, z, PATH_WIDTH + 1) && liftLineDistance(x, z) > PATH_WIDTH + 3
+        && !WATER_KEEP_OUT.some((c) => c.name !== 'the plaza' && Math.hypot(x - c.x, z - c.z) < c.r * 0.75));
+      return open && steepest(line.points, (x, z) => groundAt(x, z) + land.shift(x, z)) < MOVE.maxClimb ? [line] : [];
+    };
     let own = null;
-    drawOwnPaths = (paths) => {
+    let ownDoc = [];
+    drawOwnPaths = (paths = ownDoc) => {
+      ownDoc = paths;
       const before = ownPaths?.lines ?? [];
       const lines = paths.map((p) => ({ id: p.id, points: drawnLine(p.points) })).filter((l) => l.points.length > 1);
+      if (waters.lake.moved) lines.push(...pathToShore());
       ownPaths = lines.length ? pathLookup(lines) : null;
       if (own) {
         own.stop();
@@ -1516,10 +1588,48 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
       land.refresh(boxes);
       nature?.refreshGrass(boxes);
     };
-    disposables.push({ dispose: () => own?.mesh.geometry.dispose() });
+    disposables.push({ dispose: () => own?.mesh.geometry.dispose() }, { dispose: () => { for (const mesh of ponds.values()) mesh.material.dispose(); } });
+    // The owner's water (waterEdits.js): the hollows, the sheets of water, and what makes way for it.
+    const ponds = new Map(); // id → mesh
+    let field = landField();
+    const reshape = (boxes) => { land.setLand(field, boxes); layWater(); };
+    const layWater = () => {
+      const { lake: now } = waters;
+      if (now.moved) water.lay(water.mesh, now, now.shore); else water.home();
+      lakeLight.value.set(now.x, now.z, now.moved ? now.shore + 2 : LAKE.r * 1.6, now.level);
+      for (const w of waters.list) {
+        if (w.id === 'lake') continue;
+        if (!ponds.has(w.id)) { ponds.set(w.id, water.pond()); scene.add(ponds.get(w.id)); }
+        water.lay(ponds.get(w.id), w, w.r);
+      }
+      for (const [id, mesh] of ponds) {
+        if (waters.list.some((w) => w.id === id)) continue;
+        mesh.removeFromParent();
+        mesh.material.dispose();
+        ponds.delete(id);
+      }
+    };
+    drawWaters = {
+      land(next, boxes) {
+        field = next;
+        const all = waters.setLand(field, boxes);
+        reshape(all);
+        return all;
+      },
+      set(list) {
+        const wasMoved = waters.lake.moved;
+        const boxes = waters.set(list);
+        if (!boxes.length) return;
+        shoreStrip.visible = homeLake();
+        if (wasMoved !== waters.lake.moved) boxes.push(...lineBoxes(PATHS.lines.find((l) => l.id === 'shore').points));
+        reshape(boxes);
+        drawOwnPaths();
+        nature?.refreshGrass(boxes);
+      },
+    };
     naturePlan = planNature({ heightAt: groundAt, clear, paths: PATHS.lines });
     // Where nothing may stand, even placed by the owner's map editor: the lake and the lift's line and pads.
-    natureWet = (x, z, r = 0) => (lakeDistance(x, z) < LAKE.r * 1.6 + r && groundAt(x, z) < LAKE.level + 0.2) || liftLineDistance(x, z) < 3 + r || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r);
+    natureWet = (x, z, r = 0) => (homeLake() && lakeDistance(x, z) < LAKE.r * 1.6 + r && groundAt(x, z) < LAKE.level + 0.2) || Boolean(waters.under(x, z, 1 + r)) || liftLineDistance(x, z) < 3 + r || pads.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r);
     nature = buildNature(naturePlan, { renderer, heightAt: (x, z) => groundAt(x, z) + land.shift(x, z), clear: grassClear, dark });
     nature.group.visible = false;
     scene.add(nature.group);
@@ -1557,7 +1667,9 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   const follow = mode === 'sanctuary' ? {
     tile: 56,
     ground: meshGroundTexture(groundGeo, 800, segments, (x, z, y) => {
-      if (lakeDistance(x, z) < SHORE_SAND || Math.hypot(x, z) < fieldR + 0.8) return 0; // (a hollow elsewhere is dry: grass)
+      if ((homeLake() && lakeDistance(x, z) < SHORE_SAND) || Math.hypot(x, z) < fieldR + 0.8) return 0; // (a hollow elsewhere is dry: grass)
+      const w = waters.under(x, z, WATER.beach);
+      if (w && (w.id === 'lake' || Math.hypot(x - w.x, z - w.z) < w.r + 0.8)) return 0; // (the lake's beach; a pond has grass to its edge)
       return (1 - smooth(26, 40, y)) * (1 - onPath(x, z)); // (and none on the dirt paths)
     }),
   } : null;
@@ -1738,12 +1850,66 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
      * moving, so the grass clumps wait for the end of the stroke.
      */
     setLand(field, boxes, { live = false } = {}) {
-      if (!land || !boxes.length) return;
-      land.setLand(field, boxes);
-      if (!live) nature?.refreshGrass(boxes);
+      if (!drawWaters || !boxes.length) return;
+      const all = drawWaters.land(field, boxes);
+      if (!live) nature?.refreshGrass(all);
+    },
+    /**
+     * Draw the owner's water ([{ id, x, z, r }], waterEdits.js watersOf). Any that no longer fits (the game
+     * moved something there in an update) is left out; returns how many.
+     */
+    setWaters(list) {
+      if (!drawWaters) return 0;
+      const fits = list.filter((w) => !waterProblem(w, { circles: WATER_KEEP_OUT, lift: liftLineDistance }));
+      drawWaters.set(fits);
+      return list.length - fits.length;
+    },
+    /** Why the lake ('lake'), a pond or a new one can't be at w ({ id, x, z, r }), or null. */
+    waterProblem(w) {
+      const moving = w.id === 'lake' || waters.lake.moved; // (the game's own lake, and the path to it, are out of the way)
+      return waterProblem(w, {
+        lift: liftLineDistance,
+        circles: moving ? WATER_KEEP_OUT : [...WATER_KEEP_OUT, { name: 'the lake', x: LAKE.x, z: LAKE.z, r: SHORE_SAND }],
+        lines: [...PATHS.lines.filter((l) => l.id !== 'shore' || !moving), ...(ownPaths?.lines ?? []).filter((l) => l.id !== 'shore')],
+        pathWidth: PATH_WIDTH,
+        waters: waters.list,
+        ground: (x, z) => waters.ground(x, z, moving),
+      });
+    },
+    /** Is a pond in the way of the lake's own place (so it can't be put back there)? */
+    lakeBlocked: () => waters.list.some((w) => w.id !== 'lake' && lakeDistance(w.x, w.z) < SHORE_SAND + w.r + WATER.bank),
+    /** The lake now ({ x, z, level, shore: its radius, moved }). */
+    get lake() { return waters?.lake ?? null; },
+    /** The level of the water deep enough to swim in at (x, z), or null. */
+    waterAt(x, z) {
+      if (!waters) return null;
+      if (homeLake() && inLakeWater(x, z)) return LAKE.level;
+      const w = waters.under(x, z);
+      return w && terrainHeight(x, z) + land.shift(x, z) < w.level - 0.15 ? w.level : null;
+    },
+    /** Metres to the nearest water's edge (0 in it). */
+    shoreGap(x, z) {
+      const now = waters.lake;
+      let gap = Math.hypot(x - now.x, z - now.z) - now.shore;
+      for (const w of waters.list) gap = Math.min(gap, Math.hypot(x - w.x, z - w.z) - w.r);
+      return Math.max(0, gap);
+    },
+    /** The generated land without the owner's brushes (what they work on), and how freely the ground can be shaped (0–1). */
+    landBase: (x, z) => terrainHeight(x, z) + (waters?.lake.moved ? lakeFill(x, z) : 0),
+    landFree: (x, z) => (waters.under(x, z) ? 0 : landKeep(x, z, homeLake())),
+    /**
+     * Whether a piece makes way for the owner's water: in it, on the moved lake's beach (what was generated
+     * there), or a stepping stone of the path to the lake's old place.
+     */
+    natureMakesWay(kind, { x, z }, trunk, own) {
+      if (waters.under(x, z, 0.5 + trunk)) return true;
+      if (own || homeLake()) return false;
+      if (kind === 'stones') return pathDistance(x, z) < PATH_WIDTH + 0.5 && inlandPaths.distance(x, z) > PATH_WIDTH + 0.5;
+      return waters.under(x, z, WATER.beach + trunk)?.id === 'lake';
     },
     /** The dirt paths the owner drew ([{ id, points }], landEdits.js), and metres to the nearest one's middle. */
     setPaths: (paths) => drawOwnPaths?.(paths),
+    get hasOwnPaths() { return Boolean(ownPaths); },
     ownPathDistance: (x, z) => ownPaths?.distance(x, z) ?? 99,
     /** Where the player is: the nature fills in round it (not round the camera, which swings about). */
     setFocus(x, z) { if (!focus) focus = { x, z }; else { focus.x = x; focus.z = z; } },
@@ -1754,8 +1920,8 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     natureReplace: (plan) => nature?.replacePlan(plan),
     /** The nature plan drawn now (with the edits). */
     get naturePlan() { return nature?.plan ?? naturePlan; },
-    /** In (or right at the edge of) the lake's water? (No path is drawn there.) */
-    lakeAt: (x, z) => lakeDistance(x, z) < LAKE.r * 1.6 && groundHeight(x, z) < LAKE.level + 0.2,
+    /** In (or right at the edge of) water? (No path is drawn there.) */
+    wetAt: (x, z) => (homeLake() && lakeDistance(x, z) < LAKE.r * 1.6 && groundHeight(x, z) < LAKE.level + 0.2) || Boolean(waters?.under(x, z, PATH_WIDTH + 1)),
     /** Water, or the ski lift, within r of (x, z): nothing is placed there. */
     natureWet: (x, z, r = 0) => Boolean(natureWet?.(x, z, r)),
     /** One nature model as a group (the map editor's preview and pictures; null until loaded). */

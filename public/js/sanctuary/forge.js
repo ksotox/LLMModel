@@ -13,7 +13,9 @@
 //
 // With store.land (the Sanctuary's), brushes shape the ground (raise, lower, flatten, smooth, back to the
 // original) and dirt paths are drawn by clicking points (sanctuary/landEdits.js): kit.landBase is the land
-// before any change, kit.landKeep how much a change shows at a spot (0: the ground there is fixed).
+// before any change, kit.landKeep how much a change shows at a spot (0: the ground there is fixed). The
+// lake is moved and resized and ponds are added there too (sanctuary/waterEdits.js); kit.onWater() is
+// called when the water may have changed, so the page can move what lives round it.
 //
 // The same editor makes custom battle arenas (battle/arenaEditor.js): kit.store says where the document
 // comes from and goes, how far out pieces may go, and any rule of its own (sanctuaryStore is the default).
@@ -31,6 +33,7 @@ import {
   addPath, brush as dab, BRUSHES, changedChunks, chunkBox, deletePath, drawnLine, LAND, landField, lineLength, packLand, steepest,
 } from './landEdits.js';
 import { MOVE } from './player.js';
+import { addPond, removeWater, sizesOf, updateWater, WATER, watersOf } from './waterEdits.js';
 
 const MANIFEST_URL = '/assets/sanctuary-nature/manifest.json';
 /** The palette, in order: a heading and the manifest roles it shows. */
@@ -73,7 +76,7 @@ export function sanctuaryStore() {
   return {
     title: '✎ Edit map',
     load: loadMapEdits,
-    save: (doc) => api.saveSanctuaryMap({ baseVersion: doc.version, removed: doc.removed, added: doc.added, land: doc.land, paths: doc.paths }),
+    save: (doc) => api.saveSanctuaryMap({ baseVersion: doc.version, removed: doc.removed, added: doc.added, land: doc.land, paths: doc.paths, lake: doc.lake, ponds: doc.ponds }),
     land: true, // (its ground can be shaped, and paths drawn on it)
     versions: () => api.sanctuaryMapVersions(),
     restore: (v) => api.restoreSanctuaryMap(v),
@@ -84,7 +87,7 @@ export function sanctuaryStore() {
   };
 }
 
-export function createForge({ THREE, el, renderer, scene, camera, world, settings, touch, toast, store = sanctuaryStore(), landBase = null, landKeep = () => 1 }) {
+export function createForge({ THREE, el, renderer, scene, camera, world, settings, touch, toast, store = sanctuaryStore(), landBase = null, landKeep = () => 1, onWater = null }) {
   let data = null; // { map, canEdit, roles, triangles }
   const budget = store.budget ?? null; // triangles for all the pieces together (else: per land block)
   let models = new Map(); // placeable model → role
@@ -102,8 +105,11 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   let brushSpeed = 5; // m/s in its middle
   let stroke = null; // while the button is down: { field, touched, target }
   let pathPoints = null; // the path being drawn: [[x, z], …]
+  let waterTool = null; // water being placed: { id: 'new' (a pond), 'lake' or a pond's id, r }
   let drawnLand = {}; // the land and paths the world shows now
   let drawnPaths = [];
+  let drawnWater = '[]';
+  let dry = 0; // waters left out: they no longer fit the map
   let snap = 0;
   let selected = null; // { item, kind }
   let ghost = null; // { model, group, materials, dispose }
@@ -135,9 +141,15 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   const pathBtn = h('button.btn.small.forge-tool', { type: 'button', 'aria-pressed': 'false', onclick: () => choosePath() }, '✏ Draw a path');
   const finishBtn = h('button.btn.small.primary', { type: 'button', hidden: true, onclick: () => finishPath() }, '✓ Finish path');
   const pathList = h('ul.forge-paths');
+  const pondBtn = h('button.btn.small.forge-tool', { type: 'button', 'aria-pressed': 'false', onclick: () => chooseWater('new') }, '💧 Add a pond');
+  const waterSlider = slider('Water size', WATER.pondMin * 2, WATER.pondMax * 2, 16, 'm', (v) => { if (waterTool) waterTool.r = v / 2; });
+  waterSlider.input.addEventListener('change', () => { if (waterTool && waterTool.id !== 'new') resizeWater(); });
+  waterSlider.row.hidden = true; // (only while there is water in hand)
+  const waterList = h('ul.forge-paths');
   const landBox = store.land ? h('div.forge-land',
     h('h3', 'Ground'), h('div.forge-row', [...brushButtons.values()]), sizeSlider.row, speedSlider.row,
-    h('h3', 'Dirt paths'), h('div.forge-row', pathBtn, finishBtn), pathList) : null;
+    h('h3', 'Dirt paths'), h('div.forge-row', pathBtn, finishBtn), pathList,
+    h('h3', 'Water'), h('div.forge-row', pondBtn), waterSlider.row, waterList) : null;
   const pieceButtons = new Map(); // model → button
   const selName = h('strong');
   const selBox = h('div.forge-selected', { hidden: true },
@@ -203,22 +215,29 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   const on = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); cleanup.push(() => target.removeEventListener(type, fn, opts)); };
 
   // ---- the document ----
-  /** The ground and paths of the document, drawn where they differ from what shows now. */
+  /** The ground, water and paths of the document, drawn where they differ from what shows now. */
   const drawLand = () => {
     const { land = {}, paths = [] } = history.current;
+    const water = watersOf(history.current);
     const keys = changedChunks(drawnLand, land);
     if (keys.length) world.setLand(landField(land), keys.map(chunkBox));
     drawnLand = land;
+    const waterNow = JSON.stringify(water);
+    if (waterNow !== drawnWater) { dry = world.setWaters(water); baseHeights.clear(); }
     if (JSON.stringify(paths) !== JSON.stringify(drawnPaths)) world.setPaths(paths);
     drawnPaths = paths;
+    if (keys.length || waterNow !== drawnWater) onWater?.(); // (shaped ground can change a water's level too)
+    drawnWater = waterNow;
     showPaths();
+    showWater();
   };
   const draw = () => {
     if (store.land) drawLand();
     ({ plan, skipped } = applyEdits(world.natureBasePlan, history.current, {
       groundAt: world.groundAt, roles: data.roles,
-      ...(store.land ? { shift: world.landShift, pathDistance: history.current.paths?.length ? world.ownPathDistance : null } : {}),
+      ...(store.land ? { shift: world.landShift, pathDistance: world.hasOwnPaths ? world.ownPathDistance : null, makesWay: watersOf(history.current).length ? world.natureMakesWay : null } : {}),
     }));
+    skipped += dry;
     load = blockLoad(plan, data.triangles);
     pendingDraw = true;
   };
@@ -339,6 +358,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     tool = model;
     brushKind = null;
     pathPoints = null;
+    waterTool = null;
     showTool();
     select(null);
     for (const [m, b] of pieceButtons) b.setAttribute('aria-pressed', String(m === model));
@@ -349,10 +369,13 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   };
   /** Which tool button is down. */
   const showTool = () => {
-    selectBtn.setAttribute('aria-pressed', String(!tool && !brushKind && !pathPoints));
+    selectBtn.setAttribute('aria-pressed', String(!tool && !brushKind && !pathPoints && !waterTool));
     for (const [kind, b] of brushButtons) b.setAttribute('aria-pressed', String(kind === brushKind));
     pathBtn.setAttribute('aria-pressed', String(Boolean(pathPoints)));
     finishBtn.hidden = !pathPoints;
+    pondBtn.setAttribute('aria-pressed', String(waterTool?.id === 'new'));
+    waterSlider.row.hidden = !waterTool;
+    for (const b of waterList.querySelectorAll('[data-water]')) b.setAttribute('aria-pressed', String(waterTool?.id === b.dataset.water));
     finishBtn.disabled = !(pathPoints?.length >= 2);
   };
 
@@ -369,7 +392,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     if (!baseHeights.has(k)) baseHeights.set(k, landBase(x, z));
     return baseHeights.get(k);
   };
-  const FIXED = 'The ground is fixed here: the plaza, habitats, lake and ski lift stand on it';
+  const FIXED = 'The ground is fixed here: the plaza, habitats, water and ski lift are there';
   const startStroke = (x, z) => {
     if (landKeep(x, z) < 0.05) { toast(FIXED); return false; }
     stroke = { field: landField(history.current.land), touched: new Set(), target: world.groundAt(x, z) };
@@ -409,7 +432,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     if (Math.hypot(x, z) > store.radius) return 'Outside the map';
     if (pathPoints.length >= LAND.points) return `A path has at most ${LAND.points} points: finish it and start another`;
     const line = drawnLine([...pathPoints, [x, z]]);
-    if (line.some(([a, b]) => world.lakeAt(a, b))) return 'A path can’t cross the lake';
+    if (line.some(([a, b]) => world.wetAt(a, b))) return 'A path can’t cross water';
     if (steepest(line, world.groundAt) > MOVE.maxClimb) return 'Too steep to walk: lower or smooth the ground first, or go round';
     return null;
   };
@@ -441,6 +464,60 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     }));
   };
 
+  // ---- water: a pond, or the lake or a pond picked up; click where it goes ----
+  const chooseWater = (id) => {
+    const at = id === 'new' ? { r: 8 } : waterNow(id);
+    if (!at) return;
+    if (id === 'new' && (history.current.ponds?.length ?? 0) >= WATER.ponds) { toast(`At most ${WATER.ponds} ponds: delete one first`); return; }
+    choose(null);
+    waterTool = { id };
+    const [least, most] = sizesOf(id);
+    waterSlider.input.min = String(least * 2);
+    waterSlider.input.max = String(most * 2);
+    setWaterSize(at.r);
+    showTool();
+    showHelp();
+  };
+  /** Where a water is and its size: the lake (the game's own too) or a pond. */
+  const waterNow = (id) => {
+    if (id === 'lake') { const l = world.lake; return { x: l.x, z: l.z, r: l.shore }; }
+    return history.current.ponds?.find((p) => p.id === id) ?? null;
+  };
+  const setWaterSize = (r) => {
+    const [least, most] = sizesOf(waterTool.id);
+    waterTool.r = Math.min(most, Math.max(least, Math.round(r * 2) / 2));
+    waterSlider.show(waterTool.r * 2);
+  };
+  const placeWater = (x, z) => {
+    const w = { id: waterTool.id, x, z, r: waterTool.r };
+    const problem = world.waterProblem(w);
+    if (problem) { toast(problem); return false; }
+    if (w.id === 'new') change(addPond(history.current, w).doc);
+    else change(updateWater(history.current, w.id, w));
+    return true;
+  };
+  /** The slider let go with a water picked up: that size, where it is. */
+  const resizeWater = () => {
+    const at = waterNow(waterTool.id);
+    if (!at || at.r === waterTool.r) return;
+    if (!placeWater(at.x, at.z)) setWaterSize(at.r);
+  };
+  const showWater = () => {
+    const row = (id, name, ...more) => h('li', h('span', name),
+      h('button.btn.small.forge-tool', { type: 'button', dataset: { water: id }, 'aria-pressed': String(waterTool?.id === id), 'aria-label': `Move or resize ${name.split(' · ')[0].toLowerCase()}`, onclick: () => chooseWater(id) }, '✥ Move'), ...more);
+    const across = (r) => `${Math.round(r * 2)} m`;
+    waterList.replaceChildren(
+      row('lake', `Lake · ${across(world.lake.shore)}`, history.current.lake
+        ? h('button.btn.small', { type: 'button', 'aria-label': 'Put the lake back', title: 'Back where it was', onclick: () => dropWater('lake') }, '↺') : null),
+      ...(history.current.ponds ?? []).map((p, i) => row(p.id, `Pond ${i + 1} · ${across(p.r)}`,
+        h('button.btn.small.danger-text', { type: 'button', 'aria-label': `Delete pond ${i + 1}`, onclick: () => dropWater(p.id) }, '🗑'))));
+  };
+  const dropWater = (id) => {
+    if (id === 'lake' && world.lakeBlocked()) { toast('A pond is where the lake was: move it first'); return; }
+    if (waterTool) choose(null);
+    change(removeWater(history.current, id));
+  };
+
   // The brush's circle and the path being drawn, lying on the ground (seen through what's in front).
   const lineMat = (color) => new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.95 });
   const ring = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(RING * 3), 3)), lineMat(0x4ade80));
@@ -465,6 +542,10 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
       lay(ring, Array.from({ length: RING }, (_, i) => [at.x + Math.cos((i / RING) * Math.PI * 2) * brushSize, at.z + Math.sin((i / RING) * Math.PI * 2) * brushSize]));
       ring.material.color.setHex(landKeep(at.x, at.z) < 0.05 ? 0xef4444 : 0x4ade80);
     }
+    if (waterTool && at) {
+      lay(ring, Array.from({ length: RING }, (_, i) => [at.x + Math.cos((i / RING) * Math.PI * 2) * waterTool.r, at.z + Math.sin((i / RING) * Math.PI * 2) * waterTool.r]));
+      ring.material.color.setHex(world.waterProblem({ ...waterTool, x: at.x, z: at.z }) ? 0xef4444 : 0x38bdf8);
+    }
     if (pathPoints) {
       const next = at ? [...pathPoints, [at.x, at.z]] : pathPoints;
       if (next.length > 1) {
@@ -482,7 +563,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     const own = store.problem?.(model, x, z, scale);
     if (own) return own;
     const trunk = (TRUNK[model] ?? 0) * scale;
-    if (world.natureWet(x, z, trunk)) return 'Not in the lake or on the ski lift';
+    if (world.natureWet(x, z, trunk)) return 'Not in the water or on the ski lift';
     if (kind === 'trees' || kind === 'rocks') {
       const g = world.groundAt;
       if (Math.hypot(g(x + 1, z) - g(x - 1, z), g(x, z + 1) - g(x, z - 1)) / 2 > MAX_SLOPE) return 'Too steep here';
@@ -663,6 +744,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     const k = (a) => keyLabel(b[a]?.[0]);
     help.textContent = `${k('forward')}${k('left')}${k('back')}${k('right')} fly · ${k('jump')} up · ${k('dive')} down · ${k('sprint')} faster · right-drag to look · `
       + (brushKind ? `hold the left button to ${{ raise: 'raise the ground', lower: 'lower the ground', flatten: 'level it to where you start', smooth: 'smooth bumps out', original: 'bring the original ground back' }[brushKind]} · wheel or [ ] size · Ctrl+Z undo · Esc stop`
+        : waterTool ? `click where the ${waterTool.id === 'lake' ? 'lake' : 'pond'} goes (blue: it fits) · wheel or [ ] size · Ctrl+Z undo · Esc stop`
         : pathPoints ? 'click spots along the path · Enter (or the last spot again) to finish · Backspace takes one back · Esc stop'
         : tool ? 'click to place · Q/E or wheel turn · [ ] size · Esc stop placing'
         : 'click a piece to select · 1 move · 2 turn · Q/E turn · [ ] size · Delete · Ctrl+Z undo · Ctrl+Y redo');
@@ -682,11 +764,12 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     ndc(e);
     if (e.button === 2) { lookDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }; renderer.domElement.setPointerCapture(e.pointerId); return; }
     if (e.button !== 0 || gizmo.axis) return; // (a click on the handles is theirs)
-    if (tool || brushKind || pathPoints) {
+    if (tool || brushKind || pathPoints || waterTool) {
       const at = groundHit(rayFrom(mouse).origin, rayFrom(mouse).direction, world.groundAt);
       if (!at) return;
       if (tool) place(at.x, at.z);
       else if (pathPoints) addPathPoint(at.x, at.z);
+      else if (waterTool) placeWater(at.x, at.z);
       else if (startStroke(at.x, at.z)) renderer.domElement.setPointerCapture(e.pointerId);
       return;
     }
@@ -716,6 +799,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     e.stopImmediatePropagation();
     if (tool) { ghostTurn += Math.sign(e.deltaY) * TURN; return; }
     if (brushKind) { setBrushSize(brushSize - Math.sign(e.deltaY)); return; }
+    if (waterTool) { setWaterSize(waterTool.r - Math.sign(e.deltaY) * 0.5); return; }
     // Otherwise the wheel flies forward and back along the view.
     const step = -Math.sign(e.deltaY) * 3;
     fly.x += -Math.sin(fly.yaw) * Math.cos(fly.pitch) * step;
@@ -728,7 +812,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     if (ctrl && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
     if (ctrl && e.code === 'KeyY') { e.preventDefault(); redo(); return; }
     if (ctrl && e.code === 'KeyS') { e.preventDefault(); save(); return; }
-    if (e.code === 'Escape') { e.preventDefault(); if (tool || brushKind || pathPoints) choose(null); else if (selected) select(null); else close(); return; }
+    if (e.code === 'Escape') { e.preventDefault(); if (tool || brushKind || pathPoints || waterTool) choose(null); else if (selected) select(null); else close(); return; }
     if (pathPoints && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.preventDefault(); finishPath(); return; }
     if (pathPoints && e.code === 'Backspace') { e.preventDefault(); if (pathPoints.length) undo(); return; }
     if (e.code === 'Delete' || e.code === 'Backspace') { e.preventDefault(); deleteSelected(); return; }
@@ -741,6 +825,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     }
     if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
       if (brushKind) { setBrushSize(brushSize + (e.code === 'BracketRight' ? 1 : -1)); return; }
+      if (waterTool) { setWaterSize(waterTool.r + (e.code === 'BracketRight' ? 0.5 : -0.5)); return; }
       const k = e.code === 'BracketRight' ? 1.1 : 1 / 1.1;
       if (tool) ghostScale = Math.min(MAP_LIMITS.scaleMax, Math.max(MAP_LIMITS.scaleMin, ghostScale * k)); else resizeSelected(k);
       return;
@@ -779,7 +864,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     aim();
     if (pendingDraw) { pendingDraw = false; world.natureReplace(plan); }
     drawThumb();
-    if (brushKind || pathPoints) {
+    if (brushKind || pathPoints || waterTool) {
       const ray = rayFrom(mouse);
       const at = mouseIn || stroke ? groundHit(ray.origin, ray.direction, world.groundAt) : null;
       if (stroke && at) strokeAt(at.x, at.z, Math.min(dt, 0.1));
@@ -848,6 +933,17 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
         endStroke();
         return true;
       },
+      /** Put water at (x, z) as a click would ('new', 'lake' or a pond's id); why it can't go there, or null. */
+      water(id, x, z, r) {
+        chooseWater(id);
+        setWaterSize(r);
+        const problem = world.waterProblem({ id, x, z, r: waterTool.r });
+        if (!problem) placeWater(x, z);
+        return problem;
+      },
+      waterProblem: (id, x, z, r) => world.waterProblem({ id, x, z, r }),
+      get lake() { return world.lake; },
+      waterAt: (x, z) => world.waterAt(x, z),
       get thumbsLeft() { return thumbQueue.length; },
       /** Where (x, z) on the ground shows on the page (client pixels), or null when off screen. */
       screenOf(x, z, up = 0) {
