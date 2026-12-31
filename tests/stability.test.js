@@ -24,7 +24,7 @@ test('High\'s passes keep NaN and Inf out of the bloom and the final picture', a
 });
 
 test('only the lake is water: a dry hollow elsewhere is land', async () => {
-  const { inLakeWater, LAKE, terrainHeight } = await import('../public/js/battle/world.js');
+  const { inLakeWater, LAKE, terrainHeight } = await import('../public/js/sanctuary/terrain.js');
   assert.ok(terrainHeight(-58, -140) < LAKE.level - 0.15, 'the hollow is below the lake\'s level…');
   assert.equal(inLakeWater(-58, -140), false, '…but it is dry land');
   assert.equal(inLakeWater(LAKE.x, LAKE.z), true);

@@ -1,14 +1,14 @@
 // The owner's changes to the Sanctuary's ground (✎ Edit map → Ground and Paths, roadmap E3). Pure (no
 // three.js): tested in Node, and server/maps.js checks a saved map with the same limits.
 //
-// The land itself is a formula (battle/world.js terrainHeight). What is stored is how far the owner moved
+// The land itself is a formula (terrain.js terrainHeight). What is stored is how far the owner moved
 // it, on a grid of points LAND.step metres apart, kept in square chunks and only where it was touched:
 //
 //   land:  { 'cx,cz': [LAND.chunk² whole centimetres, row by row (z, then x)] }
 //   paths: [{ id: 'p1', points: [[x, z], …] }]   (the points clicked; drawnLine() makes the trail)
 //
 // Between the points the change is blended (bilinear). The plaza, the habitats, the lake and the ski lift
-// keep their ground: world.js landKeep fades the change out round them when it is read, so nothing built
+// keep their ground: terrain.js landKeep fades the change out round them when it is read, so nothing built
 // there is ever buried, whatever a file says.
 
 import { STEP } from './paths.js';

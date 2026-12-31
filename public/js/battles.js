@@ -9,7 +9,7 @@ import { createControls, joystick, toWorld } from './battle/controls.js';
 import { between, createRealtime, dodgeJumpReady, step as stepRealtime, STEP, TIME_LIMIT } from './battle/realtime.js';
 import { act, attackCost, cpuChoice, createBattle, damageFor, expectedDamage, makeFighter, MAX_ENERGY } from './battle/engine.js';
 import { clear, h, toast } from './ui.js';
-import { api } from './api.js';
+import { gateway } from './game/gateway.js';
 import { arenaObstacles } from './battle/arenaPieces.js';
 import { placeable } from './sanctuary/mapEdits.js';
 import { BATTLE_SIZES, battleBody, battleScale, bodyPlan, sizedSpecies } from './creature/body.js';
@@ -21,14 +21,6 @@ const TYPE_HEX = {
 };
 const typeHex = (t) => TYPE_HEX[t] ?? TYPE_HEX.Colorless;
 const FORM_LABELS = { regular: 'Regular', shiny: 'Shiny', mega: 'Mega', megaShiny: 'Mega (shiny)', gmax: 'Gigantamax', alolan: 'Alolan', galar: 'Galarian', hisuian: 'Hisuian' };
-
-async function getJson(url) {
-  const res = await fetch(url, { credentials: 'same-origin' });
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && data.signIn) window.dispatchEvent(new Event('signin-needed'));
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
 
 const costPips = (cost = []) => h('span.cost-pips', { title: cost.length ? `${cost.length} energy` : 'Free' },
   cost.length ? cost.map((t) => h('span.pip', { style: { background: typeHex(t) }, title: t })) : h('span.pip.free', { title: 'Free' }));
@@ -86,7 +78,7 @@ function hasWebGL() {
 // everyone, and their pieces loaded when a battle starts in one.
 let customArenas = { arenas: [], canEdit: false };
 async function loadCustomArenas() {
-  try { customArenas = await api.arenas(); } catch { customArenas = { arenas: [], canEdit: false }; }
+  try { customArenas = await gateway.arenas(); } catch { customArenas = { arenas: [], canEdit: false }; }
   if (arena.custom && !customArenas.arenas.some((a) => a.id === arena.custom)) arena = saveArena({ ...arena, custom: null }); // (deleted)
   return customArenas;
 }
@@ -95,8 +87,8 @@ async function customPieces() {
   if (!arena.custom) return null;
   try {
     const [{ arena: doc }, manifest] = await Promise.all([
-      api.arena(arena.custom),
-      fetch('/assets/sanctuary-nature/manifest.json').then((r) => (r.ok ? r.json() : null)),
+      gateway.arena(arena.custom),
+      gateway.natureManifest(),
     ]);
     if (!doc || doc.base !== arena.environment || !manifest) return null;
     return { added: doc.added ?? [], roles: manifest.roles ?? {}, name: doc.name };
@@ -172,7 +164,7 @@ export async function renderBattles(root, { keep = null, mode: startMode = 'cpu'
 
   const loadEntry = async (sel) => {
     try {
-      sel.entry = await getJson(`/api/battles/cards/${sel.id}`);
+      sel.entry = await gateway.battleCard(sel.id);
       sel.form = sel.entry.models.default;
     } catch (err) {
       sel.error = err.message;
@@ -254,7 +246,7 @@ export async function renderBattles(root, { keep = null, mode: startMode = 'cpu'
     if (customArenas.canEdit) root.querySelector('.page-head')?.append(h('a.btn.small.ghost.bt-new-arena', { href: '#/battles/arena/new' }, '✎ New arena'));
   });
   try {
-    cards = (await getJson('/api/battles/fighters')).cards;
+    cards = await gateway.roster();
   } catch (err) {
     clear(list, h('p.muted', err.message));
     return;
@@ -322,14 +314,14 @@ function sizeUp(stage, sels) {
 async function addTrainers(stage, rival) {
   if (!stage.addTrainers) return;
   let models = [];
-  try { models = (await (await fetch('/api/trainers')).json()).trainers ?? []; } catch { /* the figures, then */ }
+  try { models = await gateway.trainers(); } catch { /* the figures, then */ }
   const mineId = savedTrainerModel();
   const mine = models.find((m) => m.id === mineId) ?? null;
   const others = models.filter((m) => m.id !== mineId);
   const hash = [...String(rival?.card?.id ?? rival?.id ?? '')].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7);
   const theirs = others.length ? others[hash % others.length] : null;
   const myPreset = savedTrainer();
-  const url = (m) => (m ? { url: `/api/trainers/${m.id}.glb` } : null);
+  const url = (m) => (m ? { url: gateway.trainerUrl(m.id) } : null);
   await stage.addTrainers([
     { model: url(mine), preset: myPreset },
     { model: url(theirs), preset: TRAINER_PRESETS.find((p) => p.id !== myPreset.id) ?? myPreset },

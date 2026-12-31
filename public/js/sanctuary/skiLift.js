@@ -1,4 +1,4 @@
-// The Sanctuary's ski lift: a chairlift from the plaza's east edge up to a summit (world.js LIFT). Two
+// The Sanctuary's ski lift: a chairlift from the plaza's east edge up to a summit (terrain.js LIFT). Two
 // wooden stations, steel towers, a sagging haul rope and chairs going round it. The trainer rides a chair
 // up or down; from a chair high above the ground, Space drops off into the paraglider.
 //
@@ -104,7 +104,7 @@ export function chairAt(line, u) {
 }
 
 /**
- * Build the lift into `scene`. `lift`: world.js LIFT; `heightAt(x, z)`: the land; `planks`, `bark`:
+ * Build the lift into `scene`. `lift`: terrain.js LIFT; `heightAt(x, z)`: the land; `planks`, `bark`:
  * wood.js textures ({ color, normal }). Returns { line, group, solids, update(t), dispose() } (solids:
  * [{ x, z, r }] the stations' posts and the towers' feet, to walk round).
  */
