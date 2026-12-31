@@ -1336,7 +1336,25 @@ check the real services with `npm run check:live`.
 - Tests: `tests/landEdits.test.js`, `tests/maps.test.js`; e2e raises a hill, undoes and redoes, draws a path, saves and finds
   both after reopening. Screenshot `49-map-editor-ground.png`.
 
-## Phase 78: the photo ground after switching up from Basic
+## Phase 78: moving the lake and adding ponds (E3, part 2)
+- **Water** in ✎ Edit map: 💧 Add a pond (10–50 m across, at most 12), and ✥ Move for the lake (16–50 m) and each pond; a
+  click places it, the slider, wheel or [ ] changes its size, ↺ puts the lake back, 🗑 deletes a pond. The ring is blue where
+  it fits and red where it doesn't (plaza, habitats, lift, paths, other water, map edge, ground too steep).
+- Stored as `lake` and `ponds` in the map document (`sanctuary/waterEdits.js`, pure; checked by `server/maps.js`; older saves
+  still load). The level isn't stored: water lies just under the lowest ground round its rim and moves when the bank is
+  shaped. The hollow is laid over the ground (`landShape.js` `shape`), so removing water restores the ground exactly.
+- **What follows:** swimming (`world.waterAt`), the pier, boat, palms, sign and beach (`moveShore`, `placeShore`), a path to the
+  new sign where one can be walked straight there, the shore's Pokémon (`settleCreatures`), travel, the dive to the Reef and back,
+  sound and ripples. Trees, rocks and grass make way. The old bed fills in and can be shaped.
+- Fixed on the way: the lake's sand was a flat disc hiding half of the water (now a beach draped on the ground); the thick grass read a
+  private copy of the baked ground, so it stayed at the old height after an edit (since Phase 77).
+- The cloud launcher's test asks the system for a free port: its random one could be 4190, which `fetch` always refuses.
+- Ponds have no mirror on High (each would draw the scene once more).
+- Tests: `tests/waterEdits.test.js` (water held in on both meshes, ground restored, places refused, shore, creatures),
+  `tests/maps.test.js`; e2e adds a pond, moves the lake, saves, and comes up from the Reef in the moved lake. Screenshot
+  `50-map-editor-water.png`.
+
+## Phase 79: the photo ground after switching up from Basic
 - Reported: in the Sanctuary, picking Standard (or High) after Basic left the ground dark, saturated green; starting on
   Standard showed the photo ground.
 - Cause: `setQuality` only put a big surface's full material back if the mesh already wore one of that type. Once on Basic's

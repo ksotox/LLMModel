@@ -13,6 +13,8 @@ export const WIDTH = 1.35;
 export const STEP = 2;
 const PLAZA = 9; // the paths start at the plaza's edge
 const CELL = 8;
+/** The lake's sign stands this far back from the water. */
+export const SIGN_BACK = 5.5;
 /** distance() is exact up to this far from a path (and 99 beyond). */
 export const REACH = 14;
 
@@ -38,14 +40,24 @@ function trail(points, seed) {
   return out;
 }
 
+const from = (x, z) => { const d = Math.hypot(x, z) || 1; return [(x / d) * PLAZA, (z / d) * PLAZA]; };
+
+/** The path from the plaza to the lake's sign, for a lake at (x, z) with its shore that far out. */
+export function shoreLine({ x, z, shore }) {
+  const d = Math.hypot(x, z) || 1;
+  const back = shore + SIGN_BACK + 1.6;
+  const end = [x - (x / d) * back, z - (z / d) * back];
+  return { id: 'shore', points: trail([from(...end), end], 0.4) };
+}
+
 export function buildPaths({ habitats, shore, liftBase, liftPad = 9 }) {
-  const from = (x, z) => { const d = Math.hypot(x, z) || 1; return [(x / d) * PLAZA, (z / d) * PLAZA]; };
   const lines = [];
   // To each habitat's sign (the side facing the plaza; the shore's by the water), stopping just short of it.
   habitats.forEach((h, i) => {
     if (h.id === 'meadow') return;
+    if (h.id === 'shore') { lines.push(shoreLine({ x: h.x, z: h.z, shore })); return; }
     const d = Math.hypot(h.x, h.z) || 1;
-    const back = (h.id === 'shore' ? shore + 5.5 : h.r * 0.8) + 1.6;
+    const back = h.r * 0.8 + 1.6;
     const end = [h.x - (h.x / d) * back, h.z - (h.z / d) * back];
     const via = [];
     // On into the forest past the woods and the plain: trails to wander.

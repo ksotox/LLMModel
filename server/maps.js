@@ -13,6 +13,7 @@ import path from 'node:path';
 import express from 'express';
 import { changeCount, emptyMap, MAP_LIMITS, placeable } from '../public/js/sanctuary/mapEdits.js';
 import { CHUNK_KEY, LAND } from '../public/js/sanctuary/landEdits.js';
+import { sizesOf, WATER } from '../public/js/sanctuary/waterEdits.js';
 import { ARENA_BASES, ARENA_ID, ARENA_LIMITS, arenaProblem, editableBase } from '../public/js/battle/arenaPieces.js';
 
 const MANIFEST = new URL('../public/assets/sanctuary-nature/manifest.json', import.meta.url);
@@ -80,10 +81,31 @@ function validPaths(paths) {
   });
 }
 
+/** The lake moved or resized (null: where the game puts it), or a pond: inside the map, a size in range. */
+function validWater(w, id) {
+  const [x, z, r] = [num(w?.x), num(w?.z), num(w?.r)];
+  const [least, most] = sizesOf(id);
+  if (!(r >= least && r <= most)) throw error(400, `${id === 'lake' ? 'The lake' : 'A pond'} can be ${least * 2} to ${most * 2} m across`);
+  if (!inside(x, z)) throw error(400, `${id === 'lake' ? 'The lake' : 'A pond'} is outside the map`);
+  return { x, z, r };
+}
+function validPonds(ponds) {
+  if (ponds == null) return [];
+  if (!Array.isArray(ponds)) throw error(400, 'The ponds are not readable');
+  if (ponds.length > WATER.ponds) throw error(400, `Too many ponds: at most ${WATER.ponds}`);
+  const ids = new Set();
+  return ponds.map((p) => {
+    const id = String(p?.id ?? '');
+    if (!/^w\d{1,6}$/.test(id) || ids.has(id)) throw error(400, 'A pond has a bad id');
+    ids.add(id);
+    return { id, ...validWater(p, id) };
+  });
+}
+
 /**
- * A map document as sent by the editor, checked: { removed, added, land, paths } with only known models,
+ * A map document as sent by the editor, checked: { removed, added, land, paths, lake, ponds } with only known models,
  * spots inside the map, sizes and heights in range and not too many. Returns the clean lists, or throws a
- * 400 saying what's wrong. (Saves from before the ground could be edited have no land or paths: none.)
+ * 400 saying what's wrong. (Saves from before the ground and the water could be edited have none.)
  */
 export function validSanctuaryMap(body, models) {
   const removed = Array.isArray(body?.removed) ? body.removed : null;
@@ -112,7 +134,7 @@ export function validSanctuaryMap(body, models) {
     ids.add(id);
     return { id, model: a.model, x, z, scale, turn };
   });
-  return { removed: cleanRemoved, added: cleanAdded, land: validLand(body.land), paths: validPaths(body.paths) };
+  return { removed: cleanRemoved, added: cleanAdded, land: validLand(body.land), paths: validPaths(body.paths), lake: body.lake == null ? null : validWater(body.lake, 'lake'), ponds: validPonds(body.ponds) };
 }
 
 /**

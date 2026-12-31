@@ -8,6 +8,7 @@ import { after, before, describe, test } from 'node:test';
 import express from 'express';
 import { createApp } from '../server/app.js';
 import { KEEP_VERSIONS, mapsRouter, natureModels, natureTriangles, validArena, validSanctuaryMap } from '../server/maps.js';
+import { WATER } from '../public/js/sanctuary/waterEdits.js';
 import { LAND } from '../public/js/sanctuary/landEdits.js';
 import { mockCatalog, startMockSources } from './helpers/mock-sources.js';
 
@@ -39,7 +40,24 @@ describe('map edits: checking the ground and the paths', () => {
     const ok = validSanctuaryMap(map(), models);
     assert.deepEqual(ok.land, {});
     assert.deepEqual(ok.paths, []);
+    assert.equal(ok.lake, null);
+    assert.deepEqual(ok.ponds, []);
   });
+  test('the lake and the ponds: a size in range, inside the map, not too many', () => {
+    const ok = validSanctuaryMap(map({ lake: { x: 60, z: -60, r: 14, extra: 1 }, ponds: [{ id: 'w1', x: 90, z: 40, r: 8 }] }), models);
+    assert.deepEqual(ok.lake, { x: 60, z: -60, r: 14 });
+    assert.deepEqual(ok.ponds, [{ id: 'w1', x: 90, z: 40, r: 8 }]);
+    const bad = (extra, why) => assert.throws(() => validSanctuaryMap(map(extra), models), (e) => e.status === 400 && why.test(e.message));
+    bad({ lake: { x: 0, z: 0, r: 400 } }, /across/);
+    bad({ lake: { x: 0, z: 0, r: '9' } }, /across/);
+    bad({ lake: { x: 400, z: 0, r: 12 } }, /outside/);
+    bad({ ponds: {} }, /readable/);
+    bad({ ponds: [{ id: 'w1', x: 1, z: 1, r: 1 }] }, /across/);
+    bad({ ponds: [{ id: 'p1', x: 1, z: 1, r: 8 }] }, /bad id/);
+    bad({ ponds: [{ id: 'w1', x: 1, z: 1, r: 8 }, { id: 'w1', x: 60, z: 1, r: 8 }] }, /bad id/);
+    bad({ ponds: Array.from({ length: WATER.ponds + 1 }, (_, i) => ({ id: `w${i + 1}`, x: 1, z: 1, r: 8 })) }, /Too many ponds/);
+  });
+
   test('whole centimetres in range, chunks on the map; paths inside the map with 2 points or more', () => {
     const ok = validSanctuaryMap(map({ land: { '-2,3': chunk(150) }, paths: [{ id: 'p1', points: [[60, 60], [80, 70]], extra: 1 }] }), models);
     assert.equal(ok.land['-2,3'][0], 150);

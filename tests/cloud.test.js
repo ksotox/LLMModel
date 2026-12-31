@@ -217,7 +217,8 @@ process.on('message', (m) => { if (m?.type === 'shutdown') { server.close(); pro
 
   test('installs, serves, installs merged updates by itself (rolling back a broken one), and stops when the app does', async () => {
     const base = `http://127.0.0.1:${github.address().port}`;
-    const port = 4100 + Math.floor(Math.random() * 400);
+    // (A free port from the system. A random one could be taken, reserved by Windows, or one fetch refuses, like 4190.)
+    const port = await new Promise((r) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const { port: free } = s.address(); s.close(() => r(free)); }); });
     const appDir = path.join(dir, 'LLMModel-main');
     fs.writeFileSync(path.join(dir, 'pokedex', 'config.json'), JSON.stringify({
       appDir, repo: 'ksotox/LLMModel', branch: 'main', port, mode: 'server', git: base, api: base, codeload: base,
@@ -230,7 +231,8 @@ process.on('message', (m) => { if (m?.type === 'shutdown') { server.close(); pro
     const exited = new Promise((r) => child.once('exit', (code) => r(code)));
     try {
       const answer = () => fetch(`http://127.0.0.1:${port}/`).then((r) => r.json());
-      assert.equal((await until(async () => (await answer()).version === v1 && 1)), 1, 'first version installed and running');
+      const running = await until(async () => (await answer()).version === v1);
+      assert.ok(running, `first version installed and running (port ${port}):\n${running ? '' : fs.readFileSync(path.join(dir, 'pokedex', 'launcher.log'), 'utf8')}`);
       fs.mkdirSync(path.join(appDir, 'data'), { recursive: true });
       fs.writeFileSync(path.join(appDir, 'data', 'collection.db'), 'my cards');
 
