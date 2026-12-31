@@ -1354,7 +1354,19 @@ check the real services with `npm run check:live`.
   `tests/maps.test.js`; e2e adds a pond, moves the lake, saves, and comes up from the Reef in the moved lake. Screenshot
   `50-map-editor-water.png`.
 
-## Phase 79: the photo ground after switching up from Basic
+## Phase 79: the Windows game, groundwork (G0)
+- Asked: turn the Sanctuary and PokéBattles into an installed Windows game, keep the Pokédex as it is, and plan a small
+  Unity prototype to measure before any rewrite. Plan: `docs/ROADMAP.md` (G0–G5); reasons: `docs/adr/`.
+- Nothing changes on screen. The land's formulas moved from `battle/world.js` to `sanctuary/terrain.js` and the habitats'
+  layout from `habitats.js` to `sanctuary/habitatPlan.js`, both without three.js. Heights compared bit for bit
+  before and after on 6,889 points, and again with Phase 78's water rules (`lakeFill`, `landKeep`, `WATER_KEEP_OUT`) moved in.
+- `game/gateway.js`: every call the game makes to the server, in one place (before: `fetch` in six files). An expired
+  sign-in now also shows the sign-in page from the Sanctuary and the Reef, as elsewhere; a trainer model that can't
+  be removed says why.
+- Tests: `tests/architecture.test.js` (the layers, following imports), `tests/gateway.test.js` (against the real server),
+  `tests/terrain.test.js` (recorded heights).
+
+## Phase 80: the photo ground after switching up from Basic
 - Reported: in the Sanctuary, picking Standard (or High) after Basic left the ground dark, saturated green; starting on
   Standard showed the photo ground.
 - Cause: `setQuality` only put a big surface's full material back if the mesh already wore one of that type. Once on Basic's

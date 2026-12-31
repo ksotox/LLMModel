@@ -1,4 +1,4 @@
-async function request(method, url, body) {
+export async function request(method, url, body) {
   const init = { method, headers: {} };
   if (body instanceof FormData) {
     init.body = body;
@@ -59,16 +59,6 @@ export const api = {
   lookup: (params) => request('GET', `/api/lookup${qs(params)}`),
   identify: (texts) => request('POST', '/api/identify', texts),
   identifyCodes: (lines) => request('POST', '/api/identify/codes', { lines }),
-  // The Sanctuary map's edits (✎ Edit map): everyone reads them, the owner saves.
-  sanctuaryMap: () => request('GET', '/api/maps/sanctuary'),
-  saveSanctuaryMap: (map) => request('PUT', '/api/maps/sanctuary', map),
-  sanctuaryMapVersions: () => request('GET', '/api/maps/sanctuary/versions'),
-  restoreSanctuaryMap: (version) => request('POST', `/api/maps/sanctuary/restore/${encodeURIComponent(version)}`),
-  // Custom battle arenas (the arena editor): everyone lists them and battles in them, the owner saves.
-  arenas: () => request('GET', '/api/maps/arenas'),
-  arena: (id) => request('GET', `/api/maps/arenas/${encodeURIComponent(id)}`),
-  saveArena: (id, arena) => request('PUT', `/api/maps/arenas/${encodeURIComponent(id)}`, arena),
-  deleteArena: (id) => request('DELETE', `/api/maps/arenas/${encodeURIComponent(id)}`),
 
   cards: (params = {}) => request('GET', `/api/cards${qs(params)}`).then((r) => r.cards),
   card: (id) => request('GET', `/api/cards/${id}`),

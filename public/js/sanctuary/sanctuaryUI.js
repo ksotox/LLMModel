@@ -2,6 +2,7 @@
 // wheel that opens on a creature (Follow / Stay, Pet, Card, Battle) and the stamina ring. Plain DOM
 // over the 3D view; the page pauses the trainer while the wheel or the chooser is open.
 
+import { gateway } from '../game/gateway.js';
 import { h } from '../ui.js';
 
 export const TRAINER_PRESETS = [
@@ -89,7 +90,7 @@ export function initSanctuaryUI(host, { onSelectTrainer, onRadialAction, storage
       !m.builtin && h('button.trainer-remove', {
         type: 'button', 'aria-label': `Remove ${m.name}`, title: 'Remove',
         onclick: async () => {
-          await fetch(`/api/trainers/${m.id}`, { method: 'DELETE' });
+          try { await gateway.removeTrainer(m.id); } catch (err) { note.textContent = err.message; return; }
           if (savedTrainerModel(storage) === m.id) { try { storage?.setItem(MODEL_KEY, 'none'); } catch { /* */ } onSelectTrainer(savedTrainer(storage), null); }
           refresh();
         },
@@ -97,8 +98,7 @@ export function initSanctuaryUI(host, { onSelectTrainer, onRadialAction, storage
   };
   const refresh = async () => {
     try {
-      const { trainers } = await (await fetch('/api/trainers')).json();
-      showModels(trainers ?? [], savedTrainerModel(storage));
+      showModels(await gateway.trainers(), savedTrainerModel(storage));
     } catch { modelList.replaceChildren(); }
   };
   fileInput.addEventListener('change', async () => {
@@ -106,15 +106,11 @@ export function initSanctuaryUI(host, { onSelectTrainer, onRadialAction, storage
     fileInput.value = '';
     if (!file) return;
     note.textContent = `Adding ${file.name}…`;
-    const form = new FormData();
-    form.append('model', file);
     try {
-      const res = await fetch('/api/trainers', { method: 'POST', body: form });
-      const body = await res.json();
-      if (!res.ok) throw new Error(body.error ?? 'Could not add it');
-      note.textContent = `Added ${body.name}.`;
+      const added = await gateway.addTrainer(file);
+      note.textContent = `Added ${added.name}.`;
       await refresh();
-      modelList.querySelector(`[data-model="${body.id}"]`)?.click();
+      modelList.querySelector(`[data-model="${added.id}"]`)?.click();
     } catch (err) { note.textContent = err.message; }
   });
   const modal = h('div.sanctuary-modal', { hidden: true, role: 'dialog', 'aria-label': 'Choose trainer' },

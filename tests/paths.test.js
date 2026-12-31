@@ -1,7 +1,7 @@
-// The Sanctuary's dirt paths (sanctuary/paths.js) and gentle meadow hills (battle/world.js meadowHills).
+// The Sanctuary's dirt paths (sanctuary/paths.js) and gentle meadow hills (sanctuary/terrain.js meadowHills).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { inLakeWater, LAKE, LIFT, meadowHills, PATH_WIDTH, pathDistance, pathMask, PATHS, terrainHeight } from '../public/js/battle/world.js';
+import { inLakeWater, LAKE, LIFT, meadowHills, PATH_WIDTH, pathDistance, pathMask, PATHS, terrainHeight } from '../public/js/sanctuary/terrain.js';
 import { planNature } from '../public/js/sanctuary/natureLayout.js';
 import { HABITATS } from '../public/js/sanctuary/zoo.js';
 

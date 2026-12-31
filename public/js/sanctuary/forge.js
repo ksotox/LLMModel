@@ -21,7 +21,7 @@
 // comes from and goes, how far out pieces may go, and any rule of its own (sanctuaryStore is the default).
 
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
-import { api } from '../api.js';
+import { gateway } from '../game/gateway.js';
 import { h } from '../ui.js';
 import { held, keyLabel, mouseTurn } from '../game/settings.js';
 import { MAX_SLOPE, TRUNK } from './natureLayout.js';
@@ -35,7 +35,6 @@ import {
 import { MOVE } from './player.js';
 import { addPond, removeWater, sizesOf, updateWater, WATER, watersOf } from './waterEdits.js';
 
-const MANIFEST_URL = '/assets/sanctuary-nature/manifest.json';
 /** The palette, in order: a heading and the manifest roles it shows. */
 export const PALETTE = [
   ['Trees', ['tree']], ['Autumn trees', ['autumn']], ['Lilac trees', ['lilac']], ['Pines', ['pine']],
@@ -65,8 +64,8 @@ export function pieceName(model) {
 /** The saved edits and the pack's roles and triangle counts (the map shows unedited if either fails). */
 export async function loadMapEdits() {
   const [saved, manifest] = await Promise.all([
-    api.sanctuaryMap().catch(() => ({ map: emptyMap(), canEdit: false })),
-    fetch(MANIFEST_URL).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    gateway.sanctuaryMap().catch(() => ({ map: emptyMap(), canEdit: false })),
+    gateway.natureManifest(),
   ]);
   return { map: saved.map ?? emptyMap(), canEdit: Boolean(saved.canEdit), roles: manifest?.roles ?? {}, triangles: manifest?.triangles ?? {} };
 }
@@ -76,10 +75,10 @@ export function sanctuaryStore() {
   return {
     title: '✎ Edit map',
     load: loadMapEdits,
-    save: (doc) => api.saveSanctuaryMap({ baseVersion: doc.version, removed: doc.removed, added: doc.added, land: doc.land, paths: doc.paths, lake: doc.lake, ponds: doc.ponds }),
+    save: (doc) => gateway.saveSanctuaryMap({ baseVersion: doc.version, removed: doc.removed, added: doc.added, land: doc.land, paths: doc.paths, lake: doc.lake, ponds: doc.ponds }),
     land: true, // (its ground can be shaped, and paths drawn on it)
-    versions: () => api.sanctuaryMapVersions(),
-    restore: (v) => api.restoreSanctuaryMap(v),
+    versions: () => gateway.sanctuaryMapVersions(),
+    restore: (v) => gateway.restoreSanctuaryMap(v),
     radius: MAP_LIMITS.radius,
     flyRadius: 300,
     savedToast: 'Map saved: everyone sees it now',

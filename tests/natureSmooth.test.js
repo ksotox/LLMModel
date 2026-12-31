@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { buildNature, CELL_CACHE, CELLS_PER_FRAME } from '../public/js/sanctuary/nature.js';
 import { planNature } from '../public/js/sanctuary/natureLayout.js';
-import { terrainHeight } from '../public/js/battle/world.js';
+import { terrainHeight } from '../public/js/sanctuary/terrain.js';
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../public/assets/sanctuary-nature/manifest.json', import.meta.url)));
 const farInfo = JSON.parse(fs.readFileSync(new URL('../public/assets/sanctuary-nature/far/far.json', import.meta.url)));
