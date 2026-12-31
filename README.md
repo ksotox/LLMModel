@@ -127,6 +127,8 @@ npm install
 npm start
 ```
 
+![The game's title screen](docs/screenshots/51-game-title.png)
+
 **Esc** pauses, **F11** switches between full screen and a window. The Pokédex and the game can be open together. After the
 Pokédex has updated itself, run `npm install` once more.
 
