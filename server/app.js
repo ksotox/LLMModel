@@ -25,10 +25,12 @@ import { cardFolder, cardJson, exportKey, readme } from './collectionExport.js';
 import { Models3D } from './models3d.js';
 import { safeName, writeZip, zipSize } from './zip.js';
 import { formKey, speciesForCardName, speciesInfo } from './species.js';
+import { bearerKey, devicesRouter, userForKey } from './devices.js';
+import { GAME_API, gameApiRouter } from './gameApi.js';
 import { AiModels, aiModelsRouter } from './aiModels.js';
 import { createLeases, fromThisPc } from './runtimeLease.js';
 import { scanLabelsRouter } from './scanLabels.js';
-import { mapsRouter } from './maps.js';
+import { createMapStore, mapsRouter, natureModels, natureRoles } from './maps.js';
 import { CardDioramas, cardDioramasRouter } from './cardDioramas.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
@@ -408,7 +410,9 @@ export function createApp({
 
   // Who is signed in. Photos and the API (except signing in and /api/meta) need a profile.
   app.use((req, _res, next) => {
-    req.user = requireLogin ? auth.userFor(req) : localUser;
+    // (A connected program's key opens the game API and nothing else; one that is wrong never falls back to a cookie.)
+    const key = req.path === GAME_API || req.path.startsWith(`${GAME_API}/`) ? bearerKey(req) : null;
+    req.user = key ? userForKey(store, key) : requireLogin ? auth.userFor(req) : localUser;
     next();
   });
   const PUBLIC_API = new Set(['GET /api/meta', 'GET /api/desktop', 'GET /api/desktop/lease', 'POST /api/desktop/lease', 'DELETE /api/desktop/lease', 'GET /api/auth/state', 'POST /api/auth/setup', 'POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout']);
@@ -516,10 +520,14 @@ export function createApp({
       if (String(new_password).length < 6) throw new HttpError(400, 'Passwords need at least 6 characters.');
       changes.password_hash = await hashPassword(new_password);
       store.deleteSessionsOf(req.user.id, auth.currentHash(req)); // sign out everywhere else
+      store.deleteDevicesOf(req.user.id); // …connected programs too
     }
     store.updateUser(req.user.id, changes);
     res.json(meJson(req.user));
   });
+
+  // Keys for connected programs (this profile's own).
+  app.use('/api/devices', devicesRouter({ store }));
 
   // The owner manages the other profiles (each has its own collection).
   const ownerOnly = (req) => {
@@ -692,6 +700,17 @@ export function createApp({
   };
   const isPokemonCategory = (c) => !c.category || /pok[eé]mon|ポケモン/i.test(c.category);
 
+  /** All of a profile's Pokémon cards, copies of the same one grouped, by name. */
+  const pokemonCards = (userId) => {
+    const cards = [];
+    for (let page = 1; ; page++) {
+      const { cards: batch, total } = store.queryCards({ userId, group: true, page, pageSize: 500, sort: 'name' });
+      cards.push(...batch);
+      if (!batch.length || cards.length >= total) break;
+    }
+    return cards.filter(isPokemonCategory);
+  };
+
   // Every model for the Pokémon in a collection, downloaded to the server in one go (Profile &
   // settings → 3D models). One job per user, in memory; its last result stays until a restart.
   const modelJobs = new Map();
@@ -700,13 +719,7 @@ export function createApp({
   const inBatches = async (list, size, fn) => { for (let i = 0; i < list.length; i += size) await Promise.all(list.slice(i, i + size).map(fn)); };
   const runModelJob = async (userId, job) => {
     await models.index(); // the model list first: without it every card would look "missing"
-    const cards = [];
-    for (let page = 1; ; page++) {
-      const { cards: batch, total } = store.queryCards({ userId, group: true, page, pageSize: 500, sort: 'name' });
-      cards.push(...batch);
-      if (!batch.length || cards.length >= total) break;
-    }
-    const pokemon = cards.filter(isPokemonCategory);
+    const pokemon = pokemonCards(userId);
     job.cards = pokemon.reduce((n, c) => n + (c.quantity ?? 1), 0);
     const files = new Map();
     const missing = new Set();
@@ -764,19 +777,22 @@ export function createApp({
   });
 
   // One card ready for battle: its attacks, abilities, HP, weakness… and its 3D model forms.
-  app.get('/api/battles/cards/:id', async (req, res) => {
-    const card = findCard(req.params.id, req);
+  const cardForBattle = async (card) => {
     const battle = await battleData(catalog, card);
     if (!isPokemonCard(card, battle)) throw new HttpError(400, 'Only Pokémon cards can battle');
     const found = await models.forCard(card, battle.dexIds);
     // Each model form's real size and build, so it can be drawn to scale and move as it should.
     const dexId = found.dexId ?? battle.dexIds[0] ?? null;
     const forms = found.forms.map((f) => ({ ...f, species: speciesInfo(dexId, formKey(f.form)) }));
-    res.json({ card: toJson(card), battle, species: speciesInfo(dexId), models: { ...found, forms } });
+    return { battle, species: speciesInfo(dexId), models: { ...found, forms } };
+  };
+  app.get('/api/battles/cards/:id', async (req, res) => {
+    const card = findCard(req.params.id, req);
+    res.json({ card: toJson(card), ...(await cardForBattle(card)) });
   });
 
   // A 3D model file: downloaded once from the Pokémon 3D API (only files its list names), then cached.
-  app.get('/api/battles/models/:form/:file', async (req, res) => {
+  const modelFile = async (req, res) => {
     try {
       const file = await models.file(req.params.form, req.params.file);
       res.set('Cache-Control', 'private, max-age=2592000, immutable');
@@ -784,7 +800,8 @@ export function createApp({
     } catch (err) {
       throw Object.assign(new HttpError(err.status ?? 502, err.message), { expose: true }); // expected (offline, bad file): not a bug
     }
-  });
+  };
+  app.get('/api/battles/models/:form/:file', modelFile);
 
   // ---- 3D Pop-out (gallery): which 3D model each card has, and the saved model pictures ----
   // A picture is the model drawn by the browser on a transparent background, one per model file
@@ -1430,6 +1447,12 @@ export function createApp({
     if (cards.length) sweepGrading();
     res.status(204).end();
   });
+
+  // The same things for clients that aren't this app's own pages (contracts/): documented, and only ever added to.
+  app.use(GAME_API, gameApiRouter({
+    store, findCard, pokemonCards, cardForBattle, modelFile, pictureFile: (card) => imageOnDisk(card.official_image_path),
+    maps: createMapStore({ dataDir }), nature: { roles: natureRoles(), models: natureModels() },
+  }));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 

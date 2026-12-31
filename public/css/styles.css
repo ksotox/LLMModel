@@ -758,6 +758,9 @@ body.signed-out .nav, body.signed-out .account { display: none; }
 .account-menu a:hover, .account-menu button:hover { background: var(--surface-2); }
 .inline-form { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .inline-form .field-row { width: 100%; }
+@media (max-width: 560px) { .devices :is(th, td):nth-child(2) { display: none; } } /* (the date it was made: room for Disconnect) */
+.devices [role=status]:not(:empty) { margin-top: 16px; }
+.device-key { flex: 1 1 280px; font-family: ui-monospace, Consolas, monospace; }
 .form { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
 .form > .btn:not(.block) { align-self: flex-start; }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; cursor: pointer; white-space: nowrap; }
