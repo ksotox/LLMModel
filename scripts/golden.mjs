@@ -9,8 +9,15 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { act, cpuChoice, createBattle, createRng } from '../public/js/battle/engine.js';
 import { aiIntent, createRealtime, idle, moveSpecs, step } from '../public/js/battle/realtime.js';
+import { sortBones } from '../public/js/creature/animate.js';
+import { measure, rigLayout } from '../public/js/creature/autoRig.js';
 import { BATTLE_SIZES, battleBody, battleScale, bodyPlan, creaturePose, displayHeight, gaitRate, SANCTUARY_SIZES, sizedSpecies } from '../public/js/creature/body.js';
 import { createPlayer, createSwimmer, startSkyDrop, stepFlyer, stepPlayer, stepSwimmer } from '../public/js/sanctuary/player.js';
+import { emptyMap } from '../public/js/sanctuary/mapEdits.js';
+import { findRig, gait, trainerState } from '../public/js/sanctuary/rig.js';
+import { sanctuaryWaters, sanctuaryWorld, waterLevelAt } from '../public/js/sanctuary/worldPlan.js';
+import { meshHeight } from '../public/js/sanctuary/terrain.js';
+import { createCreature, HABITATS, layoutHabitats, stepCreature } from '../public/js/sanctuary/zoo.js';
 
 const DIR = new URL('../contracts/golden/', import.meta.url);
 /** How far another client may be off: sums of thousands of steps differ in the last digits between languages. */
@@ -110,6 +117,22 @@ function manyBattles(count) {
   };
 }
 
+/** The Sanctuary's own land as a client gets it, and what the game says of 4,000 spots on it. */
+function writeWorld(folder) {
+  const { roles } = JSON.parse(fs.readFileSync(new URL('../public/assets/sanctuary-nature/manifest.json', import.meta.url), 'utf8'));
+  const { world, heights } = sanctuaryWorld(emptyMap(), roles);
+  const waters = sanctuaryWaters();
+  const r = createRng(9);
+  const spots = Array.from({ length: 4000 }, (_, i) => {
+    const wide = i % 2 ? 60 : 380; // (half of them near the plaza and the lake)
+    const [x, z] = [(r() * 2 - 1) * wide, (r() * 2 - 1) * wide];
+    return { x, z, height: meshHeight(x, z, world.ground.points - 1), water: waterLevelAt(waters, () => 0, x, z) };
+  });
+  fs.writeFileSync(`${folder}/world.json`, JSON.stringify(world));
+  fs.writeFileSync(`${folder}/heights.bin`, Buffer.from(heights.buffer));
+  fs.writeFileSync(`${folder}/spots.json`, JSON.stringify(spots));
+}
+
 /** The ground of a movement recording, from its description (so another language can build the same one). */
 export function testGround({ slopeX = 0, slopeZ = 0, pool = null, ledge = null, post = null, radius = 100 }) {
   const heightAt = (x, z) => x * slopeX + z * slopeZ - (pool && Math.hypot(x - pool.x, z - pool.z) < pool.r ? pool.deep : 0);
@@ -174,6 +197,77 @@ function poses() {
   }));
 }
 
+/** Your Pokémon in the Sanctuary: where each lives, and 40 seconds of how they wander and follow a trainer walking in a circle. */
+function zoo() {
+  const cards = [
+    ['Reed', 'Grass', { heightM: 0.7, weightKg: 7, shape: 'quadruped', types: ['grass'] }], ['Gale', 'Colorless', { heightM: 1.5, weightKg: 40, shape: 'wings', types: ['normal', 'flying'] }],
+    ['Brine', 'Water', { heightM: 6.5, weightKg: 235, shape: 'squiggle', types: ['water', 'flying'] }], ['Cinder', 'Fire', { heightM: 1.7, weightKg: 90, shape: 'upright', types: ['fire'] }],
+    ['Mote', 'Psychic', { heightM: 0.3, weightKg: 1, shape: 'ball', types: ['ghost'] }], ['Haze', 'Darkness', { heightM: 2, weightKg: 12, shape: 'blob', types: ['poison'], levitates: true }],
+    ['Slate', 'Fighting', { heightM: 8.8, weightKg: 210, shape: 'squiggle', types: ['rock'] }], ['Reed', 'Grass', null], ['Unknown', '', null], ['Pond', 'Water', { heightM: 0.4, weightKg: 3, shape: 'fish', types: ['water'] }],
+  ].map(([name, types, species]) => ({ name, types, species }));
+  // A flat land with the round lake where the Sanctuary's is, and one rock.
+  const inLake = (x, z) => Math.hypot(x - 27, z + 21) < 11;
+  const inRock = (x, z) => Math.hypot(x + 30, z + 6) < 2;
+  const world = {
+    heightAt: (x, z) => x * 0.02 + z * 0.01, waterAt: (x, z) => (inLake(x, z) ? -0.6 : null),
+    blocked: (x, z, mode) => (mode === 'swim' ? !inLake(x, z) : mode === 'fly' ? false : inLake(x, z) || inRock(x, z)),
+  };
+  const homes = layoutHabitats(cards, { blocked: (x, z) => inLake(x, z) || inRock(x, z), water: inLake });
+  const rand = createRng(5);
+  const creatures = homes.map((h, i) => createCreature(h, i));
+  const steps = [];
+  for (let n = 1; n <= 40 * 60; n++) {
+    const player = { x: Math.sin(n / 400) * 12, z: Math.cos(n / 400) * 12 };
+    if (n === 15 * 60) for (const c of creatures) if (c.id % 2 === 0) c.state = 'follow';
+    for (const c of creatures) stepCreature(c, 1 / 60, player, rand, world);
+    if (n % 120 === 0) steps.push(creatures.map((c) => ({ x: c.x, y: c.y, z: c.z, facing: c.facing, speed: c.speed, alt: c.alt, air: c.air, state: c.state })));
+  }
+  return [{ habitats: HABITATS.map(({ r: radius, ...h }) => ({ ...h, radius })), cards, homes: homes.map((h) => ({ index: cards.indexOf(h.card), habitat: h.habitat.id, x: h.x, z: h.z })), steps }];
+}
+
+/** Skeletons made for models without one, and bones known by their names. */
+function skeletons() {
+  const r = createRng(31);
+  const boxes = [{ minX: -0.5, maxX: 0.5, minY: 0, maxY: 1.8, minZ: -0.3, maxZ: 0.35 }, { minX: -0.4, maxX: 0.6, minY: 0.1, maxY: 1.1, minZ: -1.4, maxZ: 1.2 }, { minX: -2, maxX: 2, minY: 0, maxY: 0.8, minZ: -0.4, maxZ: 0.4 }];
+  const layouts = ['walk', 'quad', 'slither', 'swim', 'fly', 'hover', 'hop'].flatMap((mode) => boxes.map((box, i) => {
+    const point = () => [box.minX + r() * (box.maxX - box.minX), box.minY + r() * (box.maxY - box.minY), box.minZ + r() * (box.maxZ - box.minZ)];
+    const measured = i ? measure(Array.from({ length: 60 }, point), box) : { torso: null, span: null };
+    const layout = rigLayout(box, mode, measured);
+    return { mode, box, measured, bones: layout.bones.map((b) => ({ ...b })), points: Array.from({ length: 40 }, point).map((at) => ({ at, bones: layout.assign(...at) })) };
+  }));
+  const names = [
+    ['Origin_92', 'Hips_90', 'LThigh_6', 'LLeg_5', 'LFoot_4', 'RThigh_10', 'RLeg_9', 'Spine0_76', 'Spine1_75', 'Neck_32', 'Head_31', 'LShoulder_53', 'LArmA_52', 'LForeArm_51', 'RArm_73', 'RForeArm_72', 'Tail3', 'Tail1', 'Tail2'],
+    ['mixamorig:Hips', 'mixamorig:LeftUpLeg', 'mixamorig:LeftLeg', 'mixamorig:RightUpLeg', 'mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:Spine', 'mixamorig:Spine1', 'mixamorig:Head'],
+    ['050 Head', '051_LWing2', '052_LWing1', '053_RWing1', '054_RWing2', 'LFeeler1', 'RFeelerA1', 'LFeeler2', 'thigh.L', 'thigh.R', 'shin.L', 'Waist', 'Neck2', 'Neck1', 'Chest'],
+  ].flatMap((bones) => [false, true].map((flies) => {
+    const parts = sortBones(bones, { flies });
+    return { bones, flies, parts: Object.fromEntries(Object.entries(parts).map(([k, l]) => [k, l.map((b) => `${b.name}:${b.side ?? '-'}`)])) };
+  }));
+  return [{ layouts, names }];
+}
+
+/** The trainer: what they are doing, how their limbs are then, and their bones by name. */
+function trainer() {
+  const names = [
+    ['Hips_90', 'LThigh_6', 'LLeg_5', 'LFoot_4', 'RThigh_10', 'RLeg_9', 'Spine0_76', 'Spine1_75', 'Neck_32', 'Head_31', 'LShoulder_53', 'LArm_52', 'LForeArm_51', 'LHand_49', 'RArm_73', 'RForeArm_72', 'RHand_70'],
+    ['mixamorig:Hips', 'mixamorig:LeftUpLeg', 'mixamorig:LeftLeg', 'mixamorig:RightUpLeg', 'mixamorig:RightLeg', 'mixamorig:LeftArm', 'mixamorig:LeftForeArm', 'mixamorig:RightArm', 'mixamorig:Spine', 'mixamorig:Spine2', 'mixamorig:Head'],
+    ['pelvis', 'thigh.L', 'thigh.R', 'shin.L', 'upperarm_l', 'upperarm_r', 'lowerarm_l', 'hand_l', 'chest'], ['tail', 'fin'],
+  ];
+  const r = createRng(41);
+  const modes = ['walk', 'walk', 'walk', 'fall', 'glide', 'swim', 'mantle'];
+  let prev = null;
+  const states = Array.from({ length: 60 }, () => {
+    const at = { mode: modes[Math.floor(r() * modes.length)], moving: r() * 7, vy: r() * 4 - 2 };
+    prev = trainerState(at, prev);
+    return { ...at, state: prev };
+  });
+  const poses = ['idle', 'walk', 'run', 'jump', 'fall', 'glide', 'swim', 'mantle'].flatMap((state) => Array.from({ length: 5 }, () => {
+    const [phase, speed, t] = [r() * 20, r() * 1.2, r() * 30];
+    return { state, phase, speed, t, pose: gait(state, phase, speed, t) };
+  }));
+  return [{ rigs: names.map((bones) => ({ bones, rig: findRig(bones) })), states, poses }];
+}
+
 /** Every recording: { 'name.json': data }. */
 export const record = () => copy({
   'rng.json': { about: 'createRng(seed): the first values. Unsigned 32-bit arithmetic.', recordings: rngRecording() },
@@ -182,6 +276,9 @@ export const record = () => copy({
   'movement.json': { about: 'sanctuary/player.js at 60 steps a second. `ground` is described in scripts/golden.mjs testGround().', recordings: movement() },
   'creatures.json': { about: 'creature/body.js: how big a creature is drawn, how it moves, and its body in a battle.', recordings: creatures() },
   'poses.json': { about: 'creature/body.js creaturePose({ mode }, at.phase, at): the angles of a creature\'s limbs at a moment.', recordings: poses() },
+  'trainer.json': { about: 'sanctuary/rig.js: trainerState(player, the state before), gait(state, phase, speed, t) and findRig(bone names).', recordings: trainer() },
+  'zoo.json': { about: 'sanctuary/zoo.js: layoutHabitats() and stepCreature() at 60 steps a second on the land zoo() in scripts/golden.mjs describes; every 120 steps.', recordings: zoo() },
+  'skeletons.json': { about: 'creature/autoRig.js rigLayout(box, mode, measured) and what ties a point to its bones; creature/animate.js sortBones(bones, { flies }).', recordings: skeletons() },
 });
 
 /** The first place two recordings differ by more than the tolerance, as a sentence, or null. */
@@ -201,7 +298,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const [folder, count = 200] = process.argv.slice(3);
     fs.mkdirSync(folder, { recursive: true });
     for (const [name, data] of Object.entries({ ...record(), ...copy(manyBattles(Number(count))) })) fs.writeFileSync(`${folder}/${name}`, JSON.stringify(data));
-    console.log(`${count} battles of each kind: ${folder}`);
+    writeWorld(folder);
+    console.log(`${count} battles of each kind, and the Sanctuary's whole land: ${folder}`);
     process.exit();
   }
   const only = process.argv.includes('check');

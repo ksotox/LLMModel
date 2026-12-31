@@ -1,0 +1,62 @@
+// Decides, every frame, which blades of grass exist: the meadow is one endless grid of places a blade can stand, and near the
+// camera all of them are used, further away every 2nd, 4th and 8th (each wider), so the number stays about the same.
+#pragma kernel Grow
+
+#include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
+float4 _Time; // (Land.hlsl's wind; not used to grow grass)
+#include "Land.hlsl"
+#include "GrassBlade.hlsl"
+
+AppendStructuredBuffer<Blade> _Blades;
+float4 _Planes[6];   // what the camera sees
+float3 _Camera;
+int4 _Ring;          // the first place (x, z), places a side, step between places used
+float4 _Reach;       // this ring from … to (metres), the first ring's end, how dense the grass is (0–1)
+float _Spacing;      // metres between places
+
+[numthreads(8, 8, 1)]
+void Grow(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy >= (uint)_Ring.z)) return;
+    int2 place = (_Ring.xy + int2(id.xy)) * _Ring.w;
+    float2 rnd = float2(Hash(place * 0.731 + 11.3), Hash(place * 0.917 + 47.9));
+    float2 xz = (place + rnd * 0.95) * _Spacing;
+    float away = distance(xz, _Camera.xz);
+    if (away < _Reach.x || away >= _Reach.y) return;
+
+    // A place is used as far as its own ring reaches: shrinking before it goes, so nothing pops.
+    int both = place.x | place.y;
+    int level = both == 0 ? 3 : min(3, firstbitlow((uint)both));
+    float last = _Reach.z * exp2(1.12 * level);
+    float stay = 1 - smoothstep(last * 0.72, last, away);
+    if (stay <= 0.02) return;
+
+    float4 cover = LandCover(xz);
+    float free = 1 - saturate(max(max(cover.r * 1.25, cover.g * 1.6), cover.a));
+    float patch = Noise(xz * 0.23 + 3.1);
+    float chance = saturate(free * 1.35 - 0.2) * lerp(0.55, 1, smoothstep(0.2, 0.55, patch)) * lerp(1, 0.55, cover.b) * _Reach.w;
+    float pick = Hash(place * 1.37 + 3.7);
+    if (pick > chance) return;
+
+    float3 root = float3(xz.x, LandHeight(xz), xz.y);
+    if (root.y < _LandSize.w + 0.08 || root.y > 58) return;
+    float3 normal = LandNormal(xz);
+    if (normal.y < 0.74) return;
+
+    // Tall in drifts, short beside paths and under trees.
+    float tall = smoothstep(0.5, 0.85, Noise(xz * 0.062 + 21));
+    float height = lerp(0.2, 0.62, tall) * lerp(0.65, 1.25, Hash(place * 2.11 + 9.1)) * lerp(0.45, 1, smoothstep(0.25, 1, free)) * lerp(1, 0.7, cover.b);
+    height *= stay;
+
+    float3 middle = root + float3(0, height * 0.5, 0);
+    for (int p = 0; p < 6; p++) if (dot(_Planes[p].xyz, middle) + _Planes[p].w < -0.6) return;
+
+    Blade b;
+    b.root = root - normal * 0.02;
+    b.turn = Hash(place * 3.3 + 1.9) * 6.2831853;
+    b.height = height;
+    b.width = (0.011 + 0.006 * rnd.x) * (1 + away * 0.055) * lerp(1, 0.8, tall);
+    b.lean = lerp(0.18, 0.62, Hash(place * 4.7 + 5.5));
+    b.dry = saturate(Noise(xz * 0.4 + 60) * 1.4 - 0.75) * 0.8 + 0.25 * pick * tall;
+    _Blades.Append(b);
+}

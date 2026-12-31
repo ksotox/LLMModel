@@ -61,9 +61,9 @@ namespace Anthropomorphic.Rules
         /// <summary>How far its body reaches from its centre, on the ground.</summary>
         public readonly double Radius;
 
-        public BodyPlan(Species species, DrawnSizes sizes)
+        public BodyPlan(Species species, DrawnSizes sizes, double unknownHeight = 0.8)
         {
-            HeightM = species != null && species.HeightM > 0 ? sizes.Height(species.HeightM) : 0.8;
+            HeightM = species != null && species.HeightM > 0 ? sizes.Height(species.HeightM) : unknownHeight;
             WeightKg = species != null && species.WeightKg > 0 ? species.WeightKg : 30 * Math.Pow(HeightM, 3);
             Mode = GaitOf(species);
             Long = species?.Shape == "squiggle" || species?.Shape == "fish";

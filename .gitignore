@@ -23,3 +23,6 @@ unity/Anthropomorphic/UserSettings/
 unity/Anthropomorphic/Builds/
 unity/Anthropomorphic/*.csproj
 unity/Anthropomorphic/*.sln*
+unity/Anthropomorphic/Assets/Generated/
+unity/Anthropomorphic/Assets/Generated.meta
+unity/Anthropomorphic/Assets/UniversalRenderPipelineGlobalSettings.asset*

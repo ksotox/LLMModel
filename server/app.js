@@ -27,6 +27,7 @@ import { safeName, writeZip, zipSize } from './zip.js';
 import { formKey, speciesForCardName, speciesInfo } from './species.js';
 import { bearerKey, devicesRouter, userForKey } from './devices.js';
 import { GAME_API, gameApiRouter } from './gameApi.js';
+import { pngModel } from './glbPictures.js';
 import { AiModels, aiModelsRouter } from './aiModels.js';
 import { createLeases, fromThisPc } from './runtimeLease.js';
 import { scanLabelsRouter } from './scanLabels.js';
@@ -794,7 +795,8 @@ export function createApp({
   // A 3D model file: downloaded once from the Pokémon 3D API (only files its list names), then cached.
   const modelFile = async (req, res) => {
     try {
-      const file = await models.file(req.params.form, req.params.file);
+      let file = await models.file(req.params.form, req.params.file);
+      if (req.query.pictures === 'png') file = await pngModel(file);
       res.set('Cache-Control', 'private, max-age=2592000, immutable');
       res.type('model/gltf-binary').sendFile(file);
     } catch (err) {

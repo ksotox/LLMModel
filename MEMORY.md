@@ -60,7 +60,7 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 
 ## Gotchas
 - OpenCV.js 4.12 module is a *thenable*: wrap it as `{cv}` before resolving, or `await` hangs.
-  Free every `cv.Mat` after use (a use-after-free crashed).
+  Free every `cv.Mat` after use (once: else a crash).
 - tcgcsv.com answered **401** to the owner's PC: the client sends `USER_AGENT` (`server/prices.js`). Promo pictures:
   guessed dataset URLs, then (with a key) PokemonPriceTracker's (`tracker.pictureUrls`).
 - Updater data safety (keep): backup to `<app>.backups/` before each swap; a failed `data/` move undoes it; a `data/`
@@ -68,8 +68,8 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 - Cross-site mutating `/api` requests are refused (Origin/Sec-Fetch-Site check, `server/app.js`).
 
 ## Current state (2026-12-31)
-- `main` has PRs #1–#65, #67–#72. **Plan: `docs/ROADMAP.md`** (next: G4 Unity scene). Why: `docs/adr/`.
-- **The 3D game moves to Unity 6.7** (`unity/README.md`, ADR 0007): C# rules follow the JS.
+- `main` has PRs #1–#65, #67–#73. **Plan: `docs/ROADMAP.md`** (next: G5 Unity check). Why: `docs/adr/`.
+- **The 3D game moves to Unity 6.7** (`unity/README.md`, ADR 0007): C# rules follow the JS; `scripts/unity-metas.mjs`.
 - **Every update to the owner: % done (step, overall) and time left** (yours, theirs).
 - **Anthropómorphic**, the Windows game (`docs/WINDOWS_GAME.md`): `apps/windows` shows `/game.html` (`game/shell.js`). A new
   `version` on `main` = a public release. Other clients: `/api/v1/game` (`contracts/`); rule changed: `npm run golden` + C#.
@@ -110,6 +110,6 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 - No password reset (delete `users`/`sessions` rows).
 
 ## Conventions
-- Plain, friendly UI text and README. Small pure helpers; comments explain *why*.
+- Plain, friendly UI text. Small pure helpers; comments say *why*.
 - Tests with every change; e2e and screenshots when the UI changes.
 - After a change: this file, `docs/HISTORY.md`, and `docs/SOURCES.md` if a source changed.

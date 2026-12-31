@@ -20,6 +20,10 @@ internal static class Recording
 
     public static JsonElement Load(string name) => Read.GetOrAdd(name, n => JsonDocument.Parse(File.ReadAllText(Path.Combine(Folder(), n))).RootElement);
 
+    public static bool Has(string name) => File.Exists(Path.Combine(Folder(), name));
+
+    public static byte[] Bytes(string name) => File.ReadAllBytes(Path.Combine(Folder(), name));
+
     public static IEnumerable<object[]> Numbers(string name) => Enumerable.Range(0, Load(name).GetProperty("recordings").GetArrayLength()).Select(i => new object[] { i });
 
     public static T As<T>(this JsonElement json) => json.Deserialize<T>(Options)!;
