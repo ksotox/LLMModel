@@ -70,8 +70,9 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 - PRs target `main`.
 
 ## Current state (2026-12-31)
-- `main` has PRs #1–#65, #67, #68. **Plan: `docs/ROADMAP.md`** (next: G2 installer; E4; D). Why: `docs/adr/`.
-- **Windows game** (`docs/WINDOWS_GAME.md`): `apps/windows` (Electron) shows `/game.html` (`game/shell.js`, `session.js`: pause).
+- `main` has PRs #1–#65, #67–#69. **Plan: `docs/ROADMAP.md`** (next: G3 contracts; E4; D). Why: `docs/adr/`.
+- **Anthropómorphic**, the Windows game (`docs/WINDOWS_GAME.md`): `apps/windows` shows `/game.html` (`game/shell.js`). A new
+  `version` on `main` = a public release.
 - Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`.
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
 
@@ -105,11 +106,11 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
   → optional Python `services/grading/app.py` (127.0.0.1:8765, MIT Viridian, `scripts/grading-setup.*`). Label every
   result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
   advice. Back centering needs Viridian's `card_back.jpg` (not shipped).
-- Pull rates: SV, Mega only. Set rarities: English only.
-- Forgotten password: no reset (delete `users`/`sessions` rows).
+- Pull rates: SV, Mega. Set rarities: English.
+- No password reset (delete `users`/`sessions` rows).
 
 ## Conventions
-- Plain, friendly UI text; README for a non-developer.
+- Plain, friendly UI text and README.
 - Match the code style: ES modules, small pure helpers, comments explain *why*.
 - Add or extend tests with every change. Update the e2e and screenshots when the UI changes.
 - After a change: update this file, add a line to `docs/HISTORY.md`, and

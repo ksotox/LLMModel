@@ -110,27 +110,23 @@ While the app is open, it checks for new versions every 30 minutes and shows **A
 - **If something goes wrong,** the icon shows a message, and `launcher.log` has the details. Running the install command again repairs the setup.
 - **To uninstall,** delete `%LOCALAPPDATA%\Pokedex` and the two shortcuts. Your app folder and cards stay where they are.
 
-### Play it as a game (Windows, early version)
+### Anthropómorphic: play it as a game (Windows)
 
-The Sanctuary, the Reef and PokéBattles also open in a full-screen window of their own, with the same cards and map as
-your Pokédex. An installer comes later. For now, open PowerShell and run these one at a time (Node.js is needed, as above):
+The Sanctuary, the Reef and PokéBattles are also a Windows game with its own full-screen window.
 
-```powershell
-cd "$HOME\LLMModel-main\apps\windows"
-```
-
-```powershell
-npm install
-```
-
-```powershell
-npm start
-```
+1. Download `Anthropomorphic-Setup-….exe` from the [newest release](https://github.com/ksotox/LLMModel/releases/latest) and open it.
+2. Windows may say **"Windows protected your PC"**, because the installer isn't signed. Choose **More info → Run anyway**.
+3. Choose a folder (or keep the suggested one), then start **Anthropómorphic** from the Desktop or the Start menu.
 
 ![The game's title screen](docs/screenshots/51-game-title.png)
 
-**Esc** pauses, **F11** switches between full screen and a window. The Pokédex and the game can be open together. After the
-Pokédex has updated itself, run `npm install` once more.
+- **Your cards:** with the Pokédex on the same PC, the game uses the same cards and map, and both can be open together. Without it (a friend's PC), it starts a new, empty collection.
+- **Graphics:** the first visit to the Sanctuary checks how fast the PC is and picks High, Standard or Basic. Change it any time in **Settings**.
+- **Keys:** **Esc** pauses, **F11** switches between full screen and a window.
+- **Updates:** a new version downloads while you play and installs when you close the game.
+- **To uninstall:** Windows Settings → Apps. Your cards stay: a collection the game made itself is in `%LOCALAPPDATA%\Anthropomorphic`.
+
+It is a free fan-made game, not made or endorsed by Nintendo, Creatures, GAME FREAK or The Pokémon Company.
 
 ### Start it with one click (Windows, without the desktop app)
 

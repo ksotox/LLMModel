@@ -1,15 +1,24 @@
 {
-  "name": "pokedex-game-windows",
-  "version": "0.1.0",
-  "description": "The Sanctuary and PokéBattles as a Windows game: a window round the Pokédex's own server and game pages.",
+  "name": "anthropomorphic",
+  "version": "1.0.0",
+  "description": "Anthropómorphic: the Sanctuary, the Reef and PokéBattles as a Windows game.",
+  "author": "ksotox",
   "private": true,
   "type": "module",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/run.js"
+    "test": "node test/run.js",
+    "icon": "node build/icon.mjs",
+    "stage": "node build/stage.mjs",
+    "dist": "npm run stage && electron-builder --config builder.config.mjs --win --publish never",
+    "test:installer": "node test/installer.js"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
   },
   "devDependencies": {
-    "electron": "45.8.3"
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
   }
 }

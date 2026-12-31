@@ -17,7 +17,8 @@ import { clearLoad, createPerf, markLoad } from '../battle/perf.js';
 import { createFrameMeter, createGpuTimer } from '../battle/frameMeter.js';
 import { gateway } from '../game/gateway.js';
 import { actionFor, GRASS_DENSITY, held, keyLabel, loadSettings, mouseTurn, VIEW_DISTANCE } from '../game/settings.js';
-import { isPaused, startPlaying } from '../game/session.js';
+import { lockMouse } from '../game/mouse.js';
+import { isPaused, isTesting, startPlaying } from '../game/session.js';
 import { createSettingsMenu } from '../game/settingsMenu.js';
 import { createAmbience } from '../ambience.js';
 import { createForge } from './forge.js';
@@ -136,7 +137,7 @@ function start3d(root, cards, world3d) {
   document.body.classList.add('sanctuary-mode');
 
   // ---- the world ----
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.info.autoReset = false; // (reset once a frame: the readout and npm run bench:3d count the whole frame)
   shaderChecks(renderer);
@@ -152,7 +153,7 @@ function start3d(root, cards, world3d) {
   const groundHeight = world.heightAt; // (the generated land with the owner's changes to the ground)
   // The ⚙ settings (game/settings.js): key bindings, the mouse, graphics and the performance readout.
   let settings = loadSettings();
-  const perf = createPerf(renderer, () => world.pixelTop, world.effects, { dynamic: () => settings.video.renderScale === 'auto' });
+  const perf = createPerf(renderer, () => world.pixelTop, world.effects, { dynamic: () => settings.video.renderScale === 'auto' && !isTesting() });
   const meter = createFrameMeter(el); // F3: frame times
   const gpuTimer = createGpuTimer(renderer);
   const loadTimer = setTimeout(clearLoad, 12000);
@@ -352,6 +353,7 @@ function start3d(root, cards, world3d) {
         loaded++;
       }
     } catch { /* it stays a card */ } finally {
+      c.settled = true;
       loading--;
     }
   };
@@ -426,7 +428,13 @@ function start3d(root, cards, world3d) {
   topBar.prepend(forge.button);
   forge.load().catch((err) => console.warn('Sanctuary map edits unavailable (the generated map shows):', err?.message ?? err)).finally(() => { fromReef = false; });
   const paused = () => ui.isOpen() || !cardModal.hidden || menu.isOpen() || forge.active;
-  const playing = startPlaying({ canPause: () => !paused(), openSettings: () => menu.open() }); // (the Windows game pauses it)
+  // (The Windows game pauses it, and keeps its loading screen up until the Pokémon in sight are here too.)
+  let inSight = null; // (the nearest four when it's first asked)
+  const nearestFour = () => [...creatures].sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z)).slice(0, 4);
+  const playing = startPlaying({
+    canPause: () => !paused(), openSettings: () => menu.open(), level: { get: () => world.quality, set: setLevel },
+    ready: () => world.ready && (inSight ??= nearestFour()).every((c) => c.settled),
+  });
 
   // ---- input ----
   const keys = new Set();
@@ -608,7 +616,7 @@ function start3d(root, cards, world3d) {
   // to the view; Esc lets go). The ⚙ setting "left-click and drag" turns it with a drag instead (and a
   // double-click still locks it).
   const locked = () => document.pointerLockElement === renderer.domElement;
-  const lockPointer = () => { try { renderer.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch { /* not now */ } };
+  const lockPointer = () => lockMouse(renderer.domElement, { raw: settings.mouse.raw });
   const onDown = (e) => {
     if (e.target !== renderer.domElement || locked() || forge.active) return;
     if (settings.mouse.look === 'lock' && e.pointerType === 'mouse' && !paused()) { lockPointer(); return; }

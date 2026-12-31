@@ -4,7 +4,9 @@
 import path from 'node:path';
 
 /** The game's own folder in %LOCALAPPDATA%: its window's memory, its log and, without a Pokédex, its collection. */
-export const FOLDER = 'PokedexSanctuary';
+export const FOLDER = 'Anthropomorphic';
+/** Who the game is to Windows: its taskbar button, its shortcuts and its installer agree on it. */
+export const APP_ID = 'io.github.ksotox.anthropomorphic';
 /** The port of the game's own server. (Not the Pokédex's 3000, so installing one later doesn't clash.) */
 export const OWN_PORT = 3417;
 

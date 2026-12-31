@@ -1376,3 +1376,12 @@ check the real services with `npm run check:live`.
 - `battle/quality.js` split from `world.js`, so the title can show the graphics level without loading the 3D world.
 - Tests: `runtimeLease`, `windowsGame`, `gameShell`; e2e walks the game page (screenshot `51-game-title.png`);
   `apps/windows/test/run.js` drives the real window, on Windows in CI.
+
+## Phase 81: Anthropómorphic, the installed game (G2)
+- The owner's choices: the name, the icon (a ball upside down with a skin of deep space, `build/icon.mjs`) and public releases.
+- **Installer:** `npm run dist` in `apps/windows` stages only what the game needs (189 MB of the project's 640) and builds an NSIS
+  `Setup.exe`: per user, choice of folder, shortcuts; uninstalling leaves the collection.
+- **Online:** a raised version on `main` publishes a GitHub release (`release-game.yml`); installed games update when they close.
+- **Smooth play:** the loading screen waits for the scenery and the nearest Pokémon; a first-run speed test picks the graphics level;
+  the fast graphics card and raw mouse movement are asked for; a graphics driver restart brings the page back by itself.
+- Tests: speed test, mouse, updates and staging in Node; the walkthrough loses its graphics card once; `test/installer.js` on Windows.

@@ -69,7 +69,9 @@ The service gets the user's two photos and the card's locally cached official pi
 | GitHub downloads | `https://codeload.github.com/ksotox/LLMModel/zip/<sha>` | The code of that commit |
 | npm registry | `https://registry.npmjs.org` (via `npm ci`) | The app's packages, when `package-lock.json` changed |
 | Microsoft Edge / Google Chrome | already on the PC | The app window (`--app` mode) |
-| Electron 45.8.3 (MIT) | npm, and its program from `https://github.com/electron/electron/releases` | The Windows game's window (`apps/windows`), only when you install it there |
+| Electron 45.8.3 (MIT) | npm, and its program from `https://github.com/electron/electron/releases` | The Windows game's window (`apps/windows`) |
+| electron-builder 26.18.0, electron-updater 6.8.11 (MIT) | npm; NSIS from electron-builder's own GitHub releases | Builds the game's installer; looks for new versions |
+| GitHub releases | `https://github.com/ksotox/LLMModel/releases` | The game's installer and its updates (asked when the installed game starts, then every 4 hours; only the version and the download) |
 | Windows C# compiler | `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe` | Builds `Pokedex.exe` from `desktop/Pokedex.cs` during setup |
 
 ### Used by the free cloud server setup (`scripts/cloud-setup.sh`, `scripts/cloud-move.ps1`)
