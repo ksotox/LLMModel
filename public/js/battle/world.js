@@ -1151,6 +1151,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
   let natureWet = null;
   let pathMat = null; // the dirt paths' surface (dressed in the photo soil on High and Standard)
   let natureReady = false;
+  let natureFailed = false;
   let trees = null;
   let mistBanks = null;
   let water = null;
@@ -1423,7 +1424,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     // Ready: its shaders built in the background first (they'd stall the frame it appeared in), then shown;
     // only the nature's own switches change (a whole setQuality would rebuild every shader in the scene).
     nature.ready.then(async (ok) => {
-      if (!ok) return;
+      if (!ok) { natureFailed = true; return; }
       if (current !== 'basic') {
         nature.group.visible = true;
         nature.setLevel(current === 'high' ? 'high' : 'standard', { grass: options.grass });
@@ -1626,6 +1627,8 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     natureSolid: (x, z, pad = 0) => Boolean(nature?.group.visible && nature.solid(x, z, pad)),
     /** Whether the stylized nature is showing (High or Standard, files loaded). */
     get natureShown() { return Boolean(nature?.group.visible); },
+    /** The scenery of this graphics level has loaded (or can't be had). */
+    get ready() { return !hd.busy && (!nature || arenaNature || current === 'basic' || natureReady || natureFailed); },
     /** The ground's height as its mesh draws it (for setting things on it). */
     groundAt: groundHeight,
     /** The ground to walk on: the generated land and the owner's changes to it (the Sanctuary). */

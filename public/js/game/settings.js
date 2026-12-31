@@ -29,6 +29,7 @@ export const DEFAULTS = {
     look: 'lock', // 'lock': the camera follows the mouse once you press a key or click; 'drag': left-click + drag
     sensitivity: 1, // ×
     invertY: false,
+    raw: true, // the mouse's own movement, without Windows' pointer acceleration
   },
   video: {
     renderScale: 'auto', // 'auto' (dynamic resolution) or a fraction of the screen's own: 1, 0.85, 0.7, 0.5
@@ -55,6 +56,7 @@ export function normalizeSettings(raw) {
   const sens = Number(raw.mouse?.sensitivity);
   if (Number.isFinite(sens)) s.mouse.sensitivity = Math.min(3, Math.max(0.2, sens));
   s.mouse.invertY = Boolean(raw.mouse?.invertY);
+  if (typeof raw.mouse?.raw === 'boolean') s.mouse.raw = raw.mouse.raw;
   const v = raw.video ?? {};
   if (v.renderScale === 'auto' || [1, 0.85, 0.7, 0.5].includes(Number(v.renderScale))) s.video.renderScale = v.renderScale === 'auto' ? 'auto' : Number(v.renderScale);
   if (['low', 'medium', 'high', 'ultra'].includes(v.grass)) s.video.grass = v.grass;

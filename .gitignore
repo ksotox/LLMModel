@@ -8,3 +8,7 @@ tests/.tmp/
 .venv-grading/
 third_party/viridian/
 __pycache__/
+
+# The Windows game: what its installer is built from, and the installer
+apps/windows/out/
+apps/windows/shots/

@@ -9,3 +9,4 @@ rewritten; a later one replaces it.
 | [0002](0002-one-server-per-collection.md) | One server per collection; every app connects to it | Accepted |
 | [0003](0003-unity-only-after-a-benchmark.md) | Unity is prototyped (URP) and measured before any rewrite | Accepted |
 | [0004](0004-layers-and-reference-rules.md) | Rules, drawing, assets and saving are separate; the JavaScript rules are the reference | Accepted |
+| [0005](0005-public-releases-that-update-themselves.md) | The game is published as GitHub releases and updates itself | Accepted |

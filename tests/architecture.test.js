@@ -12,7 +12,7 @@ const JS = fileURLToPath(new URL('../public/js/', import.meta.url));
 /** The game's rules, movement and layouts: plain numbers and objects. */
 const RULES = [
   'battle/engine.js', 'battle/realtime.js', 'battle/arenaPieces.js',
-  'creature/body.js', 'game/routes.js', 'game/session.js',
+  'creature/body.js', 'game/routes.js', 'game/session.js', 'game/speedTest.js', 'game/mouse.js',
   'sanctuary/habitatPlan.js', 'sanctuary/landEdits.js', 'sanctuary/landShape.js', 'sanctuary/look.js',
   'sanctuary/mapEdits.js', 'sanctuary/natureLayout.js', 'sanctuary/paths.js', 'sanctuary/player.js',
   'sanctuary/rig.js', 'sanctuary/seat.js', 'sanctuary/terrain.js', 'sanctuary/waterEdits.js', 'sanctuary/zoo.js',

@@ -218,6 +218,8 @@ export function hdScenery({ renderer, scene, ground, stoneMat, boulders = [], tr
   };
 
   return {
+    /** Its textures are still on their way. */
+    get busy() { return on && !loaded; },
     set(next) {
       on = next;
       if (on && !loaded) {
