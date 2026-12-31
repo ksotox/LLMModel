@@ -386,8 +386,8 @@ reasons: [`docs/adr/`](adr/README.md).
 |---|---|---|---|
 | G0 | Boundaries (**done**, Phase 79) | `sanctuary/terrain.js` and `habitatPlan.js` pure, `game/gateway.js`, `tests/architecture.test.js`, decision records | Land heights identical; every test and the walkthrough pass |
 | G1 | Its own window (**built**, Phase 80: [WINDOWS_GAME](WINDOWS_GAME.md)) | `apps/windows/` (Electron): finds the Pokédex's data, connects to its server or starts one, a lease so neither app stops the other's server; `public/game.html` with a title screen, loading screen and pause menu; fullscreen | Playwright drives title → Sanctuary → battle → quit; `data/` untouched |
-| G2 | Installer and smooth play (**built**, Phase 81) | NSIS `Setup.exe`, uninstaller that keeps `data/`; high-performance graphics card, raw mouse, warm-up behind the loading screen, first-run speed test | Windows CI installs, starts and uninstalls it; on the owner's PC: High at 1440p, 1% low ≥ 60 fps, no frame over 50 ms after loading |
-| G3 | Contracts | `/api/v1/game` (roster, battle data, the Sanctuary's world, arenas, asset list), `contracts/openapi.yaml`, device tokens, recorded rule results | Real responses match the schemas; tokens can be revoked and see only their profile |
+| G2 | Installer and smooth play (**released** as 1.0.0, Phase 81) | NSIS `Setup.exe`, uninstaller that keeps `data/`; high-performance graphics card, raw mouse, warm-up behind the loading screen, first-run speed test | Windows CI installs, starts and uninstalls it; on the owner's PC: High at 1440p, 1% low ≥ 60 fps, no frame over 50 ms after loading |
+| G3 | Contracts (**built**, Phase 82: [contracts](../contracts/README.md)) | `/api/v1/game` (roster, battle data, the Sanctuary's world, arenas, asset list), `contracts/openapi.yaml`, device tokens, recorded rule results | Real responses match the schemas; tokens can be revoked and see only their profile |
 | G4 | Unity prototype | C# rules without the Unity engine (`dotnet test` against the recordings); a 128 m piece of the Sanctuary, 8 creatures, one recorded battle; CC0 or original assets only | Every recording matches; it loads from a running server |
 | G5 | Benchmark and decision | Same PC, path and content; PresentMon on both; 6 matched views scored without labels | The write-up is committed |
 
@@ -401,8 +401,8 @@ releases with automatic updates ([0005](adr/0005-public-releases-that-update-the
 views score ≥ 1 point (of 5) higher, or the 1% low is ≥ 25% better at an equal score; and the owner accepts the
 feature-by-feature estimate. Otherwise the Electron game stays the product.
 
-**Owner's decisions, later:** the game's name and icon (G2); whether friends get the installer by hand (the default) or from
-public releases, which would make a Pokémon game publicly downloadable (G2).
+**Before G4:** Unity Editor (current LTS), a free Personal licence and the graphics card are on the owner's PC; the C# rules can be
+written and tested without them.
 
 ## Folded-in stages from the earlier plan
 - **G. Battle graphics remainder:**

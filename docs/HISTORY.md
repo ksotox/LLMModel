@@ -1385,3 +1385,12 @@ check the real services with `npm run check:live`.
 - **Smooth play:** the loading screen waits for the scenery and the nearest Pokémon; a first-run speed test picks the graphics level;
   the fast graphics card and raw mouse movement are asked for; a graphics driver restart brings the page back by itself.
 - Tests: speed test, mouse, updates and staging in Node; the walkthrough loses its graphics card once; `test/installer.js` on Windows.
+
+## Phase 82: contracts another game client can use (G3)
+- `/api/v1/game`, read-only: your Pokémon, battle data, the Sanctuary's finished world with the owner's map edits, arenas, and
+  the asset list with checksums and licences. Contract, units and the conversion to Unity: `contracts/`; why: ADR 0006.
+- The world's layout moved out of `battle/world.js` into `sanctuary/worldPlan.js` (no three.js), used by the game and by the server.
+- **Profile → Connected programs:** a key per program, stored hashed, for one profile and this API only; Disconnect ends it.
+- `npm run golden` records what the JavaScript rules do (`contracts/golden`, made-up creatures); every test run compares.
+- Tests: `gameApi` (real answers against the contract; new dev tools `ajv`, `yaml`), `golden`; the walkthrough compares the API's
+  world with the one on screen, and makes, uses and disconnects a key (`52-connected-programs.png`).

@@ -63,6 +63,11 @@ run on, since nothing in it depends on time.
 The page is sandboxed, with no Node access and one function of its own (`gameWindow.quit`). Pages stay on the game's
 server; other `https` links open in your browser; everything else is refused.
 
+## Other clients
+
+A second client, such as the planned Unity prototype, uses `/api/v1/game` with a key from Profile → Connected programs:
+[`contracts/README.md`](../contracts/README.md).
+
 ## Working on it
 
 - In the project folder: `npm install`, then in `apps/windows`: `npm install`, `npm start`. `/game.html` also works in a browser.
