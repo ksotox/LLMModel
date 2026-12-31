@@ -8,7 +8,8 @@
 
 import { clear, h } from './../ui.js';
 import { joystick, readGamepad } from '../battle/controls.js';
-import { addTraversalLedge, moveShore, planHabitats, solidAt } from './habitatPlan.js';
+import { addTraversalLedge, moveShore, solidAt } from './habitatPlan.js';
+import { sanctuaryHabitats } from './worldPlan.js';
 import { buildHabitats } from './habitats.js';
 import { addLook, approach, createLook, ease, stepLook } from './look.js';
 import { buildSkiLift, LIFT_SPEED, seatAt } from './skiLift.js';
@@ -28,7 +29,7 @@ import { buildTrainer } from './trainer.js';
 import { createPlayer, PARA, startSkyDrop, stepFlyer, stepPlayer } from './player.js';
 import { pickSeat, strongestBone } from './seat.js';
 import { createCreature, HABITATS, layoutHabitats, nearest, settleCreatures, stepCreature } from './zoo.js';
-import { LIFT, PATH_WIDTH, pathDistance } from './terrain.js';
+import { LIFT } from './terrain.js';
 import { bodyPlan, sizedSpecies } from '../creature/body.js';
 import { bringToLife } from '../creature/life.js';
 import { flameLights } from '../creature/flames.js';
@@ -201,7 +202,7 @@ function start3d(root, cards, world3d) {
   };
   // Each habitat's own scenery (habitats.js); you walk round its trees, rocks and ruins.
   let { lake } = world; // (where the game puts it: the owner's map may move it, settleWater below)
-  const plan = planHabitats({ inWater, lake, onPath: (x, z, room) => pathDistance(x, z) < PATH_WIDTH + room }); // (the dirt paths stay open)
+  const plan = sanctuaryHabitats(inWater, lake); // (the dirt paths stay open)
   ground.ledge = addTraversalLedge(plan, groundHeight);
   const walkingPlan = plan.filter((p) => !p.ledge);
   const sway = { value: 0 };
