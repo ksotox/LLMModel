@@ -1374,4 +1374,5 @@ check the real services with `npm run check:live`.
 - **Sharing one server:** closing the Pokédex used to stop the server under the game. Now each app holds a lease, a lock keeps
   the game out while an update moves `data/`, "Restart to update" waits for the game, and a server whose app crashed ends itself.
 - `battle/quality.js` split from `world.js`, so the title can show the graphics level without loading the 3D world.
-- Tests: `runtimeLease`, `windowsGame`, `gameShell`; `apps/windows/test/run.js` drives the real window, on Windows in CI.
+- Tests: `runtimeLease`, `windowsGame`, `gameShell`; e2e walks the game page (screenshot `51-game-title.png`);
+  `apps/windows/test/run.js` drives the real window, on Windows in CI.

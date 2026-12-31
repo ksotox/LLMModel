@@ -20,7 +20,7 @@ body.battle-mode .game-back { display: none; }
 .game-item small { color: #cfdedb; font-size: 0.85rem; }
 .game-item:hover, .game-item:focus-visible { background: rgb(255 255 255 / 0.12); border-left-color: #8fe3c4; outline: none; }
 .game-who { position: fixed; right: 20px; bottom: 14px; margin: 0; padding: 6px 12px; border-radius: 999px; background: rgb(6 18 24 / 0.66); font-size: 0.85rem; }
-.game-who .link { color: inherit; }
+.game-who .link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .game-title .settings-modal { position: fixed; }
 
 .game-loading { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #0b1a24; color: #f5faf8; text-align: center; }

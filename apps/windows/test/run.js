@@ -19,7 +19,8 @@ import { FOLDER, OWN_PORT } from '../lib/find.js';
 const require = createRequire(import.meta.url);
 const { _electron } = createRequire(new URL('../../../package.json', import.meta.url))('playwright');
 const electronPath = require('electron');
-const APP = fileURLToPath(new URL('..', import.meta.url));
+// (Without a slash at the end: on Windows Playwright quotes it for a command line, where \" isn't the end.)
+const APP = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const url = `http://127.0.0.1:${OWN_PORT}`;
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const step = (text) => console.log(`• ${text}`);
