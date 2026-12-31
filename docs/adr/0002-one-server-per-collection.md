@@ -11,5 +11,5 @@ one. Whoever started it keeps it running until the other app has closed too.
 **Why.** Two servers on one folder would run the hourly price jobs twice, spend the price budget twice, and could hold
 files open while the updater moves them.
 
-**Costs.** The apps must agree on who may stop the server (a small lease, built in G1). The game can meet a server of
+**Costs.** The apps must agree on who may stop the server (a small lease: `server/runtimeLease.js`). The game can meet a server of
 another version, so the server's API may only grow.

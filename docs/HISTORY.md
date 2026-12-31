@@ -1365,3 +1365,13 @@ check the real services with `npm run check:live`.
   be removed says why.
 - Tests: `tests/architecture.test.js` (the layers, following imports), `tests/gateway.test.js` (against the real server),
   `tests/terrain.test.js` (recorded heights).
+
+## Phase 80: the Windows game's own window (G1)
+- `apps/windows` (Electron, its own `package.json`): finds the Pokédex on this PC (or its `remoteUrl`, or makes a collection
+  of its own), uses the server that's running or starts it, and shows the new `/game.html`. How: `docs/WINDOWS_GAME.md`.
+- **Game page:** title screen (Sanctuary, PokéBattles, the Reef, settings, My Pokédex), a loading screen until the world is
+  drawn, and a pause menu (Esc, or switching away) that stops all drawing and movement. The pages behind it are unchanged.
+- **Sharing one server:** closing the Pokédex used to stop the server under the game. Now each app holds a lease, a lock keeps
+  the game out while an update moves `data/`, "Restart to update" waits for the game, and a server whose app crashed ends itself.
+- `battle/quality.js` split from `world.js`, so the title can show the graphics level without loading the 3D world.
+- Tests: `runtimeLease`, `windowsGame`, `gameShell`; `apps/windows/test/run.js` drives the real window, on Windows in CI.

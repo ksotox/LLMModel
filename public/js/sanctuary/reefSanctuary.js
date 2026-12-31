@@ -11,6 +11,7 @@ import { clearLoad, createPerf, markLoad } from '../battle/perf.js';
 import { createFrameMeter, createGpuTimer } from '../battle/frameMeter.js';
 import { actionFor, held, keyLabel, loadSettings, mouseTurn } from '../game/settings.js';
 import { gateway } from '../game/gateway.js';
+import { isPaused, startPlaying } from '../game/session.js';
 import { createSettingsMenu } from '../game/settingsMenu.js';
 import { createEffects } from '../battle/postfx.js';
 import { createAmbience } from '../ambience.js';
@@ -236,6 +237,7 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
     },
   });
   const paused = () => ui.isOpen() || !cardModal.hidden || menu.isOpen();
+  const playing = startPlaying({ canPause: () => !paused(), openSettings: () => menu.open() });
 
   // Input: keyboard, mouse (drag or pointer lock), touch, gamepad.
   const keys = new Set();
@@ -330,6 +332,11 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
   precompile(renderer, scene, camera); // every shader now, so nothing stalls when it first appears
   renderer.setAnimationLoop((now) => {
     if (settings.video.frameLimit && now - last < 1000 / settings.video.frameLimit - 1) return;
+    if (isPaused()) { // the last picture stays
+      last = now;
+      if (locked()) document.exitPointerLock?.();
+      return;
+    }
     const cpuStart = performance.now();
     meter.frame(now - last, { cpu: cpuMs, gpu: gpuTimer });
     // (Never below 0: the browser's frame time can be a moment before the clock read at setup, and a
@@ -426,12 +433,14 @@ function start(root, residents, [THREE, { buildReef, blockedBy, REEF }, { create
     effects.render(scene, camera);
     if (meter.timingGpu) gpuTimer.end();
     cpuMs = performance.now() - cpuStart;
+    playing.drawn();
   });
 
   leave = () => {
     if (!alive) return;
     alive = false;
     leave = null;
+    playing.end();
     renderer.setAnimationLoop(null);
     clearTimeout(loadTimer);
     clearLoad();

@@ -7,7 +7,7 @@ import { renderGradingLab } from './grading.js';
 import { renderBattles } from './battles.js';
 import { renderSanctuary } from './sanctuary/sanctuary.js';
 import { renderReef } from './sanctuary/reefSanctuary.js';
-import { clear, h } from './ui.js';
+import { clear, h, toast } from './ui.js';
 import { renderSet, renderSets } from './sets.js';
 import { renderCollection, renderPack, renderPacks } from './views.js';
 import { renderScanTests } from './scanLabels.js';
@@ -166,8 +166,14 @@ async function checkForUpdate() {
       restart.textContent = 'Updating…';
       try {
         await api.desktopRestart();
-      } catch {
-        // the server may already be going down
+      } catch (err) {
+        if (err.status === 409) { // the Windows game is open: it uses this server too
+          restart.disabled = false;
+          restart.textContent = 'Restart to update';
+          toast(err.message, 'error');
+          return;
+        }
+        // (otherwise the server may already be going down)
       }
       // Wait for the new version to answer, then reload into it (up to 5 minutes for a package install).
       const until = Date.now() + 5 * 60 * 1000;

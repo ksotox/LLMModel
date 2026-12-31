@@ -385,14 +385,14 @@ reasons: [`docs/adr/`](adr/README.md).
 | # | Milestone | Contains | Done when |
 |---|---|---|---|
 | G0 | Boundaries (**done**, Phase 79) | `sanctuary/terrain.js` and `habitatPlan.js` pure, `game/gateway.js`, `tests/architecture.test.js`, decision records | Land heights identical; every test and the walkthrough pass |
-| G1 | Its own window | `apps/windows/` (Electron): finds the Pokédex's data, connects to its server or starts one, a lease so neither app stops the other's server; `public/game.html` with a title screen, loading screen and pause menu; fullscreen | Playwright drives title → Sanctuary → battle → quit; `data/` untouched |
+| G1 | Its own window (**built**, Phase 80: [WINDOWS_GAME](WINDOWS_GAME.md)) | `apps/windows/` (Electron): finds the Pokédex's data, connects to its server or starts one, a lease so neither app stops the other's server; `public/game.html` with a title screen, loading screen and pause menu; fullscreen | Playwright drives title → Sanctuary → battle → quit; `data/` untouched |
 | G2 | Installer and smooth play | NSIS `Setup.exe`, uninstaller that keeps `data/`; high-performance graphics card, raw mouse, warm-up behind the loading screen, first-run speed test | Windows CI installs, starts and uninstalls it; on the owner's PC: High at 1440p, 1% low ≥ 60 fps, no frame over 50 ms after loading |
 | G3 | Contracts | `/api/v1/game` (roster, battle data, the Sanctuary's world, arenas, asset list), `contracts/openapi.yaml`, device tokens, recorded rule results | Real responses match the schemas; tokens can be revoked and see only their profile |
 | G4 | Unity prototype | C# rules without the Unity engine (`dotnet test` against the recordings); a 128 m piece of the Sanctuary, 8 creatures, one recorded battle; CC0 or original assets only | Every recording matches; it loads from a running server |
 | G5 | Benchmark and decision | Same PC, path and content; PresentMon on both; 6 matched views scored without labels | The write-up is committed |
 
-**Checked for G1** (2026-12-30, Linux): the server runs unchanged on Electron 45.8.3's own Node (24.24, `ELECTRON_RUN_AS_NODE`),
-with `node:sqlite`. Still to check on Windows, in CI.
+**G1's biggest risk**, the server on Electron 45.8.3's own Node (24.24, `ELECTRON_RUN_AS_NODE`) with `node:sqlite`, is checked by
+CI on Windows (job "The Windows game"). Still missing: the frame-rate baseline from the owner's PC.
 
 **Rule for going on with Unity** (fixed before measuring): all recordings match; 1% low ≥ 60 fps at 1440p; and either the
 views score ≥ 1 point (of 5) higher, or the 1% low is ≥ 25% better at an equal score; and the owner accepts the

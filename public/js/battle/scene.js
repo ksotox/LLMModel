@@ -18,6 +18,7 @@ import { bringToLife } from '../creature/life.js';
 import { battleTrainer, trainerSpot } from './trainers.js';
 import { battleBody } from '../creature/body.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { isPaused } from '../game/session.js';
 import { buildWorld, preferredQuality, saveQuality } from './world.js';
 import { clearLoad, createPerf, markLoad } from './perf.js';
 
@@ -294,6 +295,11 @@ export class BattleStage {
   frame() {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const now = performance.now();
+    if (isPaused()) { // the last picture stays, and moves under way carry on from where they were
+      for (const tw of this.tweens) tw.start += now - (this.lastFrame ?? now);
+      this.lastFrame = now;
+      return;
+    }
     this.perf.frame(now - (this.lastFrame ?? now));
     if (this.lastFrame != null) this.meter?.frame(now - this.lastFrame);
     this.lastFrame = now;
@@ -343,6 +349,7 @@ export class BattleStage {
     this.world.update(now / 1000);
     this.world.render();
     this.#placeAnchors();
+    this.afterFrame?.();
   }
 
   /**

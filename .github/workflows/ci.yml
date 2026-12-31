@@ -64,3 +64,37 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npm test
+
+  windows-game:
+    name: The Windows game, driven start to finish (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/windows/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - run: npm ci --no-audit --no-fund
+        working-directory: apps/windows
+      - name: Walk through the game (server and window under Electron)
+        run: |
+          New-Item -ItemType Directory -Force shots | Out-Null
+          npm test
+        working-directory: apps/windows
+        env:
+          SHOTS: shots
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-game
+          path: apps/windows/shots/
+          if-no-files-found: ignore
+          retention-days: 14

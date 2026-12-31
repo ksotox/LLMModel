@@ -110,6 +110,26 @@ While the app is open, it checks for new versions every 30 minutes and shows **A
 - **If something goes wrong,** the icon shows a message, and `launcher.log` has the details. Running the install command again repairs the setup.
 - **To uninstall,** delete `%LOCALAPPDATA%\Pokedex` and the two shortcuts. Your app folder and cards stay where they are.
 
+### Play it as a game (Windows, early version)
+
+The Sanctuary, the Reef and PokéBattles also open in a full-screen window of their own, with the same cards and map as
+your Pokédex. An installer comes later. For now, open PowerShell and run these one at a time (Node.js is needed, as above):
+
+```powershell
+cd "$HOME\LLMModel-main\apps\windows"
+```
+
+```powershell
+npm install
+```
+
+```powershell
+npm start
+```
+
+**Esc** pauses, **F11** switches between full screen and a window. The Pokédex and the game can be open together. After the
+Pokédex has updated itself, run `npm install` once more.
+
 ### Start it with one click (Windows, without the desktop app)
 
 The app folder contains **`Start Pokedex.cmd`**. Double-click it to:

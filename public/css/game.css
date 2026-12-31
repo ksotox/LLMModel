@@ -1,0 +1,41 @@
+/* The game's own screens (public/game.html): title, loading and pause. */
+body.game { background: #0b1a24; }
+body.game[data-screen="battles"], body.game[data-screen="arena"], body.game[data-screen="pokedex"] { background: var(--bg); }
+body.game .bt-full { display: none; } /* (the window itself goes full screen: F11) */
+.game-back { position: fixed; z-index: 4; top: 14px; right: 14px; }
+body.battle-mode .game-back { display: none; }
+
+.game-title { position: fixed; inset: 0; overflow: auto; color: #f5faf8; display: grid; align-items: center;
+  background: #16323a url("/assets/game/title.jpg") center / cover no-repeat; }
+.game-title::before { content: ""; position: fixed; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, rgb(6 18 24 / 0.86) 0%, rgb(6 18 24 / 0.6) 34%, rgb(6 18 24 / 0) 68%); }
+.game-title-inner { position: relative; width: min(420px, 100%); padding: 32px clamp(20px, 6vw, 88px); box-sizing: content-box; max-width: calc(100% - 40px); }
+.game-title h1 { margin: 0; font-size: clamp(2rem, 4.4vw, 3.4rem); line-height: 1.05; letter-spacing: -0.02em; text-wrap: balance; }
+.game-count { margin: 10px 0 26px; color: #cfdedb; min-height: 1.5em; }
+.game-count a { color: inherit; }
+.game-menu { display: grid; gap: 4px; }
+.game-item { display: grid; gap: 1px; padding: 10px 14px; margin-left: -14px; border: 0; border-left: 3px solid transparent; border-radius: 0 10px 10px 0;
+  background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.game-item strong { font-size: 1.25rem; font-weight: 650; }
+.game-item small { color: #cfdedb; font-size: 0.85rem; }
+.game-item:hover, .game-item:focus-visible { background: rgb(255 255 255 / 0.12); border-left-color: #8fe3c4; outline: none; }
+.game-who { position: fixed; right: 20px; bottom: 14px; margin: 0; padding: 6px 12px; border-radius: 999px; background: rgb(6 18 24 / 0.66); font-size: 0.85rem; }
+.game-who .link { color: inherit; }
+.game-title .settings-modal { position: fixed; }
+
+.game-loading { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #0b1a24; color: #f5faf8; text-align: center; }
+.game-loading h2 { margin: 18px 0 6px; font-size: 1.7rem; }
+.game-loading p { margin: 0; padding: 0 20px; color: #b9cbc7; }
+/* (A turning transform runs apart from the page's own work, so it keeps moving while the world is built.) */
+.game-spinner { display: inline-block; width: 44px; height: 44px; border-radius: 50%; border: 4px solid rgb(255 255 255 / 0.18); border-top-color: #8fe3c4;
+  animation: game-spin 0.9s linear infinite; will-change: transform; }
+@keyframes game-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .game-spinner { animation-duration: 3s; } }
+
+.game-pause { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: rgb(6 18 24 / 0.6); }
+.game-pause-card { display: grid; gap: 8px; width: min(300px, 86vw); padding: 22px; border-radius: 14px; background: #14252d; color: #f5faf8; }
+.game-pause-card h2 { margin: 0 0 8px; text-align: center; }
+.game-loading[hidden], .game-pause[hidden] { display: none; }
+.game-elsewhere .btn-row { display: flex; gap: 8px; justify-content: center; }
+body.game.signed-out #view { padding-top: 6vh; }
+body.game.signed-out { background: var(--bg); }
