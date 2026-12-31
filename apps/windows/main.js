@@ -2,7 +2,8 @@
 // Pokédex (lib/find.js), connects to its server or starts it (lib/server.js), and shows /game.html.
 //
 //   npm install, npm start; npm run dist: the installer
-//   POKEDEX_LOCAL=<folder>: another %LOCALAPPDATA%, and no looking for new versions (the tests)
+//   For the tests: POKEDEX_LOCAL=<folder>, another %LOCALAPPDATA% (and no looking for new versions);
+//   GAME_UPDATES=http://127.0.0.1:<port>, new versions from there instead of GitHub (this PC only)
 
 import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron';
 import fs from 'node:fs';
@@ -159,9 +160,11 @@ async function leave() {
   app.quit();
 }
 
+const testFeed = /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(process.env.GAME_UPDATES ?? '') ? process.env.GAME_UPDATES : null;
 async function lookForUpdates() {
   try {
     const { default: { autoUpdater } } = await import('electron-updater');
+    if (testFeed) autoUpdater.setFeedURL({ provider: 'generic', url: testFeed });
     updates = watchUpdates(autoUpdater, { log, onReady: (version) => win?.webContents.send('update-ready', version) });
   } catch (err) { log(`no updates: ${err.message}`); }
 }
@@ -180,7 +183,7 @@ else {
     session.defaultSession.setPermissionRequestHandler((contents, permission, answer) => {
       answer(allowed.has(permission) && whereTo(contents.getURL(), url) === 'stay');
     });
-    if (app.isPackaged && !process.env.POKEDEX_LOCAL) lookForUpdates();
+    if (app.isPackaged && (testFeed || !process.env.POKEDEX_LOCAL)) lookForUpdates();
     return open();
   });
   app.on('window-all-closed', () => { if (!opening) leave(); }); // (while opening, open() sees that it closed)

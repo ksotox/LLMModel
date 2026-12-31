@@ -51,7 +51,8 @@ run on, since nothing in it depends on time.
 
 - `npm run dist` (on Windows): `build/stage.mjs` gathers only the files the game needs into `out/app`, laid out like this project, and
   electron-builder (`builder.config.mjs`) makes `out/Anthropomorphic-Setup-<version>.exe`. Per user, no administrator needed, not signed.
-- `npm run test:installer`: installs it quietly, plays the installed game through, uninstalls it and checks the collection stayed.
+- `npm run test:installer`: installs it quietly, plays the installed game through, lets it update
+  itself to a made-up version 99, uninstalls it and checks the collection stayed.
 - **To release:** raise `version` in `apps/windows/package.json` (and edit `RELEASE_NOTES.md`). Merged to `main`, `release-game.yml` builds,
   tests and publishes it, and installed games update themselves. Other changes reach players with the next version.
 - **To try a pull request's game:** its CI run keeps the installer as `Anthropomorphic-Setup` for 14 days.
