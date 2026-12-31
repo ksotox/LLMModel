@@ -900,6 +900,10 @@ try {
     const screen = (x, z, up = 0) => forge(([a, b, c]) => document.querySelector('.sanc').sanctuary.forge.screenOf(a, b, c), [x, z, up]);
     await view(spot.x + 5, spot.z + 5, 11, spot.x, spot.z);
     await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.forge.thumbsLeft === 0, null, { timeout: 300000 });
+    // The pictures are really drawn, and the stamina ring isn't left standing in the middle.
+    const empty = await page.locator('.forge-piece canvas').evaluateAll((all) => all.filter((c) => !c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some(Boolean)).length);
+    assert.equal(empty, 0, 'every piece has its picture');
+    assert.equal(await page.locator('.stamina-ring').evaluate((ring) => { ring.removeAttribute('hidden'); return getComputedStyle(ring).display; }), 'none');
     await page.locator('.forge-piece[data-model="Pine_1"]').click();
     let at = await screen(spot.x, spot.z);
     await page.mouse.move(at.x, at.y);

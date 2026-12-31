@@ -21,6 +21,7 @@
 // comes from and goes, how far out pieces may go, and any rule of its own (sanctuaryStore is the default).
 
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { warmUp } from '../battle/modelLoader.js';
 import { gateway } from '../game/gateway.js';
 import { h } from '../ui.js';
 import { held, keyLabel, mouseTurn } from '../game/settings.js';
@@ -284,6 +285,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   // ---- the palette (pictures drawn once from the pack's own models) ----
   let thumbQueue = [];
   let thumbKit = null;
+  let thumbsReading = 0;
   const buildPalette = () => {
     if (palette.childElementCount) return;
     for (const [title, roles] of PALETTE) {
@@ -298,13 +300,13 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
       })));
     }
   };
-  /** One picture a frame (each is a small render of the model). */
-  const drawThumb = () => {
-    const job = thumbQueue[0];
-    if (!job) return;
-    const g = world.natureModel(job.model);
-    if (!g) return; // (the pack is still loading)
-    thumbQueue.shift();
+  /**
+   * The palette's pictures: their shaders are built in the background first, then one is drawn a frame (a
+   * small render of the model) and its pixels are read back without waiting, so the game doesn't stand still
+   * while the editor opens.
+   */
+  const drawThumbs = () => {
+    if (!thumbQueue.length || !world.natureShown) return;
     if (!thumbKit) {
       const s = new THREE.Scene();
       s.add(new THREE.HemisphereLight(0xffffff, 0x445533, 2.2));
@@ -313,9 +315,23 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
       s.add(sun);
       const target = new THREE.WebGLRenderTarget(THUMB * 2, THUMB * 2); // (drawn at twice the size, then scaled down: smooth edges)
       target.texture.colorSpace = THREE.SRGBColorSpace;
-      thumbKit = { scene: s, cam: new THREE.PerspectiveCamera(30, 1, 0.05, 200), target, pixels: new Uint8Array(THUMB * THUMB * 16) };
+      thumbKit = { scene: s, cam: new THREE.PerspectiveCamera(30, 1, 0.05, 200), target, ready: false };
+      const all = new THREE.Group();
+      const models = thumbQueue.map((job) => world.natureModel(job.model)).filter(Boolean);
+      for (const g of models) all.add(g.group);
+      warmUp(renderer, all, thumbKit.cam, s, { target }).then(() => { thumbKit.ready = true; for (const g of models) g.dispose(); });
     }
-    const { scene: s, cam, target, pixels } = thumbKit;
+    if (!thumbKit.ready) return;
+    const { model, canvas } = thumbQueue.shift();
+    const g = world.natureModel(model);
+    if (!g) return;
+    thumbsReading++;
+    drawThumb(g, canvas).catch(() => { /* no picture: the name says what it is */ }).finally(() => { thumbsReading--; });
+    g.dispose();
+  };
+  const drawThumb = async (g, canvas) => {
+    const pixels = new Uint8Array(THUMB * THUMB * 16);
+    const { scene: s, cam, target } = thumbKit;
     s.add(g.group);
     g.group.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(g.group);
@@ -331,11 +347,11 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     renderer.setClearColor(0x000000, 0);
     renderer.clear();
     renderer.render(s, cam);
-    renderer.readRenderTargetPixels(target, 0, 0, THUMB * 2, THUMB * 2, pixels);
+    const read = renderer.readRenderTargetPixelsAsync(target, 0, 0, THUMB * 2, THUMB * 2, pixels);
     renderer.setRenderTarget(before);
     renderer.setClearColor(clearColour, clearAlpha);
-    g.dispose();
-    const ctx = job.canvas.getContext('2d');
+    await read;
+    const ctx = canvas.getContext('2d');
     const img = ctx.createImageData(THUMB * 2, THUMB * 2);
     for (let y = 0; y < THUMB * 2; y++) img.data.set(pixels.subarray((THUMB * 2 - 1 - y) * THUMB * 8, (THUMB * 2 - y) * THUMB * 8), y * THUMB * 8); // (GL rows are bottom-up)
     const big = h('canvas', { width: THUMB * 2, height: THUMB * 2 });
@@ -345,11 +361,21 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
   };
 
   // ---- tools ----
+  /** A see-through piece, shown (`ready`) once its shaders are built in the background: never a stall. */
+  const preview = (model) => {
+    const g = world.natureModel(model, { ghost: true });
+    if (!g) return null;
+    g.group.visible = false;
+    g.ready = false;
+    warmUp(renderer, g.group, camera, scene).then(() => { g.ready = true; g.group.visible = true; });
+    return g;
+  };
   const setGhost = (model) => {
     ghost?.dispose();
     ghost = null;
+    ghostAt = null;
     if (!model) return;
-    ghost = world.natureModel(model, { ghost: true });
+    ghost = preview(model);
     if (ghost) { ghost.model = model; scene.add(ghost.group); }
   };
   const choose = (model) => {
@@ -602,7 +628,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     proxy.position.set(item.x, item.y, item.z);
     proxy.rotation.set(0, item.turn, 0);
     proxy.scale.setScalar(item.scale);
-    selGhost = world.natureModel(item.model, { ghost: true });
+    selGhost = preview(item.model);
     if (selGhost) { for (const m of selGhost.materials) m.emissive?.setHex(0x1d4ed8); proxy.add(selGhost.group); }
     gizmo.attach(proxy);
     gizmoHelper.visible = true;
@@ -862,7 +888,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     fly.y = Math.min(260, Math.max(world.groundAt(fly.x, fly.z) + 1.5, fly.y));
     aim();
     if (pendingDraw) { pendingDraw = false; world.natureReplace(plan); }
-    drawThumb();
+    drawThumbs();
     if (brushKind || pathPoints || waterTool) {
       const ray = rayFrom(mouse);
       const at = mouseIn || stroke ? groundHit(ray.origin, ray.direction, world.groundAt) : null;
@@ -873,7 +899,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     if (ghost) {
       const ray = rayFrom(mouse);
       const at = mouseIn ? groundHit(ray.origin, ray.direction, world.groundAt) : null;
-      ghost.group.visible = Boolean(at);
+      ghost.group.visible = Boolean(at) && ghost.ready;
       if (at) {
         const x = snapped(at.x);
         const z = snapped(at.z);
@@ -943,7 +969,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
       waterProblem: (id, x, z, r) => world.waterProblem({ id, x, z, r }),
       get lake() { return world.lake; },
       waterAt: (x, z) => world.waterAt(x, z),
-      get thumbsLeft() { return thumbQueue.length; },
+      get thumbsLeft() { return thumbQueue.length + thumbsReading; },
       /** Where (x, z) on the ground shows on the page (client pixels), or null when off screen. */
       screenOf(x, z, up = 0) {
         const p = new THREE.Vector3(x, world.groundAt(x, z) + up, z).project(camera);

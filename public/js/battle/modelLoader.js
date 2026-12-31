@@ -120,7 +120,7 @@ const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
  * compile in the background (three.js compileAsync, using the browser's parallel shader compiling).
  * Call it after bringToLife (which changes materials) and before adding `object` to `scene`.
  */
-export async function warmUp(renderer, object, camera, scene) {
+export async function warmUp(renderer, object, camera, scene, { target = null } = {}) {
   if (!renderer?.initTexture) return;
   try {
     for (const texture of texturesOf(object)) {
@@ -130,14 +130,18 @@ export async function warmUp(renderer, object, camera, scene) {
     // Shaders: three.js's compile() starts them (with the browser's parallel compiling it doesn't wait
     // for them); then wait until each reports ready. (Not compileAsync: it throws inside its timer when a
     // material has no program, and then never finishes.) At most 3 s: past that it is drawn anyway.
-    const materials = renderer.compile(object, camera, scene);
+    // (The programs are noted at once: a material also drawn elsewhere switches back to that one's next frame.)
+    const before = target && renderer.getRenderTarget();
+    if (target) renderer.setRenderTarget(target);
+    let programs;
+    try {
+      programs = [...(renderer.compile(object, camera, scene) ?? [])].map((m) => renderer.properties?.get(m)?.currentProgram);
+    } finally {
+      if (target) renderer.setRenderTarget(before);
+    }
     const until = performance.now() + 3000;
-    while (materials?.size && performance.now() < until) {
-      for (const m of materials) {
-        const program = renderer.properties?.get(m)?.currentProgram;
-        if (!program || program.isReady?.() !== false) materials.delete(m);
-      }
-      if (materials.size) await new Promise((resolve) => setTimeout(resolve, 16));
+    while ((programs = programs.filter((p) => p?.isReady?.() === false)).length && performance.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 16));
     }
   } catch { /* it compiles when first drawn instead */ }
 }

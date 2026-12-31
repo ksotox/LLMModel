@@ -425,6 +425,48 @@ describe('Sanctuary: smooth looking, and keeping 3D pages smooth', () => {
     assert.deepEqual(frameStats([]), { fps: 0, low1: 0, worst: 0, p95: 0, p99: 0, long: 0, refresh: 0 });
   });
 
+  test('the GPU readout goes on after the GPU fell behind', async () => {
+    const { createGpuTimer } = await import('../public/js/battle/frameMeter.js');
+    let ready = false; // (whether the GPU has finished what it was asked)
+    let ns = 8e6;
+    let live = 0;
+    const gl = {
+      QUERY_RESULT_AVAILABLE: 1, QUERY_RESULT: 2,
+      getExtension: () => ({ TIME_ELAPSED_EXT: 3, GPU_DISJOINT_EXT: 4 }),
+      createQuery: () => { live++; return {}; }, deleteQuery: () => { live--; }, beginQuery() {}, endQuery() {},
+      getParameter: () => false, getQueryParameter: (_q, what) => (what === 1 ? ready : ns),
+    };
+    const timer = createGpuTimer({ getContext: () => gl });
+    const frames = (n) => { for (let i = 0; i < n; i++) { timer.begin(); timer.end(); } };
+    frames(20);
+    assert.equal(timer.ms, null, 'nothing measured yet');
+    assert.ok(live <= 5, 'and no pile of questions');
+    ready = true;
+    frames(2);
+    assert.equal(timer.ms, 8);
+    ns = 4e6;
+    frames(60);
+    assert.ok(Math.abs(timer.ms - 4) < 0.1, `follows the GPU: ${timer.ms}`);
+  });
+
+  test('warming up for another picture: built for its target, and the target put back', async () => {
+    const THREE = await import('three');
+    const { warmUp } = await import('../public/js/battle/modelLoader.js');
+    let target = 'screen';
+    let builtFor = null;
+    let checks = 0;
+    const material = {};
+    const program = { isReady: () => ++checks > 2 };
+    const props = { currentProgram: program };
+    const renderer = {
+      initTexture() {}, getRenderTarget: () => target, setRenderTarget: (t) => { target = t; }, properties: { get: () => props },
+      compile() { builtFor = target; setTimeout(() => { props.currentProgram = { isReady: () => true }; }, 1); return new Set([material]); },
+    };
+    await warmUp(renderer, new THREE.Group(), null, null, { target: 'picture' });
+    assert.deepEqual([builtFor, target], ['picture', 'screen']);
+    assert.ok(checks > 2, 'waited for the program it asked for, though the material went on to another');
+  });
+
   test('the High passes: only on High, and gone for good once dropped', async () => {
     const { createEffects } = await import('../public/js/battle/postfx.js');
     let plain = 0;
