@@ -2,6 +2,7 @@
 // each habitat's props, solidAt() is their collision, addTraversalLedge() the ledge you can climb onto.
 // Pure (no three.js, no DOM), tested in Node; habitats.js draws it.
 
+import { SIGN_BACK } from './paths.js';
 import { HABITATS } from './zoo.js';
 
 export function rngFrom(seed) {
@@ -44,11 +45,11 @@ export function planHabitats({ inWater, lake, plaza = 9, seed = 23, onPath = () 
     for (const [kind, count, from, to, size] of recipe) {
       if (habitat.id === 'shore') {
         // Round the lake: palms on the sand, the boat pulled up on it, the pier out over the water.
-        const toward = Math.atan2(-lake.z, -lake.x); // the side facing the plaza
-        const spots = kind === 'palm' ? [toward - 0.5, toward + 0.75, toward + 1.6] : kind === 'boat' ? [toward + 0.25] : [toward - 1.2];
-        for (const a of spots.slice(0, count)) {
-          const d = kind === 'pier' ? lake.shore - 1.2 : lake.shore + (kind === 'palm' ? 3.2 + r() * 1.5 : 1.6);
-          out.push({ kind, habitat: habitat.id, x: lake.x + Math.cos(a) * d, z: lake.z + Math.sin(a) * d, size: size * (0.85 + r() * 0.3), turn: a, solid: kind === 'pier' ? 0 : SOLID[kind] ?? 0 });
+        // (`shore`: where round it, from the side facing the plaza, and how far from the water's edge.)
+        const spots = kind === 'palm' ? [-0.5, 0.75, 1.6] : kind === 'boat' ? [0.25] : [-1.2];
+        for (const round of spots.slice(0, count)) {
+          const back = kind === 'pier' ? -1.2 : kind === 'palm' ? 3.2 + r() * 1.5 : 1.6;
+          out.push(onShore({ kind, habitat: habitat.id, size: size * (0.85 + r() * 0.3), solid: kind === 'pier' ? 0 : SOLID[kind] ?? 0, shore: { round, back } }, lake));
         }
         continue;
       }
@@ -71,11 +72,30 @@ export function planHabitats({ inWater, lake, plaza = 9, seed = 23, onPath = () 
   // A sign at each habitat, on the side facing the plaza.
   for (const habitat of HABITATS) {
     if (habitat.id === 'meadow') continue;
+    if (habitat.id === 'shore') {
+      out.push(onShore({ kind: 'sign', habitat: habitat.id, name: habitat.name, size: 1, solid: 0.2, shore: { round: 0, back: SIGN_BACK } }, lake));
+      continue;
+    }
     const d = Math.hypot(habitat.x, habitat.z) || 1;
-    const back = habitat.id === 'shore' ? lake.shore + 5.5 : habitat.r * 0.8;
+    const back = habitat.r * 0.8;
     out.push({ kind: 'sign', habitat: habitat.id, name: habitat.name, x: habitat.x - (habitat.x / d) * back, z: habitat.z - (habitat.z / d) * back, size: 1, turn: Math.atan2(-habitat.x, -habitat.z), solid: 0.2 });
   }
   return out;
+}
+
+/** Set a prop of the lake's shore (its `shore` says where) at this lake: x, z and turn. Returns the prop. */
+function onShore(prop, lake) {
+  const a = Math.atan2(-lake.z, -lake.x) + prop.shore.round;
+  const d = lake.shore + prop.shore.back;
+  return Object.assign(prop, {
+    x: lake.x + Math.cos(a) * d, z: lake.z + Math.sin(a) * d,
+    turn: prop.kind === 'sign' ? Math.atan2(-lake.x, -lake.z) : a,
+  });
+}
+
+/** The lake moved or changed size (the owner's map): its palms, boat, pier and sign go with it. */
+export function moveShore(plan, lake) {
+  for (const p of plan) if (p.shore) onShore(p, lake);
 }
 
 /** Is (x, z) inside a solid prop? (For the trainer, who walks round them.) */

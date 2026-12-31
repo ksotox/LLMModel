@@ -112,7 +112,7 @@ describe('the ground on screen', () => {
     test(`walking, trees and paths stand on the ground as drawn (${on})`, () => {
       const geo = mesh(segments);
       const painted = new Set();
-      const shape = createLandShape({ geo, size: TERRAIN_SIZE, segments, keep: landKeep, repaint: (list) => list.forEach((p) => painted.add(p)) });
+      const shape = createLandShape({ geo, size: TERRAIN_SIZE, segments, shape: (x, z, h, change) => (change ? change * landKeep(x, z) : 0), repaint: (list) => list.forEach((p) => painted.add(p)) });
       assert.equal(shape.shift(100, 60), 0);
       const f = landField();
       raise(f, 100, 60, { radius: 20, amount: 9 });

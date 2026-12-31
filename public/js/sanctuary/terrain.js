@@ -56,8 +56,8 @@ export const inLakeWater = (x, z) => lakeDistance(x, z) < LAKE.r * 1.6 && terrai
 /** The Sanctuary's lake shore: sand out to this far from the lake's middle. */
 export const SHORE_SAND = LAKE.r * 1.75;
 
-/** The land before the lift's pads are flattened into it (terrainHeight below). */
-function rawHeight(x, z, flat = 16) {
+/** The land before the lift's pads are flattened into it (terrainHeight below); `dry`: without the lake's hollow. */
+function rawHeight(x, z, flat = 16, dry = false) {
   const d = Math.hypot(x, z);
   let h = (fbm(x * 0.035, z * 0.035, 4) - 0.48) * 1.8 * smooth(flat, flat + 14, d);
   h += smooth(flat + 14, 110, d) * (fbm(x * 0.011 + 7.3, z * 0.011 - 2.1, 5) - 0.4) * 16;
@@ -69,9 +69,12 @@ function rawHeight(x, z, flat = 16) {
     const range = ridged(wx * 0.0055 + 3.1, wz * 0.0055 + 9.4, 6);
     h += smooth(150, 270, d) * (range * 85 + ridged(wx * 0.03, wz * 0.03, 3) * 9 * range);
   }
-  const lake = 1 - smooth(LAKE.r * 0.5, LAKE.r * 1.3, lakeDistance(x, z));
+  const lake = dry ? 0 : 1 - smooth(LAKE.r * 0.5, LAKE.r * 1.3, lakeDistance(x, z));
   return h * (1 - lake) - 2.4 * lake;
 }
+
+/** Metres that fill the lake's hollow in at (x, z) (the owner moved the lake away). Pure. */
+export const lakeFill = (x, z) => (lakeDistance(x, z) < LAKE.r * 1.3 ? rawHeight(x, z, 16, true) - rawHeight(x, z) : 0);
 
 /**
  * The Sanctuary's ski lift: from the plaza's east edge (between the warm rocks and the lake shore) up to
@@ -178,15 +181,23 @@ export function meshHeight(x, z, segments = 340) {
 /**
  * How much of the owner's change to the ground shows at (x, z), 0–1 (sanctuary/landEdits.js): none on the
  * plaza, the habitats, the lake and its shore, or under the ski lift (what stands there was built on the
- * ground as it is), fading in round them, and none past the map's edge. Pure.
+ * ground as it is), fading in round them, and none past the map's edge. `lake`: whether the lake is where
+ * the game puts it (moved away, its old place is ground like any other). Pure.
  */
-export function landKeep(x, z) {
+export function landKeep(x, z, lake = true) {
   const d = Math.hypot(x, z);
   let keep = smooth(12, 20, d) * (1 - smooth(288, 298, d));
   if (keep <= 0) return 0;
-  keep *= smooth(SHORE_SAND + 0.5, SHORE_SAND + 9, lakeDistance(x, z)) * smooth(6, 15, liftLineDistance(x, z));
+  keep *= (lake ? smooth(SHORE_SAND + 0.5, SHORE_SAND + 9, lakeDistance(x, z)) : 1) * smooth(6, 15, liftLineDistance(x, z));
   if (keep <= 0) return 0;
   for (const s of [LIFT.base, LIFT.top]) keep *= smooth(LIFT.pad + 3, LIFT.pad + 14, Math.hypot(x - s.x, z - s.z));
   for (const h of HABITATS) if (h.id !== 'meadow' && h.id !== 'shore') keep *= smooth(h.r * 1.08 + 1, h.r * 1.08 + 9, Math.hypot(x - h.x, z - h.z));
   return keep;
 }
+
+/** What keeps its ground, so no water may reach it (waterEdits.js waterProblem): circles, and the lift's line. */
+export const WATER_KEEP_OUT = [
+  { name: 'the plaza', x: 0, z: 0, r: 12 },
+  ...HABITATS.filter((h) => h.id !== 'meadow' && h.id !== 'shore').map((h) => ({ name: `the ${h.name.toLowerCase()}`, x: h.x, z: h.z, r: h.r * 1.08 + 1 })),
+  ...[LIFT.base, LIFT.top].map((s) => ({ name: 'the ski lift', x: s.x, z: s.z, r: LIFT.pad + 3 })),
+];

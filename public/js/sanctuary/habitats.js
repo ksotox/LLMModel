@@ -7,6 +7,7 @@
 // habitatPlan.js decides where everything goes (pure, tested in Node); buildHabitats() makes it.
 
 import { rngFrom } from './habitatPlan.js';
+import { WATER } from './waterEdits.js';
 import { barkTexture, plankTexture } from '../battle/wood.js';
 
 // ---------------------------------------------------------------------------
@@ -14,20 +15,27 @@ import { barkTexture, plankTexture } from '../battle/wood.js';
 
 /**
  * Build the habitats into `scene`. `kit`: what the world shares with us (THREE, terrainHeight,
- * LAKE, shore radius, tree, ruins, rockGeometry, palm, canvasTexture, speckle, leaves, contact
- * shadows, the surface-depth helper). Returns { update(seconds), dispose() }.
+ * the lake, tree, ruins, rockGeometry, palm, canvasTexture, speckle, leaves, contact
+ * shadows, the surface-depth helper). Returns { update(seconds), placeShore(lake), dispose() }.
  */
 export function buildHabitats(scene, plan, kit) {
-  const { THREE, heightAt, lake, dark, leaves, time } = kit;
+  const { THREE, heightAt, dark, leaves, time } = kit;
+  let { lake } = kit;
+  const groundAt = kit.groundAt ?? heightAt; // (the ground as drawn, for the sand lying on it)
   const group = new THREE.Group();
   const kept = [];
   const keep = (o) => { kept.push(o); return o; };
   const std = (opts) => keep(new THREE.MeshStandardMaterial({ roughness: 0.92, ...opts }));
   const contacts = kit.contactShadows(keep(kit.contactTexture()));
   const at = (p, y = 0) => new THREE.Vector3(p.x, heightAt(p.x, p.z) + y, p.z);
+  // What stands on the lake's shore is put in place by a function, so it can move with the lake.
+  const shorePuts = [];
+  const shoreContacts = kit.contactShadows(keep(kit.contactTexture()));
   const add = (o, p, shadow = 0) => {
     group.add(o);
-    if (shadow) contacts.add(p.x, heightAt(p.x, p.z), p.z, shadow);
+    if (!shadow) return o;
+    if (p.shore) shorePuts.push(() => shoreContacts.add(p.x, heightAt(p.x, p.z), p.z, shadow));
+    else contacts.add(p.x, heightAt(p.x, p.z), p.z, shadow);
     return o;
   };
   const shade = (o) => { o.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return o; };
@@ -242,7 +250,7 @@ export function buildHabitats(scene, plan, kit) {
       }
       case 'palm': {
         const t = kit.palm({ height: 4 * p.size, lean: p.turn + Math.PI + 0.4, seed: 600 + Math.round(p.x), trunkMat: kit.palmTrunk, frondMat: kit.palmFrond, frondDepth: kit.palmFrondDepth });
-        t.position.copy(at(p, -0.1));
+        shorePuts.push(() => t.position.copy(at(p, -0.1)));
         add(t, p, 0.8);
         break;
       }
@@ -256,8 +264,10 @@ export function buildHabitats(scene, plan, kit) {
           seat.position.set(x, -0.1, 0);
           boat.add(seat);
         }
-        boat.position.copy(at(p, 0.5));
-        boat.rotation.set(0.1, -p.turn + Math.PI / 2, 0.05);
+        shorePuts.push(() => {
+          boat.position.copy(at(p, 0.5));
+          boat.rotation.set(0.1, -p.turn + Math.PI / 2, 0.05);
+        });
         add(shade(boat), p, 2);
         break;
       }
@@ -277,8 +287,10 @@ export function buildHabitats(scene, plan, kit) {
           }
         }
         // It starts on the shore and runs out over the water, towards the lake's middle.
-        pier.position.set(p.x, lake.level + 0.45, p.z);
-        pier.rotation.y = -p.turn;
+        shorePuts.push(() => {
+          pier.position.set(p.x, lake.level + 0.45, p.z);
+          pier.rotation.y = -p.turn;
+        });
         add(shade(pier), p);
         break;
       }
@@ -310,8 +322,8 @@ export function buildHabitats(scene, plan, kit) {
         const board = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.56, 0.06), [bark, bark, bark, bark, std({ map: tex }), std({ map: tex })]);
         board.position.y = 1.45;
         sign.add(...posts, board);
-        sign.position.copy(at(p));
-        sign.rotation.y = p.turn;
+        const put = () => { sign.position.copy(at(p)); sign.rotation.y = p.turn; };
+        if (p.shore) shorePuts.push(put); else put();
         sign.userData.sign = p.name;
         add(shade(sign), p, 0.5);
         break;
@@ -335,17 +347,27 @@ export function buildHabitats(scene, plan, kit) {
     g.fillStyle = grad;
     g.fillRect(0, 0, w, h);
   }));
-  const R = kit.shoreSand;
-  const sandGeo = new THREE.CircleGeometry(R, 96, 0, Math.PI * 2);
-  sandGeo.rotateX(-Math.PI / 2);
-  const sp = sandGeo.attributes.position;
-  for (let i = 0; i < sp.count; i++) sp.setY(i, Math.max(lake.level - 0.3, heightAt(lake.x + sp.getX(i), lake.z + sp.getZ(i)) + 0.04));
-  sandGeo.computeVertexNormals();
-  const sand = new THREE.Mesh(sandGeo, std({ map: sandTex, alphaMap: fade, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
-  sand.position.set(lake.x, 0, lake.z);
+  const sand = new THREE.Mesh(new THREE.BufferGeometry(), std({ map: sandTex, alphaMap: fade, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }));
   sand.receiveShadow = true;
   sand.renderOrder = 1;
   group.add(sand);
+  /** Everything on the shore, set at `lake`: the props, their shadows, and the sand draped from under the water up the bank. */
+  const layShore = () => {
+    shoreContacts.mesh.count = 0;
+    for (const put of shorePuts) put();
+    shoreContacts.finish();
+    const outer = lake.shore + WATER.bank;
+    const geo = new THREE.RingGeometry(lake.shore * 0.6, outer, 96, 14);
+    geo.rotateX(-Math.PI / 2);
+    const sp = geo.attributes.position;
+    for (let i = 0; i < sp.count; i++) sp.setY(i, groundAt(lake.x + sp.getX(i), lake.z + sp.getZ(i)) + 0.02);
+    geo.computeVertexNormals();
+    sand.geometry.dispose();
+    sand.geometry = geo;
+    sand.position.set(lake.x, 0, lake.z);
+  };
+  layShore();
+  group.add(shoreContacts.mesh);
 
   contacts.finish();
   group.add(contacts.mesh);
@@ -354,6 +376,8 @@ export function buildHabitats(scene, plan, kit) {
   return {
     group,
     treeSwaps,
+    /** The lake is here now ({ x, z, level, shore }): its shore is laid again (after moveShore on the plan). */
+    placeShore(next) { lake = next; layShore(); },
     update(seconds) {
       for (const f of flicker) {
         const k = 0.8 + Math.sin(seconds * 13) * 0.08 + Math.sin(seconds * 7.3) * 0.12;

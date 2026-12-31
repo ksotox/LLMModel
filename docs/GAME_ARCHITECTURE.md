@@ -152,7 +152,7 @@ flowchart LR
 | `sanctuary/paraglider.js` | The paraglider's canopy (cells, lines), inflating, banking and breathing |
 | Riding (`sanctuary.js` `startRide`/`endRide`, `player.js` `FLY`/`stepFlyer`) | The wheel's Ride on a flying Pokémon (`c.rideable`): it grows to 2.4 m (`mount.k`), leaves the wander simulation (`c.ridden`), and flies where steered (throttle, bank, climb, dive, clearance, landing); its animator gets `effort` (`body.js` `creaturePose`: wing beat size, `animate.js`: beat rate); the trainer sits astride (`rig.js` `ride`) |
 | `sanctuary/zoo.js` | `HABITATS` (8: id, types, centre, radius), `habitatFor(card)`, `layoutHabitats`, `stepCreature` (wander, follow, idle, look at the trainer) |
-| `sanctuary/terrain.js` | Pure: the land. `terrainHeight`, `meshHeight` (as drawn), `LAKE`, `LIFT`, `PATHS`, `meadowHills`, `landKeep`. `tests/terrain.test.js` holds recorded heights: changing them moves the ground under saved maps |
+| `sanctuary/terrain.js` | Pure: the land. `terrainHeight`, `meshHeight` (as drawn), `LAKE`, `LIFT`, `PATHS`, `meadowHills`, `landKeep`, `lakeFill` and `WATER_KEEP_OUT` (for `waterEdits.js`). `tests/terrain.test.js` holds recorded heights: changing them moves the ground under saved maps |
 | `sanctuary/habitatPlan.js`, `habitats.js` | `planHabitats` (where props go) and `solidAt` (collision), pure; `buildHabitats` draws the props and signs |
 | `game/gateway.js` | Every call the game makes to the server: roster, battle data, trainers, the map, arenas |
 | `sanctuary/look.js` | Mouse and stick look, with two-stage smoothing; `ease(dt, rate) = 1 - exp(-dt·rate)` (frame-rate independent) |

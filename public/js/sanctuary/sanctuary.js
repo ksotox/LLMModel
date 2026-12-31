@@ -8,7 +8,7 @@
 
 import { clear, h } from './../ui.js';
 import { joystick, readGamepad } from '../battle/controls.js';
-import { addTraversalLedge, planHabitats, solidAt } from './habitatPlan.js';
+import { addTraversalLedge, moveShore, planHabitats, solidAt } from './habitatPlan.js';
 import { buildHabitats } from './habitats.js';
 import { addLook, approach, createLook, ease, stepLook } from './look.js';
 import { buildSkiLift, LIFT_SPEED, seatAt } from './skiLift.js';
@@ -25,8 +25,8 @@ import { trainerState } from './rig.js';
 import { buildTrainer } from './trainer.js';
 import { createPlayer, PARA, startSkyDrop, stepFlyer, stepPlayer } from './player.js';
 import { pickSeat, strongestBone } from './seat.js';
-import { createCreature, HABITATS, layoutHabitats, nearest, stepCreature } from './zoo.js';
-import { inLakeWater, LAKE, landKeep, LIFT, PATH_WIDTH, pathDistance, SHORE_SAND, shoreRadius, terrainHeight } from './terrain.js';
+import { createCreature, HABITATS, layoutHabitats, nearest, settleCreatures, stepCreature } from './zoo.js';
+import { LIFT, PATH_WIDTH, pathDistance } from './terrain.js';
 import { bodyPlan, sizedSpecies } from '../creature/body.js';
 import { bringToLife } from '../creature/life.js';
 import { flameLights } from '../creature/flames.js';
@@ -191,20 +191,20 @@ function start3d(root, cards, world3d) {
   const menu = createSettingsMenu(el, { onChange: (s) => applySettings(s), quality: { get: () => world.quality, set: setLevel } });
   topBar.prepend(menu.button);
   applySettings(settings);
-  const inWater = inLakeWater; // (only the lake: a dry hollow elsewhere is land)
+  const inWater = (x, z) => world.waterAt(x, z) != null; // (the lake and the owner's ponds: a dry hollow elsewhere is land)
   const ground = {
     heightAt: (x, z) => groundHeight(x, z),
-    waterAt: (x, z) => (inWater(x, z) ? LAKE.level : null),
+    waterAt: (x, z) => world.waterAt(x, z),
     radius: WALK_RADIUS,
   };
   // Each habitat's own scenery (habitats.js); you walk round its trees, rocks and ruins.
-  const lake = { x: LAKE.x, z: LAKE.z, level: LAKE.level, shore: shoreRadius() };
+  let { lake } = world; // (where the game puts it: the owner's map may move it, settleWater below)
   const plan = planHabitats({ inWater, lake, onPath: (x, z, room) => pathDistance(x, z) < PATH_WIDTH + room }); // (the dirt paths stay open)
   ground.ledge = addTraversalLedge(plan, groundHeight);
   const walkingPlan = plan.filter((p) => !p.ledge);
   const sway = { value: 0 };
   const habitats = buildHabitats(scene, plan, {
-    THREE, heightAt: groundHeight, lake, dark, leaves: world.leaves, time: sway, shoreSand: SHORE_SAND,
+    THREE, heightAt: groundHeight, groundAt: world.groundAt, lake, dark, leaves: world.leaves, time: sway,
     tree: worldKit.tree, ruins: worldKit.ruins, rockGeometry: worldKit.rockGeometry, noiseTexture: worldKit.noiseTexture,
     palm: stadiumKit.palm, canvasTexture: stadiumKit.canvasTexture, speckle: stadiumKit.speckle, photoWood: (m) => world.photoWood?.(m),
     ...(() => { const m = stadiumKit.palmMaterials({ time: sway, keep: (o) => o }); return { palmTrunk: m.trunkMat, palmFrond: m.frondMat, palmFrondDepth: m.frondDepth }; })(),
@@ -399,10 +399,31 @@ function start3d(root, cards, world3d) {
     },
   });
   // ✎ Edit map (forge.js): the owner's map editor. Everyone's visit draws the saved edits.
-  const forge = createForge({ THREE, el, renderer, scene, camera, world, settings: () => settings, touch, toast: (text) => toast(text), landBase: terrainHeight, landKeep });
+  const forge = createForge({ THREE, el, renderer, scene, camera, world, settings: () => settings, touch, toast: (text) => toast(text), landBase: world.landBase, landKeep: world.landFree, onWater: () => settleWater() });
   let forged = false; // the editor was open last frame
+  let fromReef = false; // (just come up from the Reef: in the lake wherever the saved map has it)
+  let livedBy = lake; // the lake the Pokémon last settled round
+  /**
+   * The owner's map moved the lake or changed some water: the shore's scenery goes with the lake at once.
+   * The trainer and the Pokémon follow when the editor closes (they wait where they are while it's open).
+   */
+  const settleWater = () => {
+    if (world.lake !== lake) {
+      lake = world.lake;
+      moveShore(plan, lake);
+      habitats.placeShore(lake);
+      stops = makeStops();
+    }
+    if (!forge.active) settleLife();
+  };
+  const settleLife = () => {
+    settleCreatures(creatures, livedBy, lake, blockedFor);
+    livedBy = lake;
+    if (fromReef) surface();
+    fromReef = false;
+  };
   topBar.prepend(forge.button);
-  forge.load().catch((err) => console.warn('Sanctuary map edits unavailable (the generated map shows):', err?.message ?? err));
+  forge.load().catch((err) => console.warn('Sanctuary map edits unavailable (the generated map shows):', err?.message ?? err)).finally(() => { fromReef = false; });
   const paused = () => ui.isOpen() || !cardModal.hidden || menu.isOpen() || forge.active;
 
   // ---- input ----
@@ -603,12 +624,13 @@ function start3d(root, cards, world3d) {
   const onDouble = () => { if (!touch) lockPointer(); };
   renderer.domElement.addEventListener('dblclick', onDouble);
   // Keys 1–8 (or the gamepad's Select): go straight to a habitat, beside its sign.
-  const stops = HABITATS.map((hab) => {
+  const makeStops = () => HABITATS.map((hab) => {
     const sign = plan.find((p) => p.kind === 'sign' && p.habitat === hab.id);
     if (!sign) return { name: hab.name, x: 0, z: 4 };
     const d = Math.hypot(sign.x, sign.z) || 1;
     return { name: hab.name, x: sign.x - (sign.x / d) * 2.5, z: sign.z - (sign.z / d) * 2.5 };
   });
+  let stops = makeStops();
   let stop = -1;
   const travel = (i) => {
     const to = stops[i];
@@ -682,11 +704,15 @@ function start3d(root, cards, world3d) {
   const player = createPlayer({ x: 0, z: 4 });
   player.y = ground.heightAt(0, 4);
   // Back from the Reef: come up in the middle of the lake.
+  const surface = () => {
+    Object.assign(player, { x: lake.x, z: lake.z + 2, y: lake.level - 0.7, mode: 'swim' });
+    look.yaw = Math.atan2(lake.x, lake.z);
+  };
   try {
     if (sessionStorage.getItem('pokedex.sanctuarySpawn') === 'lake') {
       sessionStorage.removeItem('pokedex.sanctuarySpawn');
-      Object.assign(player, { x: LAKE.x, z: LAKE.z + 2, y: LAKE.level - 0.7, mode: 'swim' });
-      look.yaw = Math.atan2(LAKE.x, LAKE.z);
+      fromReef = true;
+      surface();
     }
   } catch { /* storage unavailable */ }
   // Sound: wind, birdsong, and water near the lake (after the first click or key).
@@ -743,7 +769,12 @@ function start3d(root, cards, world3d) {
     if (!forge.active && forged) {
       // The ground may have moved under the trainer meanwhile.
       forged = false;
-      if (player.mode === 'walk') prevP.y = player.y = groundHeight(player.x, player.z);
+      if (player.mode === 'walk' || player.mode === 'swim') {
+        player.y = Math.max(groundHeight(player.x, player.z), (world.waterAt(player.x, player.z) ?? -Infinity) - 0.7);
+        player.mode = 'walk'; // (in deep enough water, the next step swims)
+        prevP.y = player.y;
+      }
+      settleLife();
     }
     if (forge.active) {
       forged = true;
@@ -793,7 +824,7 @@ function start3d(root, cards, world3d) {
         }, STEP, ground);
       }
       jumpPressed = false;
-      for (const c of creatures) if (!c.ridden) stepCreature(c, STEP, player, rand, { heightAt: ground.heightAt, blocked: blockedFor, waterLevel: LAKE.level });
+      for (const c of creatures) if (!c.ridden) stepCreature(c, STEP, player, rand, { heightAt: ground.heightAt, blocked: blockedFor, waterAt: world.waterAt });
     }
 
     // Drawn between the last two steps (the simulation runs 60 times a second, the screen may run at
@@ -903,7 +934,7 @@ function start3d(root, cards, world3d) {
     boom = approach(boom, want, dt, 20, 3);
     v.set(P.x + ox * boom, P.y + 1.5 + rideTop + oy * boom, P.z + oz * boom);
     // Kept above the ground and the lake, by an eased lift (no hop over each bump).
-    camLift = approach(camLift, Math.max(0, ground.heightAt(v.x, v.z) + 0.4 - v.y, LAKE.level + 0.3 - v.y), dt, 3, 20);
+    camLift = approach(camLift, Math.max(0, ground.heightAt(v.x, v.z) + 0.4 - v.y, (world.waterAt(v.x, v.z) ?? -Infinity) + 0.3 - v.y), dt, 3, 20);
     v.y += camLift;
     if (snapCamera) { camera.position.copy(v); snapCamera = false; } // (a sky drop: no long swoop up)
     else camera.position.lerp(v, ease(dt, 14)); // the same glide at any frame rate
@@ -997,7 +1028,7 @@ function start3d(root, cards, world3d) {
       pushers.push(Object.assign(pusherPool[pushers.length], { x: c.x, z: c.z, radius: Math.max(0.5, c.plan.radius * 1.6), strength: 1 }));
     }
     world.setGrassPushers?.(pushers);
-    atDive = player.mode === 'swim' && Math.hypot(player.x - LAKE.x, player.z - LAKE.z) < LAKE.r * 0.6;
+    atDive = player.mode === 'swim' && Math.hypot(player.x - lake.x, player.z - lake.z) < lake.shore * 0.55;
     // The page is touched only when something on it changes (each change costs a style pass).
     const key = touch ? 'Tap' : 'E';
     const say = mount ? (player.air && player.y - groundHeight(player.x, player.z) > PARA.drop ? `${key} · Jump off and paraglide 🪂` : `${key} · Get off ${mount.c.card.name}`)
@@ -1008,7 +1039,7 @@ function start3d(root, cards, world3d) {
     const hidePrompt = !say || paused();
     if (prompt.hidden !== hidePrompt) prompt.hidden = hidePrompt;
     if (say && say !== shownPrompt) { prompt.textContent = say; shownPrompt = say; }
-    ambience.update({ nearWater: Math.max(0, 1 - Math.max(0, Math.hypot(player.x - LAKE.x, player.z - LAKE.z) - LAKE.r) / 14) });
+    ambience.update({ nearWater: Math.max(0, 1 - world.shoreGap(player.x, player.z) / 14) });
     ui.updateStamina(player.stamina, player.exhausted);
     if (el.dataset.mode !== player.mode) {
       el.dataset.mode = player.mode;
