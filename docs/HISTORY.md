@@ -1364,4 +1364,4 @@ check the real services with `npm run check:live`.
   (`hdScenery.js`), so it looked slightly different from starting there.
 - Compared in the software renderer: every switch now gives the same ground colour as starting on that level.
 - Tests: `tests/graphicsSwitch.test.js`; the walkthrough checks the photo ground (`sanctuary.photoGround`) after switching up.
-  Screenshots 47 and 49 taken again.
+  Screenshots 47, 49 and 50 taken again.
