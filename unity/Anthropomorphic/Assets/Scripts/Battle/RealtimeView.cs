@@ -33,7 +33,7 @@ namespace Anthropomorphic.Game.Battle
             this.stage = stage;
             twoPlayers = choice.TwoPlayers;
             battle = new RealtimeBattle((yours.Card.Name, yours.Battle.Battle, stage.Bodies[0]), (theirs.Card.Name, theirs.Battle.Battle, stage.Bodies[1]), Rng.Unseeded(),
-                choice.Sky, choice.Arena, !twoPlayers, Difficulty.Of(choice.Level));
+                choice.Falls, choice.Arena, !twoPlayers, Difficulty.Of(choice.Level));
             if (battle.Rules.Wall) stage.Effects.Edge((x, z) => stage.Point(x, 0, z), battle.Zone); // (the floating deck shows its own edge)
             Board.Moves = MovesOf(0, YourKeys);
             if (twoPlayers) Board.Theirs = MovesOf(1, TheirKeys);

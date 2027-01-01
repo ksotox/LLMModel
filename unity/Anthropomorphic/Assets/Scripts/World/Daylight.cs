@@ -56,7 +56,7 @@ namespace Anthropomorphic.Game.World
         /// <summary>In a stadium: its light instead of the Sanctuary's. Null: back to the Sanctuary. `over`: the weather.</summary>
         public void In(ArenaLook look, WeatherLook over)
         {
-            place = look;
+            place = look?.Outdoors == true ? null : look;
             weather = over;
             Light();
         }
@@ -70,6 +70,7 @@ namespace Anthropomorphic.Game.World
         {
             high = Mathf.Clamp01((float)(up - 8) / 40);
             RenderSettings.fogDensity = haze * (1 - 0.6f * high);
+            if (place?.UnderWater == true) Water();
             if (dusk == WantedDusk && night == WantedNight) return;
             dusk = Mathf.MoveTowards(dusk, WantedDusk, dt / 3);
             night = Mathf.MoveTowards(night, WantedNight, dt / 4);
@@ -86,7 +87,8 @@ namespace Anthropomorphic.Game.World
             {
                 Shine(place.Sun, place.TowardsSun);
                 RenderSettings.ambientProbe = Between(place.Above, place.Below);
-                Air(place.Haze, place.HazeDensity);
+                if (place.UnderWater) Water();
+                else Air(place.Haze, place.HazeDensity);
                 Mirror(place.Dusk > 0.5f ? assets.Evening.Reflections : assets.Day.Reflections, place.Mirrored);
                 return;
             }
@@ -103,18 +105,25 @@ namespace Anthropomorphic.Game.World
             Mirror(dusk > 0.5f ? assets.Evening.Reflections : assets.Day.Reflections, SkyReflection * Mathf.Lerp(1, 0.12f, night));
         }
 
+        /// <summary>Under water there is only haze behind things; the sky shader draws just that when the veil is more than whole.</summary>
+        private void Water()
+        {
+            Air(place.Haze, place.HazeDensity);
+            sky.SetVector(Veil, new Vector4(place.Haze.r, place.Haze.g, place.Haze.b, 2));
+        }
+
         private void Shine(Color light, Vector3 from)
         {
             light = Veiled(light, 0.6f) * weather.Light;
             float strength = Mathf.Max(light.r, light.g, light.b, 1e-4f);
-            sun.color = light / strength;
+            sun.color = (light / strength).gamma; // (Unity takes colours as they look on a screen; here they are amounts of light)
             sun.intensity = strength;
             sun.transform.rotation = Quaternion.LookRotation(-from);
         }
 
         private void Air(Color colour, float density)
         {
-            RenderSettings.fogColor = Veiled(colour, 1);
+            RenderSettings.fogColor = Veiled(colour, 1).gamma;
             haze = density * weather.Haze;
             RenderSettings.fogDensity = haze * (1 - 0.6f * high);
         }

@@ -1,9 +1,9 @@
-// The Reef (public/js/reef/reef.js) and swimming in it (sanctuary/player.js, sanctuary/zoo.js): the
+// The Reef (public/js/reef/reefLayout.js) and swimming in it (sanctuary/player.js, sanctuary/zoo.js): the
 // pure parts, run in Node.
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { blockedBy, makeSchool, REEF, reefHeight, reefLayout, stepSchool } from '../public/js/reef/reef.js';
+import { blockedBy, makeSchool, REEF, reefHeight, reefLayout, stepSchool } from '../public/js/reef/reefLayout.js';
 import { createSwimmer, stepSwimmer, SWIM } from '../public/js/sanctuary/player.js';
 import { createCreature, reefResidents, stepDrifter } from '../public/js/sanctuary/zoo.js';
 

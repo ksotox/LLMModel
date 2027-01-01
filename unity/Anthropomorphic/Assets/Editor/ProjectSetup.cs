@@ -20,7 +20,7 @@ namespace Anthropomorphic.Editor
         public const string Made = "Assets/Generated", Pictures = Made + "/Pictures";
         public const string ScenePath = Made + "/Sanctuary.unity";
         private const string PanelPath = Made + "/Panel.asset";
-        private const int Version = 5; // raise it when what is made changes: projects then set themselves up again
+        private const int Version = 7; // raise it when what is made changes: projects then set themselves up again
 
         // Which pictures come from the web game (../../public/assets/realism).
         private static readonly string[] Surfaces = { "grass", "soil", "sand", "rock", "snow", "planks", "bark" };
@@ -284,9 +284,54 @@ namespace Anthropomorphic.Editor
             assets.Flame = Material("Flame", "Assets/Shaders/Flame.shader");
             assets.Crowd = Material("Crowd", "Assets/Shaders/Crowd.shader");
             assets.ModelLooks = ModelLooks();
+            UnderWater(assets);
+            Beach(assets);
             EditorUtility.SetDirty(assets);
             AssetDatabase.SaveAssets();
             return assets;
+        }
+
+        private static void Beach(GameAssets assets)
+        {
+            assets.Sand = Material("Sand", "Assets/Shaders/Beach.shader");
+            assets.Sand.SetTexture("_SandMap", Picture("sand"));
+            assets.Sand.SetTexture("_SandNormal", Picture("sand_Normal"));
+            assets.Sand.SetColor("_Tint", new Color(1.12f, 1.09f, 1.03f));
+            assets.Sea = Material("Sea", "Assets/Shaders/Water.shader");
+            assets.Sea.SetTexture("_Ripples", PictureAt($"{Pictures}/ripples_Normal.png"));
+            assets.Sea.SetColor("_Shallow", new Color(0.16f, 0.74f, 0.70f));
+            assets.Sea.SetColor("_Deep", new Color(0.03f, 0.25f, 0.42f));
+            assets.Sea.SetFloat("_Clear", 3.5f);
+            assets.Sea.SetFloat("_Sea", 1);
+            EditorUtility.SetDirty(assets.Sand);
+            EditorUtility.SetDirty(assets.Sea);
+        }
+
+        private static void UnderWater(GameAssets assets)
+        {
+            Material Of(string name, string picture, string relief, Color tint, float tile, float algae, float nets)
+            {
+                var material = Material(name, "Assets/Shaders/Reef.shader");
+                if (picture != null) material.SetTexture("_BaseMap", Picture(picture));
+                if (relief != null) material.SetTexture("_BumpMap", Picture(relief + "_Normal"));
+                material.SetColor("_BaseColor", tint);
+                material.SetFloat("_Tile", tile);
+                material.SetFloat("_Algae", algae);
+                material.SetFloat("_Nets", nets);
+                EditorUtility.SetDirty(material);
+                return material;
+            }
+            assets.Reef = Of("Reef", null, null, Color.white, 0, 0, 0.6f);
+            assets.Seabed = Of("Seabed", "sand", "sand", new Color(1.02f, 1, 0.94f), 0.3f, 0, 1);
+            assets.Seabed.SetTexture("_RockMap", Picture("stone"));
+            assets.Seabed.SetTexture("_RockBump", Picture("rock_Normal"));
+            assets.Seabed.SetFloat("_Seabed", 1);
+            assets.ReefRock = Of("ReefRock", "stone", "rock", new Color(0.66f, 0.74f, 0.74f), 0.3f, 0.75f, 0.85f);
+            assets.ReefWood = Of("ReefWood", "planks", "planks", new Color(0.85f, 0.78f, 0.68f), 0, 0.3f, 0.7f);
+            assets.ReefSurface = Material("ReefSurface", "Assets/Shaders/ReefSurface.shader");
+            assets.ReefSurface.SetTexture("_Ripples", PictureAt($"{Pictures}/ripples_Normal.png"));
+            EditorUtility.SetDirty(assets.ReefSurface);
+            assets.LightShaft = Material("LightShaft", "Assets/Shaders/LightShaft.shader");
         }
 
         /// <summary>

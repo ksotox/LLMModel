@@ -185,7 +185,8 @@ flowchart LR
 
 | File | Owns |
 | --- | --- |
-| `reef/reef.js` | `REEF` {top, radius} and `reefHeight` (seabed). `reefLayout` is pure: kelp, rocks, arches, wreck, whale tail, grotto, creature spots. `blockedBy` is the obstacle test. `stepSchool` drives the fish (boids-lite). `addCaustics` patches a shader. `buildReef` builds the 3D scene, with `setQuality` and `update` |
+| `reef/reefLayout.js` | Pure, and recorded for the Unity game (`reef.json`). `REEF` {top, radius} and `reefHeight` (seabed). `reefLayout`: kelp, rocks, arches, wreck, whale tail, grotto, creature spots. `blockedBy` is the obstacle test. `stepSchool` drives the fish (boids-lite) |
+| `reef/reef.js` | `addCaustics` patches a shader. `buildReef` builds the 3D scene, with `setQuality` and `update` |
 | `sanctuary/reefSanctuary.js` | The Reef page: swimmer, Water-type residents (`reefResidents`, `stepDrifter`), surfacing to the lake, wheel, sound |
 | `sanctuary/player.js` | `stepSwimmer`: 3-D eased velocity, sub-step push-out and slide, surface ceiling, buoyancy, fast-swim stamina |
 | `battle/world.js` | `reefWorld()`: the same reef as a battle arena |

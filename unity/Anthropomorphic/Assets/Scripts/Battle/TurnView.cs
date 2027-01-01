@@ -45,7 +45,7 @@ namespace Anthropomorphic.Game.Battle
         {
             this.stage = stage;
             this.choice = choice;
-            battle = new TurnBattle(new Fighter(yours.Card.Name, yours.Battle.Battle), new Fighter(theirs.Card.Name, theirs.Battle.Battle), Rng.Unseeded(), choice.Sky);
+            battle = new TurnBattle(new Fighter(yours.Card.Name, yours.Battle.Battle), new Fighter(theirs.Card.Name, theirs.Battle.Battle), Rng.Unseeded(), choice.Falls);
             for (int i = 0; i < 2; i++)
             {
                 var side = Board.Sides[i];

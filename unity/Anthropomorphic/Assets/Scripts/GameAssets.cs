@@ -36,6 +36,12 @@ namespace Anthropomorphic.Game
         public Material Ground, Water, Grass, Stone, RedRock, Basalt, Bark, Planks, Paint, PalmTrunk, Frond, Stem, Cap, Glow, Sparks, Hearts, Dust, Card, Lettering, Eyelid, Flame, Crowd;
         public ComputeShader GrassGrowth;
 
+        /// <summary>The Reef: plain (it takes its colour from its points), its ground, rock, wood, surface and shafts of light.</summary>
+        public Material Reef, Seabed, ReefRock, ReefWood, ReefSurface, LightShaft;
+
+        /// <summary>The Tropical Beach.</summary>
+        public Material Sand, Sea;
+
         /// <summary>Not drawn with: they keep the models' shaders in a built game.</summary>
         public Material[] ModelLooks = Array.Empty<Material>();
         public NatureModel[] Nature = Array.Empty<NatureModel>();

@@ -79,7 +79,7 @@ namespace Anthropomorphic.Game.Battle
                 shot = spare.Count > 0 ? spare.Pop() : MakeShot();
                 shot.SetActive(true);
                 Tint(shot.GetComponent<MeshRenderer>(), Of(type) * 5);
-                shot.GetComponentInChildren<Light>().color = Of(type);
+                shot.GetComponentInChildren<Light>().color = Of(type).gamma;
                 shots[id] = shot;
             }
             shot.transform.position = at;
@@ -196,7 +196,7 @@ namespace Anthropomorphic.Game.Battle
         public void Flash(Vector3 at, string type, float strength)
         {
             flash.transform.position = at + Vector3.up * 0.4f;
-            flash.color = Of(type);
+            flash.color = Of(type).gamma;
             flashes = Mathf.Max(flashes, strength);
         }
 
@@ -282,7 +282,9 @@ namespace Anthropomorphic.Game.Battle
             var size = system.sizeOverLifetime;
             size.enabled = true;
             size.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.EaseInOut(0, 1, 1, 0));
-            system.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
+            var renderer = system.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.applyActiveColorSpace = false; // (the colours here are amounts of light already)
             system.Play();
             return system;
         }
@@ -290,7 +292,7 @@ namespace Anthropomorphic.Game.Battle
         private static void Tint(Renderer renderer, Color colour)
         {
             var block = new MaterialPropertyBlock();
-            block.SetColor(BaseColour, colour);
+            block.SetColor(BaseColour, colour.gamma);
             renderer.SetPropertyBlock(block);
         }
 

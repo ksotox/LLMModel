@@ -13,6 +13,7 @@ const JS = fileURLToPath(new URL('../public/js/', import.meta.url));
 const RULES = [
   'battle/engine.js', 'battle/realtime.js', 'battle/arenaPieces.js',
   'creature/body.js', 'creature/bones.js', 'game/routes.js', 'game/session.js', 'game/speedTest.js', 'game/frameStats.js', 'game/mouse.js',
+  'reef/reefLayout.js',
   'sanctuary/habitatPlan.js', 'sanctuary/landEdits.js', 'sanctuary/landShape.js', 'sanctuary/liftLine.js', 'sanctuary/look.js',
   'sanctuary/mapEdits.js', 'sanctuary/natureLayout.js', 'sanctuary/paths.js', 'sanctuary/player.js',
   'sanctuary/rig.js', 'sanctuary/seat.js', 'sanctuary/speedCheck.js', 'sanctuary/terrain.js', 'sanctuary/waterEdits.js', 'sanctuary/worldPlan.js', 'sanctuary/zoo.js',

@@ -9,7 +9,7 @@ Shader "Sanctuary/Sky"
         _Night ("Night's share", Range(0, 1)) = 0
         _Moon ("Towards the moon", Vector) = (0.4, 0.6, 0.6, 0)
         _Exposure ("Brightness", Float) = 0.9
-        _Veil ("The weather's colour; a: how much", Vector) = (1, 1, 1, 0)
+        _Veil ("The weather's colour; a: how much (over 1: nothing else)", Vector) = (1, 1, 1, 0)
     }
     SubShader
     {
@@ -78,6 +78,7 @@ Shader "Sanctuary/Sky"
 
             half4 SkyFragment(Varyings i) : SV_Target
             {
+                if (_Veil.a > 1) return half4(_Veil.rgb, 1);
                 float3 way = normalize(i.way);
                 float2 uv = float2(0.5 - atan2(way.z, way.x) / TWO_PI, 1 - acos(clamp(way.y, -1, 1)) / PI);
                 // (Level 0: the jump in uv at the seam would otherwise pick the smallest copy there.)

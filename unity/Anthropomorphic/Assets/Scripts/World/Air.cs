@@ -209,7 +209,7 @@ namespace Anthropomorphic.Game.World
         }
 
         /// <summary>Comes up, glows in `young`, then `old`, and goes out.</summary>
-        private static void Fade(ParticleSystem system, Color young, Color old, float strongest)
+        public static void Fade(ParticleSystem system, Color young, Color old, float strongest)
         {
             var fade = new Gradient();
             fade.SetKeys(new[] { new GradientColorKey(young, 0), new GradientColorKey(old, 1) },

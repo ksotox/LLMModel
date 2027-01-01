@@ -117,6 +117,15 @@ namespace Anthropomorphic.Game.Player
             };
         }
 
+        /// <summary>The same under water: Space up, Ctrl down, Shift faster.</summary>
+        public MoveInput Swim(double yaw)
+        {
+            var input = Walk(yaw);
+            input.Up = (input.JumpHeld ? 1 : 0) - (input.Down ? 1 : 0);
+            input.Fast = input.Sprint;
+            return input;
+        }
+
         /// <summary>As if Space was pressed.</summary>
         public void Jump() => jump = true;
 

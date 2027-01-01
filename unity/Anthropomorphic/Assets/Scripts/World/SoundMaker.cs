@@ -6,7 +6,7 @@ namespace Anthropomorphic.Game.World
     /// Makes the Sanctuary's sounds from numbers, so there are no sound files: wind, water, a fire, birdsong, footsteps. The same recipe as the
     /// web game's meadow (public/js/ambience.js). Plain sums, no Unity: samples from -1 to 1.
     /// </summary>
-    public static class SoundMaker
+    public static partial class SoundMaker
     {
         /// <summary>Soft noise that repeats without a seam, through a band around `hertz`. Two channels, in turns.</summary>
         public static float[] Rushing(int rate, double seconds, double hertz, double width, int seed)
