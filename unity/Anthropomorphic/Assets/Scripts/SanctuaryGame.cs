@@ -1,12 +1,14 @@
 using System;
 using System.Linq;
 using Anthropomorphic.Game.Battle;
+using Anthropomorphic.Game.Check;
 using Anthropomorphic.Game.Creatures;
 using Anthropomorphic.Game.Player;
 using Anthropomorphic.Game.Server;
 using Anthropomorphic.Game.UI;
 using Anthropomorphic.Game.World;
 using Anthropomorphic.Rules;
+using Anthropomorphic.Rules.Movement;
 using Anthropomorphic.Rules.World;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -39,6 +41,9 @@ namespace Anthropomorphic.Game
         private OrbitCamera orbit;
         private Herd herd;
         private BattleView battle;
+        private SpeedFlight flight;
+        private string said;
+        private float saidFor;
         private double owed;
         private bool ready;
 
@@ -146,12 +151,15 @@ namespace Anthropomorphic.Game
             if (!ready) return;
             if (!input.Playing && UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame == true) input.Playing = true;
 
-            if (battle == null) orbit.Turn(input.Look, input.Wheel);
-            if (input.BattlePressed && battle == null) StartBattle();
+            if (input.CheckPressed && battle == null && flight == null) StartCheck();
+            if (input.EscapePressed && flight != null) EndCheck(false);
+            if (battle == null && flight == null) orbit.Turn(input.Look, input.Wheel);
+            if (input.BattlePressed && battle == null && flight == null) StartBattle();
             if (input.ComputerPressed && battle != null) battle.ComputerPlaysBoth = !battle.ComputerPlaysBoth;
             Advance(dt);
             Draw(dt);
             if (battle?.Finished == true) EndBattle();
+            if (flight?.Done == true) EndCheck(true);
             Tell();
         }
 
@@ -163,7 +171,7 @@ namespace Anthropomorphic.Game
             {
                 owed -= StepSeconds;
                 if (battle != null) battle.Step(input, StepSeconds);
-                else walk.Step(input.Walk(orbit.Yaw), StepSeconds);
+                else walk.Step(flight != null ? new MoveInput() : input.Walk(orbit.Yaw), StepSeconds);
                 herd.Step(StepSeconds, walk.Mover.X, walk.Mover.Z);
                 input.Used();
             }
@@ -175,6 +183,7 @@ namespace Anthropomorphic.Game
             walk.Draw(share, dt);
             herd.Draw(share, dt);
             if (battle != null) battle.Draw(share, dt);
+            else if (flight != null) flight.Fly(dt);
             else orbit.Follow(walk.Drawn.x, walk.Drawn.y, walk.Drawn.z, dt);
 
             int count = 0;
@@ -205,14 +214,44 @@ namespace Anthropomorphic.Game
             orbit.Snap();
         }
 
+        /// <summary>F8: the same flight as in the three.js game, with nothing written over it.</summary>
+        private void StartCheck()
+        {
+            flight = new SpeedFlight(view, land);
+            readout.Shown = false;
+            hud.Readout(null);
+            hud.All(false);
+        }
+
+        private void EndCheck(bool finished)
+        {
+            if (finished)
+            {
+                string page = flight.Save(herd.Residents.Count);
+                Say($"Speed check saved: {page}", 12);
+                Application.OpenURL(new Uri(page).AbsoluteUri);
+            }
+            flight = null;
+            hud.All(true);
+            orbit.Snap();
+        }
+
+        private void Say(string text, float seconds)
+        {
+            said = text;
+            saidFor = seconds;
+        }
+
         private void Tell()
         {
+            saidFor -= Time.unscaledDeltaTime;
             if (battle != null) hud.Battle(battle.Battle, battle.News);
             hud.Stamina(battle != null ? 100 : walk.Mover.Stamina);
-            hud.Hint(!input.Playing ? "Click to play"
+            hud.Hint(saidFor > 0 ? said
+                : !input.Playing ? "Click to play"
                 : battle != null ? null
                 : herd.Residents.Count < 2 ? "WASD walk · Shift run · Space jump · Two cards with a 3D model start a battle"
-                : "WASD walk · Shift run · Space jump · B battle · F3 speed");
+                : "WASD walk · Shift run · Space jump · B battle · F3 speed · F8 speed check");
         }
     }
 }

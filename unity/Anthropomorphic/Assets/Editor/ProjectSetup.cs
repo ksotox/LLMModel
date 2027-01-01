@@ -18,7 +18,7 @@ namespace Anthropomorphic.Editor
     public static class ProjectSetup
     {
         public const string Made = "Assets/Generated", Pictures = Made + "/Pictures";
-        private const string ScenePath = Made + "/Sanctuary.unity";
+        public const string ScenePath = Made + "/Sanctuary.unity";
         private const string PanelPath = Made + "/Panel.asset";
         private const int Version = 2; // raise it when what is made changes: projects then set themselves up again
 
@@ -203,9 +203,31 @@ namespace Anthropomorphic.Editor
             assets.Sparks = SaveMaterial(SparkMaterial(), "Sparks");
             NatureMaker.Make(assets, Made);
             assets.SkyLight = sky.Light;
+            assets.ModelLooks = ModelLooks();
             EditorUtility.SetDirty(assets);
             AssetDatabase.SaveAssets();
             return assets;
+        }
+
+        /// <summary>
+        /// One material for each way a Pokémon's model can look. A built game only keeps the shaders something in it uses, and the
+        /// models come from the server while it runs.
+        /// </summary>
+        private static Material[] ModelLooks()
+        {
+            var shader = Load<Shader>("Packages/com.unity.cloud.gltfast/Runtime/Shader/glTF-pbrMetallicRoughness.shadergraph");
+            if (shader == null) throw new InvalidOperationException("glTFast's shader is missing: Window → Package Manager should list glTFast.");
+            string[] extras = { "_EMISSIVE", "_OCCLUSION", "_TEXTURE_TRANSFORM" };
+            var looks = new Material[24];
+            for (int i = 0; i < looks.Length; i++)
+            {
+                var look = new Material(shader);
+                for (int k = 0; k < extras.Length; k++) if ((i >> k & 1) == 1) look.EnableKeyword(extras[k]);
+                if (i / 8 == 1) look.EnableKeyword("_ALPHATEST_ON");
+                if (i / 8 == 2) look.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                looks[i] = SaveMaterial(look, $"Model {i}");
+            }
+            return looks;
         }
 
         private static Material Lit(string name, string picture, string relief, Color tint, float smoothness)
@@ -263,6 +285,7 @@ namespace Anthropomorphic.Editor
             if (saved == null) return Save(material, path);
             saved.shader = material.shader;
             saved.CopyPropertiesFromMaterial(material);
+            saved.shaderKeywords = material.shaderKeywords;
             EditorUtility.SetDirty(saved);
             UnityEngine.Object.DestroyImmediate(material);
             return saved;

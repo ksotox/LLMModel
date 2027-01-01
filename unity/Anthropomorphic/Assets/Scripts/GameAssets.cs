@@ -19,6 +19,9 @@ namespace Anthropomorphic.Game
 
         public Material Ground, Water, Grass, Stone, RedRock, Bark, Planks, Glow, Sparks, Lettering;
         public ComputeShader GrassGrowth;
+
+        /// <summary>Not drawn with: they keep the models' shaders in a built game.</summary>
+        public Material[] ModelLooks = Array.Empty<Material>();
         public NatureModel[] Nature = Array.Empty<NatureModel>();
 
         /// <summary>The sky's light from every side: 9 numbers each for red, green and blue.</summary>

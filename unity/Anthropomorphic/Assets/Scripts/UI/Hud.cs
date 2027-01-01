@@ -13,6 +13,7 @@ namespace Anthropomorphic.Game.UI
         private readonly Label problem, step, news, stamina, hint, readout;
         private readonly TextField address, key;
         private readonly Button play;
+        private readonly VisualElement screen;
         private Label[] moveLabels = Array.Empty<Label>();
 
         /// <summary>Play was pressed, with this address and key.</summary>
@@ -20,6 +21,7 @@ namespace Anthropomorphic.Game.UI
 
         public Hud(VisualElement root)
         {
+            screen = root.Q("screen");
             connect = root.Q("connect");
             loading = root.Q("loading");
             battle = root.Q("battle");
@@ -61,6 +63,9 @@ namespace Anthropomorphic.Game.UI
             Show(connect, false);
             Show(loading, false);
         }
+
+        /// <summary>Everything written over the picture, or none of it (for pictures of the game itself).</summary>
+        public void All(bool shown) => Show(screen, shown);
 
         public void Hint(string text) => Write(hint, text);
 

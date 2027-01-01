@@ -34,16 +34,23 @@ namespace Anthropomorphic.Game.Player
 
         public bool ReadoutPressed { get; private set; }
 
+        /// <summary>F8: the speed check.</summary>
+        public bool CheckPressed { get; private set; }
+
+        public bool EscapePressed { get; private set; }
+
         public void Read()
         {
             var keys = Keyboard.current;
             var mouse = Mouse.current;
             Look = Vector2.zero;
             Wheel = 0;
-            BattlePressed = ComputerPressed = ReadoutPressed = false;
+            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = false;
             if (keys == null) return;
             ReadoutPressed = keys.f3Key.wasPressedThisFrame;
-            if (keys.escapeKey.wasPressedThisFrame) Playing = false;
+            CheckPressed = keys.f8Key.wasPressedThisFrame;
+            EscapePressed = keys.escapeKey.wasPressedThisFrame;
+            if (EscapePressed) Playing = false;
             if (!Playing) return;
             if (mouse != null)
             {
