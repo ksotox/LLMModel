@@ -1416,10 +1416,13 @@ check the real services with `npm run check:live`.
 - New C# rules, each with recordings: who lives where and how they wander (`zoo`), bones for models without any (`skeletons`), the trainer's limbs (`trainer`).
 - Contract 1.1.0: a model with `?pictures=png` (Unity's reader has no WebP; `server/glbPictures.js`), and a habitat's `ring`.
 - Checked without Unity: the game's scripts and URP shaders compile against Unity's published sources, the editor scripts against the signatures there, and the
-  client's own types read a real server's answers. **Not yet seen in Unity itself.**
+  client's own types read a real server's answers.
 - URP 17.7's volumetric fog is switched off by Unity (`VOLUMETRIC_FOG`), so the distance uses ordinary fog.
 - First opening on the owner's PC: the game's code compiled; the set-up script missed a reference to `Unity.RenderPipelines.GPUDriven.Runtime` (Unity keeps
   `GPUResidentDrawerMode` there). Every other package type used was then checked against the assembly it lives in. Unity's warnings about static tables are
   off (`csc.rsp`): they never change, so there is nothing to reset between plays.
 - Second opening: the set-up ran and stopped at a nature picture Unity had not read as a texture. Two likely causes, both fixed: those pictures' `.meta` files
   didn't name an importer, and the set-up could start while Unity was still reading files. A picture that still fails is read once more, then the error says what is known.
+- Third opening: **it runs** (the owner's screenshot, 2027-01-01). What it showed, measured in the picture: everything in shade nearly black, and the ruins
+  brown-black. Unity's ACES curve is harsher than three.js's, so the look uses Neutral with a little more sky light; ruins get pale stone made from the
+  cliff picture; wood is lighter; signs' names are bold and fill the board. Set-up version 2: projects make these again by themselves.

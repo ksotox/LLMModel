@@ -143,7 +143,8 @@ namespace Anthropomorphic.Game.World
                 name.text = p.Name ?? "";
                 name.anchor = TextAnchor.MiddleCenter;
                 name.fontSize = 64;
-                name.characterSize = 0.028f;
+                name.fontStyle = FontStyle.Bold;
+                name.characterSize = Mathf.Min(0.046f, 0.36f / Mathf.Max(1, name.text.Length)); // as big as the board allows
                 name.color = new Color(0.98f, 0.94f, 0.85f);
                 name.font = letters;
                 name.GetComponent<MeshRenderer>().sharedMaterial = assets.Lettering;

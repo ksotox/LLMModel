@@ -63,18 +63,18 @@ namespace Anthropomorphic.Editor
             QualitySettings.SetQualityLevel(level, false);
         }
 
-        /// <summary>The picture's look: film-like tones and a little glow.</summary>
+        /// <summary>The picture's look: soft film-like tones and a little glow. (ACES crushed everything in shade to nearly black.)</summary>
         public static VolumeProfile Look(string folder)
         {
             string path = folder + "/Look.asset";
             AssetDatabase.DeleteAsset(path);
             var look = ProjectSetup.Save(ScriptableObject.CreateInstance<VolumeProfile>(), path);
             var tones = Add<Tonemapping>(look);
-            tones.mode.Override(TonemappingMode.ACES);
+            tones.mode.Override(TonemappingMode.Neutral);
             var colours = Add<ColorAdjustments>(look);
-            colours.postExposure.Override(0.35f);
-            colours.contrast.Override(4);
-            colours.saturation.Override(6);
+            colours.postExposure.Override(0.3f);
+            colours.contrast.Override(8);
+            colours.saturation.Override(10);
             var glow = Add<Bloom>(look);
             glow.threshold.Override(1.1f);
             glow.intensity.Override(0.35f);

@@ -42,7 +42,7 @@ Shader "Sanctuary/Lettering"
 
             half4 LetterFragment(Varyings i) : SV_Target
             {
-                return half4(i.colour.rgb * 0.8, i.colour.a * SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).a);
+                return half4(i.colour.rgb, i.colour.a * SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).a);
             }
             ENDHLSL
         }

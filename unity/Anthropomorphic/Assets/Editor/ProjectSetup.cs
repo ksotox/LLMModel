@@ -20,7 +20,7 @@ namespace Anthropomorphic.Editor
         public const string Made = "Assets/Generated", Pictures = Made + "/Pictures";
         private const string ScenePath = Made + "/Sanctuary.unity";
         private const string PanelPath = Made + "/Panel.asset";
-        private const int Version = 1; // raise it when what is made changes: projects then set themselves up again
+        private const int Version = 2; // raise it when what is made changes: projects then set themselves up again
 
         // Which pictures come from the web game (../../public/assets/realism).
         private static readonly string[] Surfaces = { "grass", "soil", "sand", "rock", "snow", "planks", "bark" };
@@ -87,9 +87,29 @@ namespace Anthropomorphic.Editor
             File.Copy($"{from}/sky-day/sky.hdr", $"{Pictures}/sky.hdr", true);
             File.WriteAllBytes($"{Pictures}/dot.png", SoftDot(64));
             File.WriteAllBytes($"{Pictures}/ripples_Normal.png", Ripples(256));
+            File.WriteAllBytes($"{Pictures}/stone.jpg", PaleStone(File.ReadAllBytes($"{from}/rock/color.jpg")));
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             // (On the first opening Unity may have read these before it knew ImportRules.)
             AssetDatabase.ImportAsset("Assets/Nature", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        /// <summary>The brown cliff rock as pale grey building stone, for ruins and pillars: its cracks and grain, in the web game's colour.</summary>
+        private static byte[] PaleStone(byte[] rock)
+        {
+            var picture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            picture.LoadImage(rock);
+            var pixels = picture.GetPixels();
+            float middle = 0;
+            foreach (var p in pixels) middle += p.grayscale / pixels.Length;
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                float light = Mathf.Clamp01(0.61f + (pixels[i].grayscale - middle) * 0.9f);
+                pixels[i] = new Color(light, light * 0.99f, light * 0.95f);
+            }
+            picture.SetPixels(pixels);
+            byte[] file = picture.EncodeToJPG(92);
+            UnityEngine.Object.DestroyImmediate(picture);
+            return file;
         }
 
         private static byte[] SoftDot(int size)
@@ -174,9 +194,9 @@ namespace Anthropomorphic.Editor
             assets.Grass = Material("Grass", "Assets/Shaders/Grass.shader");
             assets.GrassGrowth = Load<ComputeShader>("Assets/Shaders/Grass.compute");
             assets.Lettering = Material("Lettering", "Assets/Shaders/Lettering.shader");
-            assets.Stone = Lit("Stone", "rock", new Color(0.86f, 0.85f, 0.82f), 0.12f);
-            assets.Bark = Lit("Bark", "bark", Color.white, 0.1f);
-            assets.Planks = Lit("Planks", "planks", new Color(1, 0.9f, 0.78f), 0.22f);
+            assets.Stone = Lit("Stone", "stone", "rock", Color.white, 0.12f);
+            assets.Bark = Lit("Bark", "bark", "bark", new Color(1.5f, 1.4f, 1.3f), 0.1f);
+            assets.Planks = Lit("Planks", "planks", "planks", new Color(1.9f, 1.6f, 1.25f), 0.22f);
             assets.Glow = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             assets.Glow.SetColor("_BaseColor", new Color(4, 1.5f, 0.45f));
             assets.Glow = SaveMaterial(assets.Glow, "Glow");
@@ -188,11 +208,11 @@ namespace Anthropomorphic.Editor
             return assets;
         }
 
-        private static Material Lit(string name, string picture, Color tint, float smoothness)
+        private static Material Lit(string name, string picture, string relief, Color tint, float smoothness)
         {
             var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
             material.SetTexture("_BaseMap", Picture(picture));
-            material.SetTexture("_BumpMap", Picture(picture + "_Normal"));
+            material.SetTexture("_BumpMap", Picture(relief + "_Normal"));
             material.EnableKeyword("_NORMALMAP");
             material.SetColor("_BaseColor", tint);
             material.SetFloat("_Smoothness", smoothness);
