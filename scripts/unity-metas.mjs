@@ -9,6 +9,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PROJECT = fileURLToPath(new URL('../unity/Anthropomorphic/', import.meta.url));
+/** Says that a picture is one; how it is read is up to Assets/Editor/ImportRules.cs. */
+const PICTURE = 'TextureImporter:\n  serializedVersion: 13\n';
 const FOLDERS = ['Assets', 'Packages/com.anthropomorphic.rules'];
 
 /** Every file and folder Unity gives an id to, as paths in the project. (Assets/Generated is made on each PC.) */
@@ -31,7 +33,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const meta = path.join(PROJECT, `${at}.meta`);
     if (fs.existsSync(meta)) continue;
     const guid = crypto.createHash('md5').update(`Anthropomorphic/${at}`).digest('hex');
-    fs.writeFileSync(meta, `fileFormatVersion: 2\nguid: ${guid}\n${folder ? 'folderAsset: yes\n' : ''}`);
+    fs.writeFileSync(meta, `fileFormatVersion: 2\nguid: ${guid}\n${folder ? 'folderAsset: yes\n' : ''}${at.endsWith('.png') ? PICTURE : ''}`);
     console.log(at);
   }
 }

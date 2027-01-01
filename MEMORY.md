@@ -68,7 +68,7 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 - Cross-site mutating `/api` requests are refused (Origin/Sec-Fetch-Site check, `server/app.js`).
 
 ## Current state (2026-12-31)
-- `main` has PRs #1–#65, #67–#73. **Plan: `docs/ROADMAP.md`** (next: G5 Unity check). Why: `docs/adr/`.
+- `main` has PRs #1–#65, #67–#74. **Plan: `docs/ROADMAP.md`** (next: G5 Unity check). Why: `docs/adr/`.
 - **The 3D game moves to Unity 6.7** (`unity/README.md`, ADR 0007): C# rules follow the JS; `scripts/unity-metas.mjs`.
 - **Every update to the owner: % done (step, overall) and time left** (yours, theirs).
 - **Anthropómorphic**, the Windows game (`docs/WINDOWS_GAME.md`): `apps/windows` shows `/game.html` (`game/shell.js`). A new
