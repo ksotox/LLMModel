@@ -51,6 +51,39 @@ namespace Anthropomorphic.Game.World
             light.gameObject.AddComponent<Flicker>();
         }
 
+        /// <summary>A Pokémon's own fire: embers rising from `at`, carried by `on` (a bone), and its glow on what is near. `height`: the Pokémon's.</summary>
+        public static void Embers(GameAssets assets, Transform on, Vector3 at, float height)
+        {
+            var embers = Particles("Embers", assets, on, at, 40);
+            var main = embers.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+            main.startSpeed = height * 0.06f;
+            main.startSize = new ParticleSystem.MinMaxCurve(height * 0.05f, height * 0.11f);
+            Rate(embers, 30);
+            var shape = embers.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = height * 0.03f;
+            var up = embers.velocityOverLifetime;
+            up.enabled = true;
+            up.space = ParticleSystemSimulationSpace.World;
+            up.x = up.z = new ParticleSystem.MinMaxCurve(height * -0.08f, height * 0.08f);
+            up.y = new ParticleSystem.MinMaxCurve(height * 0.35f, height * 0.65f);
+            Fade(embers, new Color(1, 0.55f, 0.12f), new Color(0.75f, 0.06f, 0.01f), 0.55f);
+            var size = embers.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, 1, 1, 0.4f));
+            Begin(embers);
+
+            var light = new GameObject("Its firelight").AddComponent<Light>();
+            light.transform.SetParent(on, false);
+            light.transform.position = at;
+            light.type = LightType.Point;
+            light.color = new Color(1, 0.54f, 0.23f);
+            light.intensity = 1.8f;
+            light.range = Mathf.Max(1.5f, height * 3);
+            light.gameObject.AddComponent<Flicker>();
+        }
+
         /// <summary>Fireflies wandering within `radius` metres.</summary>
         public static ParticleSystem Fireflies(GameAssets assets, Transform parent, Vector3 at, float radius)
         {

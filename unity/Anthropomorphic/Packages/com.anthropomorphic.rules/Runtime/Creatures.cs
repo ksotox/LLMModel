@@ -5,6 +5,8 @@ namespace Anthropomorphic.Rules
     /// <summary>A species' real size and build, as the API gives it (contracts/openapi.yaml, Species).</summary>
     public sealed class Species
     {
+        /// <summary>Its National Pokédex number.</summary>
+        public int DexId;
         public double HeightM;
         public double WeightKg;
         public string Shape = "";

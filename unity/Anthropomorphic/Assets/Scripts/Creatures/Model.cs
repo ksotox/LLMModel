@@ -76,7 +76,8 @@ namespace Anthropomorphic.Game.Creatures
             return bounds;
         }
 
-        private static bool Points(Renderer renderer, List<Vector3> points)
+        /// <summary>A renderer's points as its skeleton stands now, in its own space. False when it has none.</summary>
+        public static bool Points(Renderer renderer, List<Vector3> points)
         {
             points.Clear();
             if (renderer is SkinnedMeshRenderer skinned && skinned.sharedMesh != null)

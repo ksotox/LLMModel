@@ -33,7 +33,7 @@ namespace Anthropomorphic.Game
             public Color Horizon;
         }
 
-        public Material Ground, Water, Grass, Stone, RedRock, Basalt, Bark, Planks, Paint, PalmTrunk, Frond, Stem, Cap, Glow, Sparks, Hearts, Card, Lettering;
+        public Material Ground, Water, Grass, Stone, RedRock, Basalt, Bark, Planks, Paint, PalmTrunk, Frond, Stem, Cap, Glow, Sparks, Hearts, Card, Lettering, Eyelid, Flame;
         public ComputeShader GrassGrowth;
 
         /// <summary>Not drawn with: they keep the models' shaders in a built game.</summary>

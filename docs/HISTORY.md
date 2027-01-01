@@ -1444,3 +1444,4 @@ check the real services with `npm run check:live`.
 - **Day, evening and night** (T; `Daylight`, `Sky.shader`): the sun, the light from every side, the haze and what water mirrors change together in a few seconds.
   At night a moon, stars, crickets and more fireflies; the campfire and the mushrooms light their surroundings. The web game's sunset photograph has
   houses in it (it only takes light from it), so the evening is made from the day's own clouds (`EveningSky`). Drawn in a browser to check it.
+- **Blinking and fire** (`CreatureLife`, `Eyelid.shader`, `Flame.shader`; the names are rules, `Looks`): eyes shut now and then, a Charmander's tail and a Ponyta's mane glow, ripple and throw embers and light.

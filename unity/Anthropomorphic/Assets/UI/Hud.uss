@@ -286,7 +286,9 @@
 
 .picture {
     height: 530px;
-    -unity-background-scale-mode: scale-to-fit;
+    background-size: contain;
+    background-position: center;
+    background-repeat: no-repeat;
 }
 
 .hidden {

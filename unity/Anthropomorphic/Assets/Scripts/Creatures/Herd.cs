@@ -169,6 +169,7 @@ namespace Anthropomorphic.Game.Creatures
             if (creature.Plan.Mode == Gait.Swim) creature.Sink = model.Height * 0.65; // a swimmer shows its back and head above the water
             r.Battle = battle;
             r.Animator = new CreatureAnimator(model, creature.Plan);
+            r.Animator.Life = new CreatureLife(model, species?.DexId ?? 0, assets);
             r.Model = model;
             UnityEngine.Object.Destroy(r.Stand);
             r.Stand = null;

@@ -12,6 +12,8 @@ namespace Anthropomorphic.Game.Creatures
     /// </summary>
     public sealed class CreatureAnimator
     {
+        /// <summary>Its eyes and flames, when it has any.</summary>
+        public CreatureLife Life;
         private readonly BodyPlan plan;
         private readonly Model model;
         private readonly Vector3 restPosition, restScale;
@@ -96,6 +98,7 @@ namespace Anthropomorphic.Game.Creatures
         /// <summary>`speed`: metres a second. `air`: off the ground (a flyer beating its wings).</summary>
         public void Update(float dt, double speed, bool air)
         {
+            Life?.Update(dt);
             clock += dt;
             gesture = Mathf.Max(0, gesture - dt);
             phase = (phase + dt * plan.GaitRate(speed) * Math.PI * 2) % (Math.PI * 200);

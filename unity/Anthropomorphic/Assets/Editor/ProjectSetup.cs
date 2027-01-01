@@ -279,6 +279,8 @@ namespace Anthropomorphic.Editor
             assets.Sky.SetTexture("_Day", photo);
             assets.Sky.SetTexture("_Evening", sunset);
             EditorUtility.SetDirty(assets.Sky);
+            assets.Eyelid = Material("Eyelid", "Assets/Shaders/Eyelid.shader");
+            assets.Flame = Material("Flame", "Assets/Shaders/Flame.shader");
             assets.ModelLooks = ModelLooks();
             EditorUtility.SetDirty(assets);
             AssetDatabase.SaveAssets();
