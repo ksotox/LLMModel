@@ -1450,3 +1450,13 @@ check the real services with `npm run check:live`.
   The Night, Floating and League stadiums are built in code like the web game's (`Stadium`, `Picture`, `Spectators`; `Crowd.shader` makes the crowd jump), far
   from the Sanctuary, with their own light. Weather (`WeatherView`) tints sky, light and haze. Sounds and crowd are made from numbers too.
   Stadiums drawn in a browser to check them; nothing of it seen in Unity yet.
+
+## Phase 87: flying in Unity (G8, first half)
+- **Ski lift, sky drop (G), paraglider, riding**: the rules were there (G4a); now they are drawn and played. New in the rules: `SkiLift`, `LiftRide`, `Saddle`
+  (getting on and off, where a rider sits), the trainer's four poses in the air, warm air over the warm rocks. New recording: `flying.json`.
+- **Hands hold on**: to the brakes, which come down in a turn, or to the Pokémon's back (`ArmReach`). The seat is found on the model's back once and follows the
+  bone under it. The mount grows to carry you, its wings work with the flight, and it drifts down if you let go up high.
+- In the air the camera stands back and swings behind you, the haze thins and the wind rushes.
+- The paraglider leans into a turn. In the web game it leans out of it (`paraglider.js`, `rotation.z = -roll`): not changed there.
+- **Arms that hang still** in a Pokémon's own animation now sway and swing (`ArmSwing`, after `armSwing.js`). The last of G6.
+- Checked without Unity: lift, wing and arms ran against a small copy of Unity's objects and were drawn in a browser; hands 0 mm from the brakes.

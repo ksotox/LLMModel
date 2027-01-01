@@ -18,6 +18,7 @@ namespace Anthropomorphic.Rules.World
         public Prop[] Props = Array.Empty<Prop>();
         public LedgeInfo Ledge;
         public NaturePlan Nature = new NaturePlan();
+        public LiftInfo Lift;
 
         /// <summary>Where you arrive when you travel to a habitat: in front of its sign, on the plaza's side.</summary>
         public (double x, double z) Arrival(Habitat habitat)
@@ -34,6 +35,10 @@ namespace Anthropomorphic.Rules.World
 
     public sealed class HeightsFile { public string Url = ""; public int Bytes; }
 
+    public sealed class LiftInfo { public Spot Base = new Spot(), Top = new Spot(); public double PadRadius; }
+
+    public sealed class Spot { public double X, Y, Z; }
+
     public sealed class Circle { public double X, Z, Radius; }
 
     public sealed class Start { public double X, Z, Facing; }
@@ -44,7 +49,7 @@ namespace Anthropomorphic.Rules.World
 
     public sealed class PathLine { public string Id = ""; public double[][] Points = Array.Empty<double[]>(); }
 
-        public sealed class Prop { public string Kind = "", Habitat = "", Name; public double X, Y, Z, Turn, Size = 1; public double? Radius; }
+    public sealed class Prop { public string Kind = "", Habitat = "", Name; public double X, Y, Z, Turn, Size = 1; public double? Radius; }
 
     public sealed class LedgeInfo { public double X, Z, Width, Depth, Turn, Bottom, Top; }
 
@@ -66,6 +71,7 @@ namespace Anthropomorphic.Rules.World
         public readonly float[] Heights;
         private readonly double half, step;
         private readonly int points;
+        private readonly Habitat warm;
         private readonly Dictionary<(int, int), List<(double x, double z, double r)>> solids = new Dictionary<(int, int), List<(double, double, double)>>();
         private double widest;
 
@@ -82,7 +88,23 @@ namespace Anthropomorphic.Rules.World
             if (world.Ledge is { } l) Ledge = new Ledge(l.X, l.Z, l.Width, l.Depth, l.Top, l.Turn);
             // (The rock you climb onto isn't one you walk round.)
             foreach (var p in world.Props) if (Ledge == null || p.X != Ledge.X || p.Z != Ledge.Z) AddSolid(p.X, p.Z, p.Radius);
+            warm = Array.Find(world.Habitats, h => h.Id == "rocks");
+            if (!(world.Lift is { } way)) return;
+            Lift = new SkiLift((way.Base.X, way.Base.Y, way.Base.Z), (way.Top.X, way.Top.Y, way.Top.Z), HeightAt);
+            for (int i = 1; i < Lift.Heads.Length - 1; i++) AddSolid(Lift.Heads[i].X, Lift.Heads[i].Z, 0.6);
+            foreach (var (x, z) in StationPosts) for (int end = 0; end < 2; end++)
+            {
+                var head = Lift.Rope(end == 0 ? 0 : Lift.Length);
+                double turn = head.Heading + end * Math.PI;
+                AddSolid(head.X + Math.Cos(turn) * x + Math.Sin(turn) * z, head.Z - Math.Sin(turn) * x + Math.Cos(turn) * z, 0.35);
+            }
         }
+
+        /// <summary>A lift station's posts (x, z from its middle; the line leaves it along +z).</summary>
+        public static readonly (double x, double z)[] StationPosts = { (-3.1, -4), (3.1, -4), (-3.1, 2.2), (3.1, 2.2) };
+
+        /// <summary>The ski lift up the mountain, or null.</summary>
+        public SkiLift Lift { get; }
 
         public double Radius => 290;
 
@@ -145,7 +167,8 @@ namespace Anthropomorphic.Rules.World
             return false;
         }
 
-        public double LiftAt(double x, double z) => 0;
+        /// <summary>Warm air rises over the warm rocks: circle in it to climb.</summary>
+        public double LiftAt(double x, double z) => warm == null ? 0 : 1.9 * Math.Max(0, 1 - Maths.Hypot(x - warm.X, z - warm.Z) / 16);
 
         public bool Blocked(double x, double z, Gait mode)
         {

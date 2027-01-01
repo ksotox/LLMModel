@@ -2,7 +2,7 @@ using System;
 
 namespace Anthropomorphic.Rules.Movement
 {
-    public enum MoveMode { Walk, Fall, Glide, Swim, Mantle, Skydive, Paraglide, Ride }
+    public enum MoveMode { Walk, Fall, Glide, Swim, Mantle, Skydive, Paraglide, Ride, Lift }
 
     /// <summary>
     /// What is asked for this step. X, Z: a direction in the world, up to 1 long. Forward, Right: the raw keys (−1…1), for

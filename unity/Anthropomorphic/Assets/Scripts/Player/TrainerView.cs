@@ -28,6 +28,9 @@ namespace Anthropomorphic.Game.Player
         private readonly Dictionary<string, (Quaternion down, int side)> armDown = new Dictionary<string, (Quaternion, int)>();
         private double phase, stride = 2.2, clock;
 
+        /// <summary>The hips above the feet: where a seat goes.</summary>
+        public float SeatHeight { get; private set; } = 0.62f;
+
         private TrainerView(Transform root, Transform body, bool posed)
         {
             Root = root;
@@ -38,6 +41,7 @@ namespace Anthropomorphic.Game.Player
             var rig = new HumanRig(bones.Keys);
             if (!rig.CanWalk) return;
             foreach (string part in Parts) if (rig[part] is { } name) joints[part] = new BoneTurn(bones[name], root);
+            if (joints.TryGetValue("hips", out var hips)) SeatHeight = Mathf.Clamp(root.InverseTransformPoint(hips.Bone.position).y - 0.06f, 0.4f, 1.1f);
             // Arms in a T- or A-pose are brought down to the sides first.
             foreach (string side in new[] { "L", "R" })
             {
@@ -88,14 +92,14 @@ namespace Anthropomorphic.Game.Player
             return new TrainerView(root, body, false);
         }
 
-        /// <summary>`speed`: metres a second.</summary>
-        public void Update(TrainerState state, double speed, float dt)
+        /// <summary>`speed`: metres a second. `bank`: leaning into a turn, −1 to 1.</summary>
+        public void Update(TrainerState state, double speed, float dt, double bank = 0)
         {
             clock += dt;
             double rate = state == TrainerState.Run ? 9 : state == TrainerState.Swim ? 3 : 2.2 + speed * 1.2;
             stride += (rate - stride) * (1 - Math.Exp(-dt * 6)); // eased: no jump in the legs' rhythm when a walk turns into a run
             phase = (phase + dt * stride) % (Math.PI * 200);
-            var p = HumanPose.At(state, phase, Math.Min(1, speed / 4), clock);
+            var p = HumanPose.At(state, phase, Math.Min(1, speed / 4), clock, bank);
             if (joints.Count == 0)
             {
                 body.localPosition = restPosition + Vector3.up * (float)(state == TrainerState.Walk || state == TrainerState.Run ? Math.Abs(Math.Sin(phase)) * 0.06 : 0);
@@ -106,11 +110,11 @@ namespace Anthropomorphic.Game.Player
             // From the hips outwards: each turn follows the ones before it.
             Turn("spine", Axes.AboutX(p.Lean));
             Turn("head", Axes.AboutX(p.Head));
-            Limb("L", p.ArmL, p.ArmOutL, p.ForearmL, p.ThighL, p.KneeL);
-            Limb("R", p.ArmR, p.ArmOutR, p.ForearmR, p.ThighR, p.KneeR);
+            Limb("L", p.ArmL, p.ArmOutL, p.ForearmL, p.ThighL, p.ThighOutL, p.KneeL);
+            Limb("R", p.ArmR, p.ArmOutR, p.ForearmR, p.ThighR, p.ThighOutR, p.KneeR);
         }
 
-        private void Limb(string side, double arm, double outwards, double forearm, double thigh, double knee)
+        private void Limb(string side, double arm, double outwards, double forearm, double thigh, double apart, double knee)
         {
             if (armDown.TryGetValue(side, out var down))
             {
@@ -120,7 +124,21 @@ namespace Anthropomorphic.Game.Player
                 Turn("forearm" + side, Axes.AboutX(-forearm));
             }
             Turn("thigh" + side, Axes.AboutX(-thigh));
+            if (apart != 0 && joints.TryGetValue("thigh" + side, out var leg)) Turn("thigh" + side, Axes.AboutZ(apart * (Math.Abs(leg.Side) > 1e-4 ? Math.Sign(leg.Side) : side == "L" ? 1 : -1)));
             Turn("knee" + side, Axes.AboutX(knee));
+        }
+
+        /// <summary>After Update: the hands on two things in the world.</summary>
+        public void Hold(Vector3 left, Vector3 right)
+        {
+            Reach("L", left);
+            Reach("R", right);
+        }
+
+        private void Reach(string side, Vector3 target)
+        {
+            if (joints.TryGetValue("arm" + side, out var arm) && joints.TryGetValue("forearm" + side, out var forearm) && joints.TryGetValue("hand" + side, out var hand))
+                ArmReach.To(arm.Bone, forearm.Bone, hand.Bone, target, Root.rotation * new Vector3(side == "L" ? -0.4f : 0.4f, -1, -0.3f));
         }
 
         private void Turn(string part, Quaternion turn)

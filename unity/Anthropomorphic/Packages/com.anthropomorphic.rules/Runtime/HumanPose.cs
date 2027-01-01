@@ -5,15 +5,15 @@ using Anthropomorphic.Rules.Movement;
 
 namespace Anthropomorphic.Rules
 {
-    public enum TrainerState { Idle, Walk, Run, Jump, Fall, Glide, Swim, Mantle }
+    public enum TrainerState { Idle, Walk, Run, Jump, Fall, Glide, Swim, Mantle, Sit, Paraglide, Ride, Skydive }
 
     /// <summary>
-    /// A trainer's limbs at one moment, in radians, forward positive; ArmOut: raised sideways. The reference: gait() in
-    /// public/js/sanctuary/rig.js. (Its seated and falling poses come with the ski lift and the flying.)
+    /// A trainer's limbs at one moment, in radians, forward positive; ArmOut, ThighOut: raised sideways. The reference: gait() in
+    /// public/js/sanctuary/rig.js.
     /// </summary>
     public struct HumanPose
     {
-        public double Lean, HipsBob, ThighL, ThighR, KneeL, KneeR, ArmL, ArmR, ForearmL, ForearmR, ArmOutL, ArmOutR, Head;
+        public double Lean, HipsBob, ThighL, ThighR, KneeL, KneeR, ArmL, ArmR, ForearmL, ForearmR, ArmOutL, ArmOutR, ThighOutL, ThighOutR, Head;
 
         /// <summary>What the trainer is doing. `before`: the state last time (walking and running have a margin, so they don't flicker).</summary>
         public static TrainerState StateOf(Mover p, TrainerState? before = null)
@@ -23,6 +23,10 @@ namespace Anthropomorphic.Rules
                 case MoveMode.Mantle: return TrainerState.Mantle;
                 case MoveMode.Swim: return TrainerState.Swim;
                 case MoveMode.Glide: return TrainerState.Glide;
+                case MoveMode.Lift: return TrainerState.Sit;
+                case MoveMode.Paraglide: return TrainerState.Paraglide;
+                case MoveMode.Skydive: return TrainerState.Skydive;
+                case MoveMode.Ride: return TrainerState.Ride;
                 case MoveMode.Fall: return p.Vy > 0.5 ? TrainerState.Jump : TrainerState.Fall;
             }
             if (p.Moving > 5.5 || before == TrainerState.Run && p.Moving > 4.4) return TrainerState.Run;
@@ -30,8 +34,8 @@ namespace Anthropomorphic.Rules
             return p.Moving > 0.4 || moved && p.Moving > 0.25 ? TrainerState.Walk : TrainerState.Idle;
         }
 
-        /// <summary>`phase`: radians of the stride. `speed`: 0 to 1 of a full stride. `t`: the clock, for breathing.</summary>
-        public static HumanPose At(TrainerState state, double phase, double speed = 1, double t = 0)
+        /// <summary>`phase`: radians of the stride. `speed`: 0 to 1 of a full stride. `t`: the clock, for breathing. `bank`: leaning into a turn, −1 to 1.</summary>
+        public static HumanPose At(TrainerState state, double phase, double speed = 1, double t = 0, double bank = 0)
         {
             double s = Math.Sin(phase);
             double c = Math.Cos(phase);
@@ -99,6 +103,49 @@ namespace Anthropomorphic.Rules
                     p.ArmOutL = p.ArmOutR = 0.6 + c * 0.5;
                     p.ForearmL = p.ForearmR = 0.3;
                     p.Head = -0.6;
+                    break;
+                case TrainerState.Sit: // on the ski lift's chair, the legs swinging a little
+                    p.Lean = -0.05;
+                    p.ThighL = p.ThighR = 1.45;
+                    p.KneeL = 1.35 + Math.Sin(t * 1.3) * 0.12;
+                    p.KneeR = 1.35 + Math.Sin(t * 1.3 + 1.1) * 0.12;
+                    p.ArmL = p.ArmR = 0.45;
+                    p.ForearmL = p.ForearmR = 0.9;
+                    break;
+                case TrainerState.Paraglide: // in the harness, hands up on the brakes: the inside one is pulled down in a turn
+                    double pull = Maths.Clamp(bank, -1, 1);
+                    p.Lean = -0.1;
+                    p.ThighL = p.ThighR = 1.2;
+                    p.KneeL = p.KneeR = 1;
+                    p.ArmOutL = 2.2 - Math.Max(0, -pull) * 0.7;
+                    p.ArmOutR = 2.2 - Math.Max(0, pull) * 0.7;
+                    p.ArmL = p.ArmR = 0.3;
+                    p.ForearmL = p.ForearmR = 0.5;
+                    p.Head = 0.05;
+                    break;
+                case TrainerState.Ride: // astride a Pokémon, knees gripping, leaning into the turns
+                    double into = Maths.Clamp(bank, -1, 1);
+                    p.Lean = 0.35 + Math.Abs(into) * 0.1;
+                    p.ThighL = p.ThighR = 0.7;
+                    p.ThighOutL = p.ThighOutR = 0.5;
+                    p.KneeL = p.KneeR = 1.25;
+                    p.ArmL = 0.95 - into * 0.15;
+                    p.ArmR = 0.95 + into * 0.15;
+                    p.ArmOutL = p.ArmOutR = 0.25;
+                    p.ForearmL = p.ForearmR = 0.7;
+                    p.Head = -0.15;
+                    break;
+                case TrainerState.Skydive: // belly to the wind, which shakes the limbs
+                    double flutter = Math.Sin(t * 9) * 0.04;
+                    p.Lean = 0.1;
+                    p.ThighL = -0.2 + flutter;
+                    p.ThighR = -0.2 - flutter;
+                    p.KneeL = p.KneeR = 1;
+                    p.ArmOutL = 1.35 + bank * 0.25 + flutter;
+                    p.ArmOutR = 1.35 - bank * 0.25 - flutter;
+                    p.ArmL = p.ArmR = -0.35;
+                    p.ForearmL = p.ForearmR = 0.9;
+                    p.Head = -0.5;
                     break;
                 default: // idle: breathing, a slight sway of the arms
                     p.Lean = Math.Sin(t * 1.7) * 0.03;

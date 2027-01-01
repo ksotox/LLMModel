@@ -14,6 +14,8 @@ import { BATTLE_SIZES, battleBody, battleScale, bodyPlan, creaturePose, displayH
 import { createPlayer, createSwimmer, startSkyDrop, stepFlyer, stepPlayer, stepSwimmer } from '../public/js/sanctuary/player.js';
 import { emptyMap } from '../public/js/sanctuary/mapEdits.js';
 import { findRig, gait, trainerState } from '../public/js/sanctuary/rig.js';
+import { pickSeat } from '../public/js/sanctuary/seat.js';
+import { chairAt, liftLine, seatAt } from '../public/js/sanctuary/skiLift.js';
 import { frameStats } from '../public/js/game/frameStats.js';
 import { checkAt, LENGTH, PARTS } from '../public/js/sanctuary/speedCheck.js';
 import { sanctuaryWaters, sanctuaryWorld, waterLevelAt } from '../public/js/sanctuary/worldPlan.js';
@@ -266,7 +268,40 @@ function trainer() {
     const [phase, speed, t] = [r() * 20, r() * 1.2, r() * 30];
     return { state, phase, speed, t, pose: gait(state, phase, speed, t) };
   }));
+  const sky = createRng(43); // (its own numbers: what was recorded before stays as it was)
+  for (const mode of ['lift', 'paraglide', 'skydive', 'ride']) states.push({ mode, moving: sky() * 7, vy: sky() * 4 - 2, state: trainerState({ mode }, prev) });
+  for (const state of ['sit', 'paraglide', 'ride', 'skydive']) {
+    for (let i = 0; i < 5; i++) {
+      const [phase, speed, t, bank] = [sky() * 20, sky() * 1.2, sky() * 30, sky() * 2 - 1];
+      poses.push({ state, phase, speed, t, bank, pose: { thighOutL: 0, thighOutR: 0, ...gait(state, phase, speed, t, bank) } });
+    }
+  }
   return [{ rigs: names.map((bones) => ({ bones, rig: findRig(bones) })), states, poses }];
+}
+
+/** The ski lift's rope over a hill (height: a x + b sin(x / c) + d cos(z / e)), its seats and chairs; and where a rider sits. */
+function flying() {
+  const lifts = [
+    { low: { x: 62, z: 4 }, high: { x: 250, z: -30 }, hill: { a: 0.35, b: 9, c: 21, d: 4, e: 17 } },
+    { low: { x: -10, z: 20 }, high: { x: 15, z: 70 }, hill: { a: -0.1, b: 2, c: 9, d: 7, e: 11 } },
+  ].map(({ low, high, hill }) => {
+    const heightAt = (x, z) => hill.a * x + hill.b * Math.sin(x / hill.c) + hill.d * Math.cos(z / hill.e);
+    const line = liftLine({ ...low, y: heightAt(low.x, low.z) }, { ...high, y: heightAt(high.x, high.z) }, heightAt);
+    const places = Array.from({ length: 24 }, (_, i) => (i / 23) * line.length);
+    return {
+      low, high, hill, length: line.length, heads: line.heads,
+      seats: places.map((s, i) => ({ s, up: i % 2 === 0, at: seatAt(line, s, i % 2 === 0) })),
+      chairs: Array.from({ length: 12 }, (_, i) => ({ u: i * 0.23 - 1, at: chairAt(line, i * 0.23 - 1) })),
+    };
+  });
+  const r = createRng(91);
+  const bones = ['Waist', 'Spine1', 'LWing1', 'Neck', 'Tail2', '', 'Body', 'RArm', 'Hips'];
+  const seats = Array.from({ length: 30 }, () => {
+    const height = 0.5 + r() * 3;
+    const hits = Array.from({ length: Math.floor(r() * 12) }, () => ({ ray: Math.floor(r() * 5), y: r() * height * 1.3, z: (r() - 0.6) * height * 0.5, bone: bones[Math.floor(r() * bones.length)] }));
+    return { height, hits, seat: pickSeat(hits, { height }) };
+  });
+  return [{ lifts, seats }];
 }
 
 /** The speed check's flight, and what lists of frame times say. */
@@ -289,6 +324,7 @@ export const record = () => copy({
   'creatures.json': { about: 'creature/body.js: how big a creature is drawn, how it moves, and its body in a battle.', recordings: creatures() },
   'poses.json': { about: 'creature/body.js creaturePose({ mode }, at.phase, at): the angles of a creature\'s limbs at a moment.', recordings: poses() },
   'trainer.json': { about: 'sanctuary/rig.js: trainerState(player, the state before), gait(state, phase, speed, t) and findRig(bone names).', recordings: trainer() },
+  'flying.json': { about: 'sanctuary/skiLift.js: liftLine, seatAt(line, s, up) and chairAt(line, u) over `hill`; sanctuary/seat.js pickSeat(hits, { height }).', recordings: flying() },
   'zoo.json': { about: 'sanctuary/zoo.js: layoutHabitats() and stepCreature() at 60 steps a second on the land zoo() in scripts/golden.mjs describes; every 120 steps.', recordings: zoo() },
   'speed-check.json': { about: 'sanctuary/speedCheck.js checkAt(t), and game/frameStats.js frameStats(ms): the same flight and sums in both games.', recordings: speedCheck() },
   'skeletons.json': { about: 'creature/bones.js: rigLayout(box, mode, measured) and what ties a point to its bones; sortBones(bones, { flies }).', recordings: skeletons() },

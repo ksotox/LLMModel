@@ -13,7 +13,7 @@ namespace Anthropomorphic.Game.UI
         private readonly Button play;
         private readonly VisualElement screen, wheel, ring, about, picture;
         private readonly Label who, aboutName, aboutText;
-        private readonly Button[] choices = new Button[4];
+        private readonly Button[] choices = new Button[5];
         private Action[] acts = Array.Empty<Action>();
         private VisualElement opened;
 
@@ -88,7 +88,7 @@ namespace Anthropomorphic.Game.UI
         /// <summary>Everything written over the picture, or none of it (for pictures of the game itself).</summary>
         public void All(bool shown) => Show(screen, shown);
 
-        /// <summary>What to do with `name`: up to four choices, from the top clockwise. Picking one closes the wheel, then does it.</summary>
+        /// <summary>What to do with `name`: up to five choices, from the top clockwise. Picking one closes the wheel, then does it.</summary>
         public void Ask(string name, params (string text, Action act)[] what)
         {
             who.text = name;

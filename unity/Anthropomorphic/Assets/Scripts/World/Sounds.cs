@@ -15,7 +15,7 @@ namespace Anthropomorphic.Game.World
         private readonly AudioSource wind, water, crickets, steps;
         private readonly AudioSource[] birds = new AudioSource[3];
         private readonly AudioClip[] songs = new AudioClip[10], dry = new AudioClip[5], wet = new AudioClip[3];
-        private float nextSong = 3, walked;
+        private float nextSong = 3, walked, rush;
         private (double x, double z) was;
 
         public static bool On
@@ -72,8 +72,11 @@ namespace Anthropomorphic.Game.World
             }
             // Gusts: the wind's strength and pitch wander, never in step.
             float t = Time.time;
-            wind.volume = 0.2f + 0.1f * Mathf.Sin(t * 0.314f) + 0.04f * Mathf.Sin(t * 0.81f);
-            wind.pitch = 1 + 0.18f * Mathf.Sin(t * 0.195f);
+            // (And it rushes past when you go fast.)
+            float fast = trainer.Mode == MoveMode.Walk ? 0 : Mathf.Clamp01((float)(Maths.Hypot(trainer.Moving, trainer.Vy) - 6) / 45);
+            rush = Mathf.MoveTowards(rush, fast, dt * 0.8f);
+            wind.volume = rush * 0.6f + 0.2f + 0.1f * Mathf.Sin(t * 0.314f) + 0.04f * Mathf.Sin(t * 0.81f);
+            wind.pitch = 1 + rush * 0.7f + 0.18f * Mathf.Sin(t * 0.195f);
             float near = 0;
             foreach (var w in land.World.Waters) near = Mathf.Max(near, 1 - Mathf.Clamp01((float)(Maths.Hypot(trainer.X - w.X, trainer.Z - w.Z) - w.Radius) / 14));
             water.volume = Mathf.MoveTowards(water.volume, near * 0.32f, dt * 0.5f);

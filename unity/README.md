@@ -36,6 +36,10 @@ You need Unity Hub with **6000.7.1f1** and a Pokédex that is up to date and ope
 | Arrows, K, L, U I O P | A friend on the same PC: move, jump, dodge, attack. Or a gamepad (stick, A, B, shoulder buttons) |
 | C | The computer plays both sides |
 | T | Day, evening, night |
+| G | Sky drop: fall from high up; Space opens the paraglider |
+| E at a lift station | Ride the ski lift; Space jumps off into the paraglider |
+| E → Ride | On a flying Pokémon: Space takes off and climbs, Ctrl dives, X lands, W and S faster and slower, E gets off |
+| Under the paraglider | A, D turn; W faster, S slower; Ctrl descend, X land |
 | M | Sound on or off |
 | F3 | Frames a second, and what the graphics card and processor need |
 | F8 | Speed check (below); Esc stops it |

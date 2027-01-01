@@ -1,5 +1,6 @@
 using System;
 using Anthropomorphic.Rules;
+using Anthropomorphic.Rules.Movement;
 using Anthropomorphic.Rules.World;
 using UnityEngine;
 
@@ -10,8 +11,8 @@ namespace Anthropomorphic.Game.Player
     {
         private readonly Camera camera;
         private readonly Land land;
-        private float pitch = 0.32f, distance = 6.5f, boom = 1, lift;
-        private bool snap = true;
+        private float pitch = 0.32f, distance = 6.5f, boom = 1, lift, back, down;
+        private bool snap = true, turned;
 
         /// <summary>Radians; the camera stands this way from the trainer.</summary>
         public double Yaw { get; set; }
@@ -27,17 +28,29 @@ namespace Anthropomorphic.Game.Player
 
         public void Turn(Vector2 look, float wheel)
         {
+            turned = look.sqrMagnitude > 1e-7f;
             Yaw += look.x;
             pitch = Mathf.Clamp(pitch + look.y, -0.35f, 1.3f);
             distance = Mathf.Clamp(distance - wheel * 0.8f, 3, 14);
         }
 
-        /// <summary>`x, y, z`: the trainer's feet, in the contract's axes.</summary>
-        public void Follow(double x, double y, double z, float dt)
+        /// <summary>
+        /// Behind the trainer. In the air it stands further back, and while you don't look round it swings behind the way you are going; in a
+        /// sky drop it looks down past you.
+        /// </summary>
+        public void Follow(Walk walk, float dt)
         {
-            double flat = Math.Cos(pitch) * distance;
+            var (x, y, z) = walk.Drawn;
+            y += walk.SitsUp;
+            bool air = walk.InTheAir;
+            back = Eased(back, air ? 1 : 0, dt, 1.5f);
+            down = Eased(down, walk.Mover.Mode == MoveMode.Skydive ? 0.75f : 0, dt, 2);
+            if (air && !turned) Yaw += Maths.Turn(Yaw, walk.Facing + Math.PI) * (1 - Math.Exp(-dt * 1.1));
+            float reach = distance * (1 + back * 0.8f) + walk.SitsUp * 1.3f;
+            float from = Mathf.Max(pitch, down);
+            double flat = Math.Cos(from) * reach;
             double ox = Math.Sin(Yaw) * flat;
-            double oy = Math.Sin(pitch) * distance;
+            double oy = Math.Sin(from) * reach;
             double oz = Math.Cos(Yaw) * flat;
             // In fast and out slowly, so passing trees never make the view jump in and out.
             float want = 1;
@@ -56,9 +69,9 @@ namespace Anthropomorphic.Game.Player
             float up = (float)Math.Max(0, lowest - cy);
             lift = Eased(lift, up, dt, up > lift ? 20 : 3);
             var at = Axes.Point(cx, Math.Max(cy + lift, lowest - 0.15), cz);
-            var from = camera.transform;
-            from.position = snap ? at : Vector3.Lerp(from.position, at, 1 - Mathf.Exp(-dt * 14));
-            from.LookAt(Axes.Point(x, y + 1.4, z));
+            var eye = camera.transform;
+            eye.position = snap ? at : Vector3.Lerp(eye.position, at, 1 - Mathf.Exp(-dt * 14));
+            eye.LookAt(Axes.Point(x, y + 1.4, z));
             snap = false;
         }
 

@@ -18,7 +18,7 @@ namespace Anthropomorphic.Game.World
         private readonly GameAssets assets;
         private readonly Light sun;
         private readonly Material sky;
-        private float dusk, night;
+        private float dusk, night, haze, high;
         private ArenaLook place;
         private WeatherLook weather = WeatherLook.None;
 
@@ -65,8 +65,11 @@ namespace Anthropomorphic.Game.World
 
         private float WantedNight => Now == TimeOfDay.Night ? 1 : 0;
 
-        public void Update(float dt)
+        /// <summary>`up`: how high you are. From high up the haze is thinner, so the view opens out.</summary>
+        public void Update(float dt, double up)
         {
+            high = Mathf.Clamp01((float)(up - 8) / 40);
+            RenderSettings.fogDensity = haze * (1 - 0.6f * high);
             if (dusk == WantedDusk && night == WantedNight) return;
             dusk = Mathf.MoveTowards(dusk, WantedDusk, dt / 3);
             night = Mathf.MoveTowards(night, WantedNight, dt / 4);
@@ -109,10 +112,11 @@ namespace Anthropomorphic.Game.World
             sun.transform.rotation = Quaternion.LookRotation(-from);
         }
 
-        private void Air(Color haze, float density)
+        private void Air(Color colour, float density)
         {
-            RenderSettings.fogColor = Veiled(haze, 1);
-            RenderSettings.fogDensity = density * weather.Haze;
+            RenderSettings.fogColor = Veiled(colour, 1);
+            haze = density * weather.Haze;
+            RenderSettings.fogDensity = haze * (1 - 0.6f * high);
         }
 
         /// <summary>A colour with the weather's over it, as bright as before.</summary>

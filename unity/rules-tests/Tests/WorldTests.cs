@@ -81,7 +81,7 @@ public class WorldTests
         foreach (var want in r.GetProperty("poses").EnumerateArray())
         {
             var state = Enum.Parse<TrainerState>(want.GetProperty("state").GetString()!, true);
-            Recording.Same(HumanPose.At(state, want.Number("phase"), want.Number("speed"), want.Number("t")), want.GetProperty("pose"), $"{state}");
+            Recording.Same(HumanPose.At(state, want.Number("phase"), want.Number("speed"), want.Number("t"), want.Number("bank")), want.GetProperty("pose"), $"{state}");
         }
     }
 
