@@ -174,13 +174,14 @@ namespace Anthropomorphic.Game
                 Sounds.On = !Sounds.On;
                 Say(Sounds.On ? "Sound on" : "Sound off", 2);
             }
+            bool free = !hud.MenuOpen && battle == null && flight == null; // (as it was before this frame's keys: one press does one thing)
             if (hud.MenuOpen) Menu();
             else if (!input.Playing && UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame == true) input.Playing = true;
 
-            if (input.CheckPressed && battle == null && flight == null) StartCheck();
+            if (free && input.CheckPressed) StartCheck();
             if (input.EscapePressed && flight != null) EndCheck(false);
             if (battle == null && flight == null) orbit.Turn(input.Look, input.Wheel);
-            if (input.Playing && battle == null && flight == null)
+            if (free && input.Playing && flight == null)
             {
                 if (input.ActPressed && near != null) OpenWheel(near);
                 else if (input.BattlePressed) StartBattle(herd.NearestReady(walk.Mover.X, walk.Mover.Z));
