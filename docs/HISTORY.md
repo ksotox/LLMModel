@@ -1418,3 +1418,6 @@ check the real services with `npm run check:live`.
 - Checked without Unity: the game's scripts and URP shaders compile against Unity's published sources, the editor scripts against the signatures there, and the
   client's own types read a real server's answers. **Not yet seen in Unity itself.**
 - URP 17.7's volumetric fog is switched off by Unity (`VOLUMETRIC_FOG`), so the distance uses ordinary fog.
+- First opening on the owner's PC: the game's code compiled; the set-up script missed a reference to `Unity.RenderPipelines.GPUDriven.Runtime` (Unity keeps
+  `GPUResidentDrawerMode` there). Every other package type used was then checked against the assembly it lives in. Unity's warnings about static tables are
+  off (`csc.rsp`): they never change, so there is nothing to reset between plays.

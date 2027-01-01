@@ -73,6 +73,7 @@ namespace Anthropomorphic.Editor
             string from = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../public/assets/realism"));
             if (!Directory.Exists(from)) throw new DirectoryNotFoundException($"{from} is missing. Run the download line from unity/README.md again: it brings the pictures too.");
             Directory.CreateDirectory(Pictures);
+            Directory.CreateDirectory(Made + "/Materials"); // (before the Refresh below, so Unity knows the folder)
             foreach (string surface in Surfaces)
             {
                 File.Copy($"{from}/{surface}/color.jpg", $"{Pictures}/{surface}.jpg", true);
@@ -217,7 +218,6 @@ namespace Anthropomorphic.Editor
         /// <summary>Saves a material, keeping the file (and so every reference to it) when there is one already.</summary>
         public static Material SaveMaterial(Material material, string name)
         {
-            Directory.CreateDirectory(Made + "/Materials");
             string path = $"{Made}/Materials/{name}.mat";
             var saved = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (saved == null) return Save(material, path);
