@@ -20,7 +20,7 @@ namespace Anthropomorphic.Editor
         public const string Made = "Assets/Generated", Pictures = Made + "/Pictures";
         public const string ScenePath = Made + "/Sanctuary.unity";
         private const string PanelPath = Made + "/Panel.asset";
-        private const int Version = 4; // raise it when what is made changes: projects then set themselves up again
+        private const int Version = 5; // raise it when what is made changes: projects then set themselves up again
 
         // Which pictures come from the web game (../../public/assets/realism).
         private static readonly string[] Surfaces = { "grass", "soil", "sand", "rock", "snow", "planks", "bark" };
@@ -269,6 +269,7 @@ namespace Anthropomorphic.Editor
             assets.Glow = SaveMaterial(assets.Glow, "Glow");
             assets.Sparks = SaveMaterial(SparkMaterial("dot", BlendMode.One, 3), "Sparks");
             assets.Hearts = SaveMaterial(SparkMaterial("heart", BlendMode.OneMinusSrcAlpha, 1.3f), "Hearts");
+            assets.Dust = SaveMaterial(SparkMaterial("dot", BlendMode.OneMinusSrcAlpha, 1), "Dust");
             assets.Card = Plain("Card", Color.white, Color.black);
             assets.Card.SetFloat("_Cull", 0);
             EditorUtility.SetDirty(assets.Card);
@@ -281,6 +282,7 @@ namespace Anthropomorphic.Editor
             EditorUtility.SetDirty(assets.Sky);
             assets.Eyelid = Material("Eyelid", "Assets/Shaders/Eyelid.shader");
             assets.Flame = Material("Flame", "Assets/Shaders/Flame.shader");
+            assets.Crowd = Material("Crowd", "Assets/Shaders/Crowd.shader");
             assets.ModelLooks = ModelLooks();
             EditorUtility.SetDirty(assets);
             AssetDatabase.SaveAssets();

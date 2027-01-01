@@ -62,8 +62,14 @@ namespace Anthropomorphic.Game.World
         }
 
         /// <summary>`dark`: 0 by day, 1 at night, when the birds sleep and the crickets sing.</summary>
-        public void Update(Mover trainer, float dark, float dt)
+        /// <param name="away">In a stadium: none of the Sanctuary is heard.</param>
+        public void Update(Mover trainer, float dark, bool away, float dt)
         {
+            if (away)
+            {
+                wind.volume = water.volume = crickets.volume = 0;
+                return;
+            }
             // Gusts: the wind's strength and pitch wander, never in step.
             float t = Time.time;
             wind.volume = 0.2f + 0.1f * Mathf.Sin(t * 0.314f) + 0.04f * Mathf.Sin(t * 0.81f);
@@ -121,25 +127,32 @@ namespace Anthropomorphic.Game.World
 
         private AudioSource Source(string name, Vector3 at, bool there)
         {
-            var source = new GameObject(name).AddComponent<AudioSource>();
-            source.transform.SetParent(root, false);
+            var source = Source(name, root);
             source.transform.position = at;
-            source.playOnAwake = false;
             source.spatialBlend = there ? 1 : 0;
+            return source;
+        }
+
+        /// <summary>Something that can sound, everywhere at once.</summary>
+        public static AudioSource Source(string name, Transform parent)
+        {
+            var source = new GameObject(name).AddComponent<AudioSource>();
+            source.transform.SetParent(parent, false);
+            source.playOnAwake = false;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 1.5f;
             source.dopplerLevel = 0;
             return source;
         }
 
-        private static void Loop(AudioSource source, AudioClip clip)
+        public static void Loop(AudioSource source, AudioClip clip)
         {
             source.clip = clip;
             source.loop = true;
             source.Play();
         }
 
-        private static AudioClip Clip(string name, float[] sound, int channels, int rate)
+        public static AudioClip Clip(string name, float[] sound, int channels, int rate)
         {
             var clip = AudioClip.Create(name, sound.Length / channels, channels, rate, false);
             clip.SetData(sound, 0);

@@ -31,8 +31,9 @@ You need Unity Hub with **6000.7.1f1** and a Pokédex that is up to date and ope
 | Shift, Space | Run (in a battle: dodge), jump |
 | E | What to do with the Pokémon beside you: follow me, pet, card, battle (mouse, WASD or 1–4; E or Esc closes) |
 | 1–8 | Travel to a habitat |
-| B | Battle, with the Pokémon nearest you |
-| 1–4 or click | In a battle: attack |
+| B | Battle, with the Pokémon nearest you: choose against whom, where, in what weather, in real time or in turns, alone or with a friend |
+| 1–4, Q E F or click | In a battle: attack. In turns: pick with the mouse or 1–9. Esc pauses |
+| Arrows, K, L, U I O P | A friend on the same PC: move, jump, dodge, attack. Or a gamepad (stick, A, B, shoulder buttons) |
 | C | The computer plays both sides |
 | T | Day, evening, night |
 | M | Sound on or off |
@@ -56,7 +57,7 @@ Both use the day's light: in the web game that is the light theme. The Editor co
 ## What is in this first piece
 
 The real land with your map edits, paths, water, trees, grass and habitats, from `/api/v1/game/world/sanctuary`; the trainer; all your
-Pokémon, 24 of them with their models (the nearest first) and the others as their cards; one real-time battle; what the habitats are
+Pokémon, 24 of them with their models (the nearest first) and the others as their cards; both kinds of battle, on the plaza and in three stadiums; what the habitats are
 furnished with (palms, boat, pier, ruins, campfire, glowing mushrooms, fireflies); wind, water, birds and footsteps; day, evening and night.
 Not yet: menus, the editor, flying, the Reef.
 

@@ -9,6 +9,7 @@ Shader "Sanctuary/Sky"
         _Night ("Night's share", Range(0, 1)) = 0
         _Moon ("Towards the moon", Vector) = (0.4, 0.6, 0.6, 0)
         _Exposure ("Brightness", Float) = 0.9
+        _Veil ("The weather's colour; a: how much", Vector) = (1, 1, 1, 0)
     }
     SubShader
     {
@@ -28,6 +29,7 @@ Shader "Sanctuary/Sky"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _Moon;
+                half4 _Veil;
                 half _Dusk;
                 half _Night;
                 half _Exposure;
@@ -96,6 +98,8 @@ Shader "Sanctuary/Sky"
                     night += half3(0.35, 0.42, 0.6) * (pow(saturate(moon), 900) * 0.5 + pow(saturate(moon), 60) * 0.06) * (1 - disc);
                     colour = lerp(colour, night, _Night);
                 }
+                half light = max(colour.r, max(colour.g, colour.b));
+                colour = lerp(colour, _Veil.rgb * min(light, 1.2), _Veil.a);
                 return half4(colour, 1);
             }
             ENDHLSL

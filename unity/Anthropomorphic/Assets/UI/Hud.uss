@@ -114,6 +114,12 @@
 .hp {
     height: 100%;
     background-color: rgb(104, 214, 120);
+    transition-property: width;
+    transition-duration: 0.25s;
+}
+
+.hp.half {
+    background-color: rgb(240, 196, 76);
 }
 
 .hp.low {
@@ -128,7 +134,7 @@
 .news {
     align-self: center;
     margin-top: auto;
-    margin-bottom: 16px;
+    margin-bottom: 12px;
     padding: 8px 20px;
     border-radius: 10px;
     font-size: 22px;
@@ -141,15 +147,184 @@
 }
 
 .move {
-    width: 210px;
-    margin: 0 6px;
-    padding: 10px 14px;
+    width: 250px;
+    margin: 0 6px 8px 6px;
+    padding: 8px 14px 10px 12px;
+    border-width: 0 0 0 5px;
     border-radius: 10px;
-    background-color: rgba(12, 16, 28, 0.72);
+    overflow: hidden;
+    color: rgb(248, 244, 232);
+    -unity-text-align: middle-left;
+    background-color: rgba(12, 16, 28, 0.78);
+    transition-property: background-color;
+    transition-duration: 0.1s;
+}
+
+.move:hover {
+    background-color: rgba(44, 54, 86, 0.95);
 }
 
 .move.resting {
-    opacity: 0.45;
+    opacity: 0.5;
+}
+
+.move-name {
+    font-size: 18px;
+    -unity-font-style: bold;
+}
+
+.move-info {
+    font-size: 14px;
+    white-space: normal;
+    color: rgb(196, 204, 222);
+}
+
+.move-rest {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 4px;
+    background-color: rgb(255, 204, 92);
+}
+
+.line {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.note, .numbers {
+    font-size: 15px;
+    color: rgb(196, 204, 222);
+}
+
+.numbers {
+    margin-top: 4px;
+}
+
+.clock {
+    align-self: flex-start;
+    padding: 6px 16px;
+    border-radius: 10px;
+    font-size: 22px;
+    background-color: rgba(12, 16, 28, 0.62);
+}
+
+.pop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    font-size: 34px;
+    -unity-font-style: bold;
+    color: rgb(255, 255, 255);
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgb(20, 16, 24);
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.pop-weak {
+    font-size: 46px;
+    color: rgb(255, 176, 64);
+}
+
+.pop-small {
+    font-size: 26px;
+    color: rgb(190, 200, 216);
+}
+
+.pop-heal {
+    color: rgb(128, 236, 140);
+}
+
+.pop-energy {
+    font-size: 26px;
+    color: rgb(255, 222, 120);
+}
+
+.pop-miss {
+    font-size: 24px;
+}
+
+.battle-card {
+    width: 860px;
+}
+
+.row {
+    flex-direction: row;
+    margin-top: 10px;
+}
+
+.row-label {
+    width: 110px;
+    padding-top: 9px;
+    color: rgb(196, 204, 222);
+}
+
+.options {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+}
+
+.rivals {
+    max-height: 150px;
+    flex-shrink: 1;
+    flex-grow: 1;
+}
+
+.option {
+    margin: 0 8px 8px 0;
+    padding: 8px 16px;
+    border-width: 2px;
+    border-color: rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    font-size: 17px;
+    color: rgb(228, 232, 242);
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.option:hover {
+    background-color: rgba(255, 255, 255, 0.16);
+}
+
+.option.chosen {
+    border-color: rgb(255, 204, 92);
+    color: rgb(255, 224, 150);
+}
+
+.battle-about {
+    min-height: 48px;
+    margin-bottom: 0;
+}
+
+.play.wide {
+    flex-grow: 1;
+}
+
+.play.second {
+    color: rgb(228, 232, 242);
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.play.second:hover, .play.second:focus {
+    background-color: rgba(255, 255, 255, 0.22);
+}
+
+.result {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 48px;
+    align-items: center;
+}
+
+.result-card {
+    background-color: rgba(28, 34, 54, 0.92);
+}
+
+.outcome {
+    font-size: 28px;
+    white-space: normal;
 }
 
 .stamina {

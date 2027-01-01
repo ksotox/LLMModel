@@ -1,3 +1,4 @@
+using Anthropomorphic.Game.Battle.Arenas;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -9,8 +10,8 @@ namespace Anthropomorphic.Game.World
     public sealed class Daylight
     {
         private const string Setting = "time";
-        private const float SkyReflection = 0.8f, Haze = 0.85f;
-        private static readonly int Dusk = Shader.PropertyToID("_Dusk"), Night = Shader.PropertyToID("_Night"), Moon = Shader.PropertyToID("_Moon");
+        private const float SkyReflection = 0.8f, Haze = 0.85f, HazeDensity = 0.0021f;
+        private static readonly int Dusk = Shader.PropertyToID("_Dusk"), Night = Shader.PropertyToID("_Night"), Veil = Shader.PropertyToID("_Veil"), Moon = Shader.PropertyToID("_Moon");
         private static readonly Color DaySun = new Color(1, 0.94f, 0.85f) * 1.9f, EveningSun = new Color(1, 0.6f, 0.34f) * 1.75f, MoonLight = new Color(0.56f, 0.7f, 1) * 0.5f;
         private static readonly Color AtNight = new Color(0.10f, 0.15f, 0.25f); // how much of the evening's light is left
         private static readonly Vector3 TowardsMoon = new Vector3(0.45f, 0.62f, 0.5f).normalized;
@@ -18,6 +19,8 @@ namespace Anthropomorphic.Game.World
         private readonly Light sun;
         private readonly Material sky;
         private float dusk, night;
+        private ArenaLook place;
+        private WeatherLook weather = WeatherLook.None;
 
         public TimeOfDay Now { get; private set; }
 
@@ -50,6 +53,14 @@ namespace Anthropomorphic.Game.World
             Light();
         }
 
+        /// <summary>In a stadium: its light instead of the Sanctuary's. Null: back to the Sanctuary. `over`: the weather.</summary>
+        public void In(ArenaLook look, WeatherLook over)
+        {
+            place = look;
+            weather = over;
+            Light();
+        }
+
         private float WantedDusk => Now == TimeOfDay.Day ? 0 : 1;
 
         private float WantedNight => Now == TimeOfDay.Night ? 1 : 0;
@@ -64,27 +75,62 @@ namespace Anthropomorphic.Game.World
 
         private void Light()
         {
-            sky.SetFloat(Dusk, dusk);
-            sky.SetFloat(Night, night);
+            sky.SetFloat(Dusk, place?.Dusk ?? dusk);
+            sky.SetFloat(Night, place?.Night ?? night);
+            sky.SetVector(Veil, new Vector4(weather.Veil.r, weather.Veil.g, weather.Veil.b, weather.Strength));
+            RenderSettings.ambientMode = AmbientMode.Custom; // (Unity only takes the light from the sky by itself after a bake)
+            if (place != null)
+            {
+                Shine(place.Sun, place.TowardsSun);
+                RenderSettings.ambientProbe = Between(place.Above, place.Below);
+                Air(place.Haze, place.HazeDensity);
+                Mirror(place.Dusk > 0.5f ? assets.Evening.Reflections : assets.Day.Reflections, place.Mirrored);
+                return;
+            }
 
             // The sun goes out before the moon comes up: there is one light for both.
             bool moon = night > 0.5f;
-            var colour = moon ? MoonLight * (night * 2 - 1) : Color.Lerp(DaySun, EveningSun, dusk) * (1 - night * 2);
-            float strength = Mathf.Max(colour.r, colour.g, colour.b, 1e-4f);
-            sun.color = colour / strength;
-            sun.intensity = strength;
-            sun.transform.rotation = Quaternion.LookRotation(-(moon ? TowardsMoon : Vector3.Slerp(assets.Day.Sun, assets.Evening.Sun, dusk)));
-
-            var left = Color.Lerp(Color.white, AtNight, night);
+            Shine(moon ? MoonLight * (night * 2 - 1) : Color.Lerp(DaySun, EveningSun, dusk) * (1 - night * 2), moon ? TowardsMoon : Vector3.Slerp(assets.Day.Sun, assets.Evening.Sun, dusk));
+            var left = Color.Lerp(Color.white, AtNight, night) * Mathf.Lerp(1, weather.Light, 0.6f);
             var light = new SphericalHarmonicsL2();
             for (int c = 0; c < 3; c++)
                 for (int k = 0; k < 9; k++) light[c, k] = Mathf.Lerp(assets.Day.Light[c * 9 + k], assets.Evening.Light[c * 9 + k], dusk) * left[c];
-            RenderSettings.ambientMode = AmbientMode.Custom; // (Unity only takes the light from the sky by itself after a bake)
             RenderSettings.ambientProbe = light;
-            RenderSettings.fogColor = Color.Lerp(assets.Day.Horizon, assets.Evening.Horizon, dusk) * left * Haze;
-            var mirrored = dusk > 0.5f ? assets.Evening.Reflections : assets.Day.Reflections;
-            if (RenderSettings.customReflectionTexture != mirrored) RenderSettings.customReflectionTexture = mirrored;
-            RenderSettings.reflectionIntensity = SkyReflection * Mathf.Lerp(1, 0.12f, night);
+            Air(Color.Lerp(assets.Day.Horizon, assets.Evening.Horizon, dusk) * left * Haze, HazeDensity);
+            Mirror(dusk > 0.5f ? assets.Evening.Reflections : assets.Day.Reflections, SkyReflection * Mathf.Lerp(1, 0.12f, night));
+        }
+
+        private void Shine(Color light, Vector3 from)
+        {
+            light = Veiled(light, 0.6f) * weather.Light;
+            float strength = Mathf.Max(light.r, light.g, light.b, 1e-4f);
+            sun.color = light / strength;
+            sun.intensity = strength;
+            sun.transform.rotation = Quaternion.LookRotation(-from);
+        }
+
+        private void Air(Color haze, float density)
+        {
+            RenderSettings.fogColor = Veiled(haze, 1);
+            RenderSettings.fogDensity = density * weather.Haze;
+        }
+
+        /// <summary>A colour with the weather's over it, as bright as before.</summary>
+        private Color Veiled(Color colour, float share) => Color.Lerp(colour, weather.Veil * Mathf.Max(colour.r, colour.g, colour.b), weather.Strength * share);
+
+        private static void Mirror(Texture sky, float strength)
+        {
+            if (RenderSettings.customReflectionTexture != sky) RenderSettings.customReflectionTexture = sky;
+            RenderSettings.reflectionIntensity = strength;
+        }
+
+        /// <summary>Light from above and from below, even in between.</summary>
+        private static SphericalHarmonicsL2 Between(Color above, Color below)
+        {
+            var light = new SphericalHarmonicsL2();
+            light.AddAmbientLight((above + below) / 2);
+            for (int c = 0; c < 3; c++) light[c, 1] += (above[c] - below[c]) / 2; // (number 1 follows y)
+            return light;
         }
     }
 }

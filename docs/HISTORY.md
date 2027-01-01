@@ -1445,3 +1445,8 @@ check the real services with `npm run check:live`.
   At night a moon, stars, crickets and more fireflies; the campfire and the mushrooms light their surroundings. The web game's sunset photograph has
   houses in it (it only takes light from it), so the evening is made from the day's own clouds (`EveningSky`). Drawn in a browser to check it.
 - **Blinking and fire** (`CreatureLife`, `Eyelid.shader`, `Flame.shader`; the names are rules, `Looks`): eyes shut now and then, a Charmander's tail and a Ponyta's mane glow, ripple and throw embers and light.
+- **PokéBattles in Unity** (G7): B or the wheel opens a menu (against whom, where, weather, real-time or turn-based, level, computer or a friend).
+  `BattleStage` shows any battle (Pokémon, trainers, effects, camera: behind, from the side, round the winner); `RealtimeView` and `TurnView` run the rules on it.
+  The Night, Floating and League stadiums are built in code like the web game's (`Stadium`, `Picture`, `Spectators`; `Crowd.shader` makes the crowd jump), far
+  from the Sanctuary, with their own light. Weather (`WeatherView`) tints sky, light and haze. Sounds and crowd are made from numbers too.
+  Stadiums drawn in a browser to check them; nothing of it seen in Unity yet.

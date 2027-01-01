@@ -18,16 +18,21 @@
         <ui:VisualElement name="battle" class="battle" picking-mode="Ignore">
             <ui:VisualElement class="fighters" picking-mode="Ignore">
                 <ui:VisualElement class="fighter" picking-mode="Ignore">
-                    <ui:Label name="name0" class="name" />
+                    <ui:VisualElement class="line"><ui:Label name="name0" class="name" /><ui:Label name="note0" class="note" /></ui:VisualElement>
                     <ui:VisualElement class="track"><ui:VisualElement name="hp0" class="hp" /></ui:VisualElement>
-                    <ui:VisualElement class="track thin"><ui:VisualElement name="energy" class="energy" /></ui:VisualElement>
+                    <ui:VisualElement class="track thin"><ui:VisualElement name="energy0" class="energy" /></ui:VisualElement>
+                    <ui:Label name="numbers0" class="numbers" />
                 </ui:VisualElement>
+                <ui:Label name="clock" class="clock" picking-mode="Ignore" />
                 <ui:VisualElement class="fighter theirs" picking-mode="Ignore">
-                    <ui:Label name="name1" class="name" />
+                    <ui:VisualElement class="line"><ui:Label name="name1" class="name" /><ui:Label name="note1" class="note" /></ui:VisualElement>
                     <ui:VisualElement class="track"><ui:VisualElement name="hp1" class="hp" /></ui:VisualElement>
+                    <ui:VisualElement class="track thin"><ui:VisualElement name="energy1" class="energy" /></ui:VisualElement>
+                    <ui:Label name="numbers1" class="numbers" />
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:Label name="news" class="news" picking-mode="Ignore" />
+            <ui:VisualElement name="theirs" class="moves" picking-mode="Ignore" />
             <ui:VisualElement name="moves" class="moves" picking-mode="Ignore" />
         </ui:VisualElement>
         <ui:VisualElement name="wheel" class="wheel" picking-mode="Ignore">
@@ -41,6 +46,23 @@
                 <ui:Label name="aboutText" class="text" />
                 <ui:VisualElement name="aboutPicture" class="picture" />
                 <ui:Button name="aboutClose" text="Close (Esc)" class="play" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="battleMenu" class="about">
+            <ui:VisualElement class="card battle-card">
+                <ui:Label name="battleTitle" class="title" />
+                <ui:VisualElement name="battleRows" />
+                <ui:Label name="battleAbout" class="text battle-about" />
+                <ui:VisualElement class="line">
+                    <ui:Button name="battleStart" text="Battle!" class="play wide" />
+                    <ui:Button name="battleCancel" text="Not now (Esc)" class="play second" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="result" class="result" picking-mode="Ignore">
+            <ui:VisualElement class="card result-card">
+                <ui:Label name="outcome" class="title outcome" />
+                <ui:VisualElement name="answers" />
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:Label name="stamina" class="stamina" picking-mode="Ignore" />

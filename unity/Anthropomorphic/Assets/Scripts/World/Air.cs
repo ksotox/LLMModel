@@ -103,6 +103,24 @@ namespace Anthropomorphic.Game.World
             return flies;
         }
 
+        /// <summary>The soft light round lamps: they stay where they are.</summary>
+        public static void Halos(GameAssets assets, Transform parent, System.Collections.Generic.List<(Vector3 at, float size)> lamps)
+        {
+            var halos = Particles("Halos", assets, parent, parent.position, lamps.Count);
+            var main = halos.main;
+            main.startLifetime = float.PositiveInfinity;
+            main.startSpeed = 0;
+            Rate(halos, 0);
+            Begin(halos);
+            var how = new ParticleSystem.EmitParams { startColor = new Color(0.5f, 0.54f, 0.6f, 1) };
+            foreach (var (at, size) in lamps)
+            {
+                how.position = parent.position + at;
+                how.startSize = size;
+                halos.Emit(how, 1);
+            }
+        }
+
         /// <summary>Hearts that rise over a happy Pokémon; Beat sets some off.</summary>
         public static ParticleSystem Hearts(GameAssets assets, Transform parent)
         {
@@ -152,7 +170,8 @@ namespace Anthropomorphic.Game.World
             return pollen.transform;
         }
 
-        private static ParticleSystem Particles(string name, GameAssets assets, Transform parent, Vector3 at, int most)
+        /// <summary>A particle system to set up; Begin starts it.</summary>
+        public static ParticleSystem Particles(string name, GameAssets assets, Transform parent, Vector3 at, int most)
         {
             var thing = new GameObject(name);
             thing.SetActive(false); // (Begin starts it, once it is set up)
@@ -169,7 +188,7 @@ namespace Anthropomorphic.Game.World
             return system;
         }
 
-        private static void Begin(ParticleSystem system) => system.gameObject.SetActive(true);
+        public static void Begin(ParticleSystem system) => system.gameObject.SetActive(true);
 
         /// <summary>How many come a second.</summary>
         public static void Rate(ParticleSystem system, float each)
@@ -178,7 +197,8 @@ namespace Anthropomorphic.Game.World
             emission.rateOverTime = each;
         }
 
-        private static void Drift(ParticleSystem system, float strength)
+        /// <summary>It wanders off its way a little.</summary>
+        public static void Drift(ParticleSystem system, float strength)
         {
             var noise = system.noise;
             noise.enabled = true;

@@ -9,8 +9,7 @@ namespace Anthropomorphic.Game.Player
     public sealed class PlayerInput
     {
         private const float LookSideways = 0.0025f, LookUp = 0.002f; // radians a mouse count, as in the current game
-        private bool jump, dodge;
-        private int? move;
+        private bool jump;
 
         /// <summary>Radians since the last frame.</summary>
         public Vector2 Look { get; private set; }
@@ -82,13 +81,10 @@ namespace Anthropomorphic.Game.Player
                 var moved = mouse.delta.ReadValue();
                 Look = new Vector2(-moved.x * LookSideways, -moved.y * LookUp);
                 Wheel = Mathf.Clamp(mouse.scroll.ReadValue().y, -1, 1);
-                if (mouse.leftButton.wasPressedThisFrame) move = 0;
             }
             BattlePressed = keys.bKey.wasPressedThisFrame;
             ComputerPressed = keys.cKey.wasPressedThisFrame;
             jump |= keys.spaceKey.wasPressedThisFrame;
-            dodge |= keys.leftShiftKey.wasPressedThisFrame;
-            if (Number < 4) move = Number;
         }
 
         /// <summary>Which way the keys point, in the contract's axes, looking along `yaw`.</summary>
@@ -110,17 +106,7 @@ namespace Anthropomorphic.Game.Player
             return new MoveInput { X = x, Z = z, Jump = jump, JumpHeld = held && keys.spaceKey.isPressed, Sprint = held && keys.leftShiftKey.isPressed };
         }
 
-        public Rules.RealTime.Intent Fight(double yaw)
-        {
-            var (x, z) = Direction(yaw);
-            return new Rules.RealTime.Intent { MoveX = x, MoveZ = z, Jump = jump, Dodge = dodge, Use = move };
-        }
-
         /// <summary>The rules have seen the presses.</summary>
-        public void Used()
-        {
-            jump = dodge = false;
-            move = null;
-        }
+        public void Used() => jump = false;
     }
 }
