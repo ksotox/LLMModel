@@ -20,6 +20,7 @@ namespace Anthropomorphic.Game.Battle.Arenas
         private readonly Material crowd;
         private readonly Action letGo;
         private readonly ReefView reef;
+        private readonly Func<double, double, double> floor; // null: flat
         private readonly List<Light> lamps = new List<Light>();
         private readonly List<(Transform thing, Vector3 at)> afloat = new List<(Transform, Vector3)>();
         private float excited;
@@ -54,6 +55,7 @@ namespace Anthropomorphic.Game.Battle.Arenas
             Look = stadium.Look;
             Dust = stadium.Dust;
             Crowd = stadium.Crowd;
+            floor = stadium.Floor;
             root = new GameObject("Stadium");
             root.transform.SetParent(parent, false);
             root.transform.position = FarAway;
@@ -143,6 +145,18 @@ namespace Anthropomorphic.Game.Battle.Arenas
         /// <summary>From the field (metres from its middle, in the contract's axes; `y` above its floor) to the world.</summary>
         public Vector3 Point(double x, double y, double z) =>
             land != null ? Axes.Point(plaza.X + x, land.HeightAt(plaza.X + x, plaza.Z + z) + y, plaza.Z + z) : FarAway + Axes.Point(x, y, z);
+
+        /// <summary>The height of its ground at a spot of the field, in the frame At and From use.</summary>
+        public double GroundAt(double x, double z) => land != null ? land.HeightAt(plaza.X + x, plaza.Z + z) : floor?.Invoke(x, z) ?? 0;
+
+        /// <summary>A spot of the field at a height of its own (Point: above the ground) in the world, and back.</summary>
+        public Vector3 At(double x, double y, double z) => land != null ? Axes.Point(plaza.X + x, y, plaza.Z + z) : FarAway + Axes.Point(x, y, z);
+
+        public (double x, double y, double z) From(Vector3 world)
+        {
+            var at = land != null ? world : world - FarAway;
+            return land != null ? (Axes.X(at.x) - plaza.X, at.y, at.z - plaza.Z) : (Axes.X(at.x), at.y, at.z);
+        }
 
         /// <summary>The crowd goes wild for a moment.</summary>
         public void Excite(float much) => excited = Mathf.Max(excited, much);

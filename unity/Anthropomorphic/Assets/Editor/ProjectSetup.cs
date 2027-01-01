@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Anthropomorphic.Game;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -20,7 +21,7 @@ namespace Anthropomorphic.Editor
         public const string Made = "Assets/Generated", Pictures = Made + "/Pictures";
         public const string ScenePath = Made + "/Sanctuary.unity";
         private const string PanelPath = Made + "/Panel.asset";
-        private const int Version = 7; // raise it when what is made changes: projects then set themselves up again
+        private const int Version = 8; // raise it when what is made changes: projects then set themselves up again
 
         // Which pictures come from the web game (../../public/assets/realism).
         private static readonly string[] Surfaces = { "grass", "soil", "sand", "rock", "snow", "planks", "bark" };
@@ -215,6 +216,7 @@ namespace Anthropomorphic.Editor
         {
             PlayerSettings.companyName = "ksotox";
             PlayerSettings.productName = "Anthropómorphic";
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { Load<Texture2D>("Assets/UI/Icon.png") }, IconKind.Any); // (Unknown: for every kind of build)
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed; // (the Pokédex on this PC speaks plain http)
             PlayerSettings.enableFrameTimingStats = true; // (the F3 readout)

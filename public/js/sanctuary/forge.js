@@ -25,42 +25,22 @@ import { warmUp } from '../battle/modelLoader.js';
 import { gateway } from '../game/gateway.js';
 import { h } from '../ui.js';
 import { held, keyLabel, mouseTurn } from '../game/settings.js';
-import { MAX_SLOPE, TRUNK } from './natureLayout.js';
 import {
   addItem, applyEdits, blockKey, blockLimit, blockLoad, changeCount, createHistory, deleteItem, emptyMap,
-  groundHit, kindOf, MAP_LIMITS, pickAlongRay, placeable, sinkFor, updateItem,
+  groundHit, kindOf, MAP_LIMITS, PALETTE, pickAlongRay, pieceName, pieceProblem, placeable, sinkFor, updateItem,
 } from './mapEdits.js';
 import {
-  addPath, brush as dab, BRUSHES, changedChunks, chunkBox, deletePath, drawnLine, LAND, landField, lineLength, packLand, steepest,
+  addPath, brush as dab, BRUSHES, changedChunks, chunkBox, dabAmount, deletePath, drawnLine, FIXED_GROUND, LAND, landField, lineLength, lineProblem, packLand, steepest,
 } from './landEdits.js';
 import { MOVE } from './player.js';
 import { addPond, removeWater, sizesOf, updateWater, WATER, watersOf } from './waterEdits.js';
 
-/** The palette, in order: a heading and the manifest roles it shows. */
-export const PALETTE = [
-  ['Trees', ['tree']], ['Autumn trees', ['autumn']], ['Lilac trees', ['lilac']], ['Pines', ['pine']],
-  ['Twisted and dead', ['twisted', 'dead']], ['Bushes', ['bush']], ['Ferns, plants, mushrooms', ['fern', 'plant', 'mushroom']],
-  ['Rocks', ['rock']], ['Stepping stones', ['stone']],
-];
 const SNAPS = [['Off', 0], ['0.5 m', 0.5], ['1 m', 1], ['2 m', 2]];
 const TURN = Math.PI / 12; // 15°
 const FLY = 14; // m/s (×3 with sprint)
 const THUMB = 72;
 const BRUSH_LABELS = { raise: '⛰ Raise', lower: '🕳 Lower', flatten: '▬ Flatten', smooth: '〰 Smooth', original: '↺ Original' };
 const RING = 72; // points round the brush's circle
-
-/** A friendly name for a pack model: 'CommonTree_3_Autumn' → 'Tree 3 (autumn)'. */
-export function pieceName(model) {
-  const m = /^(CommonTree|Pine|TwistedTree|DeadTree)_(\d)(?:_(\w+))?$/.exec(model);
-  if (m) {
-    if (m[1] === 'TwistedTree' || m[1] === 'DeadTree') return m[1] === 'TwistedTree' ? 'Twisted tree' : 'Dead tree'; // (one of each)
-    return `${m[1] === 'Pine' ? 'Pine' : 'Tree'} ${m[2]}${m[3] ? ` (${m[3].toLowerCase()})` : ''}`;
-  }
-  return {
-    Bush_Common: 'Bush', Bush_Common_Flowers: 'Flowering bush', Fern_1: 'Fern', Plant_1_Big: 'Big plant', Mushroom_Common: 'Mushrooms',
-    Rock_Medium_1: 'Rock 1', Rock_Medium_2: 'Rock 2', RockPath_Round_Wide: 'Stepping stone', Pebble_Round_1: 'Pebble',
-  }[model] ?? model.replace(/_/g, ' ');
-}
 
 /** The saved edits and the pack's roles and triangle counts (the map shows unedited if either fails). */
 export async function loadMapEdits() {
@@ -417,16 +397,14 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     if (!baseHeights.has(k)) baseHeights.set(k, landBase(x, z));
     return baseHeights.get(k);
   };
-  const FIXED = 'The ground is fixed here: the plaza, habitats, water and ski lift are there';
   const startStroke = (x, z) => {
-    if (landKeep(x, z) < 0.05) { toast(FIXED); return false; }
+    if (landKeep(x, z) < 0.05) { toast(FIXED_GROUND); return false; }
     stroke = { field: landField(history.current.land), touched: new Set(), target: world.groundAt(x, z) };
     strokeAt(x, z, 0.1); // (so a single click does something)
     return true;
   };
   const strokeAt = (x, z, dt) => {
-    const amount = brushKind === 'raise' || brushKind === 'lower' ? brushSpeed * dt : Math.min(1, brushSpeed * dt * 0.8);
-    const keys = dab(stroke.field, { kind: brushKind, x, z, radius: brushSize, amount, target: stroke.target, baseAt });
+    const keys = dab(stroke.field, { kind: brushKind, x, z, radius: brushSize, amount: dabAmount(brushKind, brushSpeed, dt), target: stroke.target, baseAt });
     if (!keys.size) return;
     for (const k of keys) stroke.touched.add(k);
     // (Only the ground under the brush, not the whole chunks: this runs every frame.)
@@ -453,14 +431,7 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     showHelp();
   };
   /** Why the path can't go on to (x, z), or null. */
-  const pathProblem = (x, z) => {
-    if (Math.hypot(x, z) > store.radius) return 'Outside the map';
-    if (pathPoints.length >= LAND.points) return `A path has at most ${LAND.points} points: finish it and start another`;
-    const line = drawnLine([...pathPoints, [x, z]]);
-    if (line.some(([a, b]) => world.wetAt(a, b))) return 'A path can’t cross water';
-    if (steepest(line, world.groundAt) > MOVE.maxClimb) return 'Too steep to walk: lower or smooth the ground first, or go round';
-    return null;
-  };
+  const pathProblem = (x, z) => lineProblem([...pathPoints, [x, z]], { radius: store.radius, wetAt: world.wetAt, groundAt: world.groundAt, maxClimb: MOVE.maxClimb });
   const addPathPoint = (x, z) => {
     const last = pathPoints.at(-1);
     if (last && Math.hypot(last[0] - x, last[1] - z) < 1) { finishPath(); return false; } // (the last point again: done)
@@ -581,28 +552,12 @@ export function createForge({ THREE, el, renderer, scene, camera, world, setting
     }
   };
 
-  /** Why a piece can't go at (x, z), or null. */
-  const problemAt = (model, x, z, scale, ignore = null) => {
-    const kind = kindOf(model, models);
-    if (Math.hypot(x, z) > store.radius) return store.outside ?? 'Outside the map';
-    const own = store.problem?.(model, x, z, scale);
-    if (own) return own;
-    const trunk = (TRUNK[model] ?? 0) * scale;
-    if (world.natureWet(x, z, trunk)) return 'Not in the water or on the ski lift';
-    if (kind === 'trees' || kind === 'rocks') {
-      const g = world.groundAt;
-      if (Math.hypot(g(x + 1, z) - g(x - 1, z), g(x, z + 1) - g(x, z - 1)) / 2 > MAX_SLOPE) return 'Too steep here';
-      if (trunk && !ignore && world.natureSolid(x, z, trunk)) return 'Too close to a trunk or rock';
-    }
-    if (budget) {
-      if (!ignore && history.current.added.length >= (store.maxPieces ?? Infinity)) return 'No more pieces fit in a battle';
-      return !ignore && totalTriangles(history.current, data.triangles[model] ?? 0) > budget ? 'Too much detail for a battle (more would slow phones down)' : null;
-    }
-    const k = blockKey(x, z);
-    const extra = ignore && blockKey(ignore.x, ignore.z) === k ? 0 : (data.triangles[model] ?? 0);
-    if ((load.get(k) ?? 0) + extra > limit) return 'This area is full (more would slow phones down)';
-    return null;
-  };
+  /** Why a piece can't go at (x, z), or null (`ignore`: the piece itself, when it is being moved). */
+  const problemAt = (model, x, z, scale, ignore = null) => pieceProblem({ model, x, z, scale }, {
+    models, triangles: data.triangles, radius: store.radius, outside: store.outside, own: store.problem,
+    wet: world.natureWet, groundAt: world.groundAt, solid: world.natureSolid,
+    ...(budget ? { budget, maxPieces: store.maxPieces, added: history.current.added } : { load, limit }),
+  }, ignore);
   const snapped = (v) => (snap ? Math.round(v / snap) * snap : v);
   const place = (x, z) => {
     if (!tool) return false;

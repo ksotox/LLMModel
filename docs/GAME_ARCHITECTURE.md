@@ -164,6 +164,7 @@ flowchart LR
 | `sanctuary/sanctuaryUI.js` | The owner's module: the radial wheel (Follow / Pet / Card / Battle), the trainer chooser (`pokedex.trainer`) and the stamina ring |
 | `sanctuary/mapEdits.js` | Pure: the owner's map edits on top of the generated nature (`{ version, removed: [{ model, x, z }], added: [{ id, model, x, z, scale, turn }] }`). `applyEdits` (removals match a generated piece within 0.6 m; heights from the ground), `addItem`/`updateItem`/`deleteItem`, `createHistory` (undo/redo), `blockLoad`/`blockLimit` (triangles per 64 m block, 1.3× the busiest generated one), `groundHit`/`pickAlongRay` |
 | `sanctuary/forge.js` | ✎ Edit map: `loadMapEdits` (every visit draws the saved edits), the fly camera, palette (pictures rendered from the pack), ghost preview, `TransformControls`, snap, undo, save, earlier saves. While open, the Sanctuary's loop calls `forge.frame(dt)` instead of moving the trainer |
+| `sanctuary/mapDesk.js`, `server/mapsApi.js` | Map editing for other clients (`/api/v1/game/maps`): an edit in, the new map and what changed in the world out. Pure; `server/mapWorker.js` runs it on a thread of its own. `forge.js` uses the same rules directly |
 | `server/maps.js` | `/api/maps/sanctuary`: everyone reads, the owner saves (`validSanctuaryMap`: known models, inside 290 m, ≤ 2,000 each); `data/maps/sanctuary.json` + the 20 saves before in `data/maps/history/` |
 
 ### Movement model (shared idea for land and water)

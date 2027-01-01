@@ -13,6 +13,7 @@ namespace Anthropomorphic.Game.Player
     public sealed class BattleKeys
     {
         private const float Dead = 0.22f;
+        private readonly PlayerInput input; // (the player's own keys; the friend's, the moves' and the pads' are fixed)
 
         private sealed class Player
         {
@@ -21,6 +22,8 @@ namespace Anthropomorphic.Game.Player
         }
 
         private readonly Player[] players = { new Player(), new Player() };
+
+        public BattleKeys(PlayerInput input) => this.input = input;
 
         /// <summary>Space or Enter: get on with it.</summary>
         public bool Skip { get; private set; }
@@ -47,8 +50,8 @@ namespace Anthropomorphic.Game.Player
                 Skip |= keys.spaceKey.wasPressedThisFrame || keys.enterKey.wasPressedThisFrame;
                 for (int i = 0; i < 8; i++) if (keys[Key.Digit1 + i].wasPressedThisFrame) Number = i;
                 var (me, other) = (players[0], players[1]);
-                me.Jump |= keys.spaceKey.wasPressedThisFrame;
-                me.Dodge |= keys.leftShiftKey.wasPressedThisFrame;
+                me.Jump |= input.Pressed("jump");
+                me.Dodge |= input.Pressed("run");
                 // (A move held down is used again as soon as it is ready.)
                 me.Use = First(keys.digit1Key, keys.digit2Key, keys.digit3Key, keys.digit4Key) ?? First(keys.qKey, keys.eKey, null, keys.fKey);
                 if (playing && mouse != null) me.Use ??= First(mouse.leftButton, null, mouse.rightButton);
@@ -83,16 +86,16 @@ namespace Anthropomorphic.Game.Player
             double right = 0;
             if (keys != null)
             {
-                double Way(ButtonControl more, ButtonControl less) => (more.isPressed ? 1 : 0) - (less.isPressed ? 1 : 0);
+                double Way(bool more, bool less) => (more ? 1 : 0) - (less ? 1 : 0);
                 if (side == 0)
                 {
-                    forward += Way(keys.wKey, keys.sKey);
-                    right += Way(keys.dKey, keys.aKey);
+                    forward += Way(input.Held("forward", twoPlayers), input.Held("back", twoPlayers));
+                    right += Way(input.Held("right", twoPlayers), input.Held("left", twoPlayers));
                 }
-                if (side == 1 || !twoPlayers)
+                else
                 {
-                    forward += Way(keys.upArrowKey, keys.downArrowKey);
-                    right += Way(keys.rightArrowKey, keys.leftArrowKey);
+                    forward += Way(keys.upArrowKey.isPressed, keys.downArrowKey.isPressed);
+                    right += Way(keys.rightArrowKey.isPressed, keys.leftArrowKey.isPressed);
                 }
             }
             if (PadOf(side, twoPlayers) is { } pad)

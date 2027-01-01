@@ -9,7 +9,7 @@ namespace Anthropomorphic.Game.World
     public sealed class Sounds
     {
         private const string Setting = "sound";
-        private const float Everything = 0.7f, Stride = 1.5f; // metres from one step to the next, walking
+        private const float Stride = 1.5f; // metres from one step to the next, walking
         private readonly Land land;
         private readonly Transform root;
         private readonly AudioSource wind, water, crickets, steps;
@@ -18,20 +18,32 @@ namespace Anthropomorphic.Game.World
         private float nextSong = 3, walked, rush;
         private (double x, double z) was;
 
+        private static float loudness = 0.7f;
+
+        /// <summary>How loud everything is, 0 to 1.</summary>
+        public static float Loudness
+        {
+            get => loudness;
+            set
+            {
+                loudness = value;
+                On = On;
+            }
+        }
+
         public static bool On
         {
             get => PlayerPrefs.GetInt(Setting, 1) == 1;
             set
             {
                 PlayerPrefs.SetInt(Setting, value ? 1 : 0);
-                AudioListener.volume = value ? Everything : 0;
+                AudioListener.volume = value ? loudness : 0;
             }
         }
 
         public Sounds(Land land, Transform parent)
         {
             this.land = land;
-            On = On;
             root = new GameObject("Sounds").transform;
             root.SetParent(parent, false);
             int rate = AudioSettings.outputSampleRate;

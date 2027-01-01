@@ -50,7 +50,7 @@ namespace Anthropomorphic.Game
             orbit.Snap();
             herd.Dive(reef.Rules, UnderTheLake);
             daylight.In(reef.Look, WeatherLook.None);
-            Say("The Reef · WASD swim · Space up · Ctrl down · Shift faster", 6);
+            Say($"The Reef · {Swimming}", 6);
             if (first) Meanwhile(herd.BringDeep(() => (Me.X, Me.Z), () => dive != null && battle == null));
         }
 
@@ -72,6 +72,8 @@ namespace Anthropomorphic.Game
             await Awaitable.NextFrameAsync(destroyCancellationToken);
         }
 
-        private string InTheReef() => dive.Mover.AtSurface ? "Hold Space to go back up to the lake" : "WASD swim · Space up · Ctrl down · Shift faster · B battle · M sound";
+        private string InTheReef() => dive.Mover.AtSurface ? $"Hold {K("jump")} to go back up to the lake" : $"{Swimming} · {K("battle")} battle · Esc menu";
+
+        private string Swimming => $"{input.Keys.Moves} swim · {K("jump")} up · {K("down")} down · {K("run")} faster";
     }
 }

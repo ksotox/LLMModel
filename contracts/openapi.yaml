@@ -1,10 +1,11 @@
 openapi: 3.1.0
 info:
   title: Anthropómorphic game API
-  version: 1.2.0
+  version: 1.4.0
   description: |
     What a game client that isn't this app's own web page needs from the Pokédex server: your Pokémon,
-    their battle data, the Sanctuary's world, the battle arenas and the app's own assets. Read-only.
+    their battle data, the Sanctuary's world, the battle arenas and the app's own assets. Read-only, except for
+    /maps (since 1.3.0): the owner's map of the Sanctuary and their arenas. A key comes from /connect (since 1.4.0).
 
     Units are metres, seconds, kilograms and radians, y up, right-handed: see contracts/README.md, also for Unity.
 
@@ -26,6 +27,24 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Game' } } } }
         '401': { $ref: '#/components/responses/Error' }
+  /api/v1/game/connect:
+    post:
+      operationId: askToConnect
+      summary: Ask for a key (since 1.4.0). Show `code`, and open the Pokédex at /#/connect/{code}, where the player says yes or no
+      security: []
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string, maxLength: 60, description: The program's name, as the player will see it } } } } } }
+      responses:
+        '201': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConnectRequest' } } } }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/game/connect/answer:
+    post:
+      operationId: getConnectAnswer
+      summary: What the player said (since 1.4.0). Ask every two seconds or so. The key is given once
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [secret], properties: { secret: { type: string } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConnectAnswer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
   /api/v1/game/roster:
     get:
       operationId: getRoster
@@ -103,6 +122,24 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Arena' } } } }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /api/v1/game/trainers:
+    get:
+      operationId: getTrainers
+      summary: The trainers to walk around as - the app's, then the ones this profile added (since 1.4.0)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TrainerList' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/game/trainers/{id}/model:
+    get:
+      operationId: getTrainerModel
+      summary: A trainer this profile added (binary glTF, since 1.4.0)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: pictures, in: query, schema: { type: string, enum: [png] }, description: 'png: WebP pictures in the model are turned into PNG' }
+      responses:
+        '200': { description: The model, content: { model/gltf-binary: { schema: { type: string, contentMediaType: model/gltf-binary } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/v1/game/assets:
     get:
       operationId: getAssets
@@ -110,12 +147,104 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssetList' } } } }
         '401': { $ref: '#/components/responses/Error' }
+  /api/v1/game/maps:
+    get:
+      operationId: getMapKit
+      summary: What the map and arena editors work with, and whether this key may (since 1.3.0)
+      description: |
+        Editing leaves the rules to the server. Keep the map you were given, send it with what the player did, and show the
+        `changes` that come back, or say the `problem`. To undo, send the map you have and the one to go back to (`to`).
+        Nothing is kept until it is saved.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MapKit' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/game/maps/sanctuary:
+    get:
+      operationId: getSanctuaryMap
+      summary: The owner's map, to edit
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MapState' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: saveSanctuaryMap
+      summary: Save the map for everyone
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [map], properties: { map: { $ref: '#/components/schemas/SanctuaryMap' } } } } } }
+      responses:
+        '200': { description: Saved; its version went up, content: { application/json: { schema: { $ref: '#/components/schemas/MapState' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/v1/game/maps/sanctuary/edit:
+    post:
+      operationId: editSanctuaryMap
+      summary: One edit of a map, and what it changes in the world. Saves nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [map]
+              properties:
+                map: { $ref: '#/components/schemas/SanctuaryMap' }
+                edit: { $ref: '#/components/schemas/MapEdit' }
+                to: { $ref: '#/components/schemas/SanctuaryMap' }
+                check: { type: boolean, description: 'Only say whether it can be (quick: for showing it under the mouse)' }
+      responses:
+        '200': { description: 'Done, or the problem', content: { application/json: { schema: { $ref: '#/components/schemas/MapAnswer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/game/maps/sanctuary/versions:
+    get:
+      operationId: getSanctuaryVersions
+      summary: The saves kept to go back to
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MapVersions' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/game/maps/sanctuary/restore/{version}:
+    post:
+      operationId: restoreSanctuaryMap
+      summary: Go back to an earlier save (as a new save)
+      parameters: [{ name: version, in: path, required: true, schema: { type: integer } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MapState' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/game/maps/arenas/edit:
+    post:
+      operationId: editArena
+      summary: One edit of an arena. Saves nothing.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [arena, edit], properties: { arena: { $ref: '#/components/schemas/ArenaMap' }, edit: { $ref: '#/components/schemas/MapEdit' } } } } } }
+      responses:
+        '200': { description: 'Done, or the problem', content: { application/json: { schema: { $ref: '#/components/schemas/ArenaAnswer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/game/maps/arenas:
+    post:
+      operationId: addArena
+      summary: Save a new arena (its id comes from its name)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [arena], properties: { arena: { $ref: '#/components/schemas/ArenaMap' } } } } } }
+      responses:
+        '201': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/ArenaSaved' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/v1/game/maps/arenas/{id}:
+    put:
+      operationId: saveArena
+      summary: Save an arena again
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [arena], properties: { arena: { $ref: '#/components/schemas/ArenaMap' } } } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/ArenaSaved' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     deviceKey:
       type: http
       scheme: bearer
-      description: A key from Profile → Connected programs. It opens only these addresses, for one profile, until it is disconnected.
+      description: A key from Profile → Connected programs. It opens only these addresses, for one profile, until it is disconnected. It changes the map only when it was made with “May edit the map” ticked.
     session:
       type: apiKey
       in: cookie
@@ -128,6 +257,19 @@ components:
       description: What went wrong, in plain words
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
   schemas:
+    ConnectRequest:
+      type: object
+      required: [code, secret, seconds]
+      properties:
+        code: { type: string, pattern: '^[A-Z0-9]{4}-[A-Z0-9]{4}$', description: The player compares it with the one in the Pokédex }
+        secret: { type: string, description: Only for asking what the answer is. Never show it }
+        seconds: { type: integer, description: How long the code lasts }
+    ConnectAnswer:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [waiting, refused, gone, ready], description: 'gone: the code ran out, or the key was collected already' }
+        key: { type: string, description: 'With ready: keep it, and send it as Authorization: Bearer' }
     Error:
       type: object
       required: [error]
@@ -140,6 +282,7 @@ components:
       properties:
         contract: { type: string, pattern: '^1\.\d+\.\d+$' }
         game: { type: string }
+        canEdit: { type: boolean, description: This key may edit the map and the arenas (since 1.3.0) }
         profile: { type: object, required: [name], properties: { name: { type: string } } }
         links:
           type: object
@@ -149,6 +292,8 @@ components:
             sanctuary: { $ref: '#/components/schemas/Url' }
             arenas: { $ref: '#/components/schemas/Url' }
             assets: { $ref: '#/components/schemas/Url' }
+            trainers: { $ref: '#/components/schemas/Url' }
+            maps: { $ref: '#/components/schemas/Url' }
     Url: { type: string, pattern: '^/', description: On this server }
     Sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
     Time: { type: [string, 'null'], pattern: '^\d{4}-\d\d-\d\dT[\d:.]+Z$', description: UTC }
@@ -422,6 +567,21 @@ components:
             type: object
             required: [x, z, radius, height]
             properties: { x: { type: number }, z: { type: number }, radius: { type: number }, height: { type: [number, 'null'], description: 'A jump clears it when lower; null: nothing does' } }
+    TrainerList:
+      type: object
+      required: [trainers]
+      properties:
+        trainers:
+          type: array
+          items:
+            type: object
+            required: [id, name, url, licence, credit]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              url: { $ref: '#/components/schemas/Url' }
+              licence: { type: [string, 'null'] }
+              credit: { type: [string, 'null'] }
     AssetList:
       type: object
       required: [assets]
@@ -441,3 +601,156 @@ components:
               credit: { type: string }
               source: { type: [string, 'null'] }
               fanContent: { type: boolean, description: 'Shows someone else''s character: for playing at home only. Don''t copy it into a repository.' }
+    MapKit:
+      type: object
+      required: [canEdit, palette, brushes, sizes, arenas]
+      properties:
+        canEdit: { type: boolean }
+        palette:
+          type: array
+          items:
+            type: object
+            required: [title, pieces]
+            properties:
+              title: { type: string }
+              pieces: { type: array, items: { type: object, required: [model, name], properties: { model: { type: string }, name: { type: string } } } }
+        brushes: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string, enum: [raise, lower, flatten, smooth, original] }, name: { type: string } } } }
+        sizes:
+          description: The smallest and largest; waters and brushes by their radius in metres
+          type: object
+          required: [piece, brush, lake, pond]
+          properties: { piece: { $ref: '#/components/schemas/Range' }, brush: { $ref: '#/components/schemas/Range' }, lake: { $ref: '#/components/schemas/Range' }, pond: { $ref: '#/components/schemas/Range' } }
+        arenas:
+          type: object
+          required: [bases, keepClear, nameLength]
+          properties:
+            bases: { type: array, items: { type: object, required: [id, name, radius], properties: { id: { type: string }, name: { type: string }, radius: { type: number, description: Pieces stand this far from the middle at most } } } }
+            nameLength: { type: integer }
+            keepClear:
+              description: 'Where no piece may stand: within `width` of the line from a to b, and in the camera''s view (past `from` metres from the middle, in directions whose cosine with x, z is more than `cos`)'
+              type: object
+              required: [line, view]
+              properties:
+                line: { type: object, required: [ax, az, bx, bz, width], properties: { ax: { type: number }, az: { type: number }, bx: { type: number }, bz: { type: number }, width: { type: number } } }
+                view: { type: object, required: [x, z, cos, from], properties: { x: { type: number }, z: { type: number }, cos: { type: number }, from: { type: number } } }
+    Range: { type: array, prefixItems: [{ type: number }, { type: number }], items: false, minItems: 2 }
+    SanctuaryMap:
+      description: The owner's changes to the generated land. To a client it is a thing to keep and send back as it came.
+      type: object
+      required: [version, removed, added]
+      properties:
+        version: { type: integer, minimum: 0, description: The save it started from }
+        savedAt: { $ref: '#/components/schemas/Time' }
+        removed: { type: array, items: { $ref: '#/components/schemas/PieceRef' } }
+        added: { type: array, items: { $ref: '#/components/schemas/ArenaPiece' } }
+        land: { type: object, additionalProperties: { type: array, items: { type: integer } } }
+        paths: { type: array, items: { type: object } }
+        lake: { type: [object, 'null'] }
+        ponds: { type: array, items: { type: object } }
+    ArenaPiece:
+      type: object
+      required: [id, model, x, z, scale, turn]
+      properties: { id: { type: string }, model: { type: string }, x: { type: number }, z: { type: number }, scale: { type: number }, turn: { type: number } }
+    PieceRef:
+      description: 'A piece in the world: by `id` when the owner placed it, else by model and place'
+      type: object
+      properties: { id: { type: string }, model: { type: string }, x: { type: number }, z: { type: number } }
+    MapEdit:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [place, change, remove, brush, path, removePath, water, removeWater, rename], description: 'An arena knows place, change, remove and rename; the Sanctuary all but rename' }
+        model: { type: string, description: place }
+        piece: { $ref: '#/components/schemas/PieceRef' }
+        x: { type: number, description: 'place, change, water' }
+        z: { type: number }
+        scale: { type: number, description: 'place, change' }
+        turn: { type: number }
+        brush: { type: string, description: brush }
+        radius: { type: number, description: 'brush, water' }
+        strength: { type: number, description: 'brush: 1 to 15' }
+        dabs: { type: array, maxItems: 2400, items: { type: array, prefixItems: [{ type: number }, { type: number }, { type: number }], items: false, minItems: 3 }, description: 'brush: x, z and seconds held there, in order' }
+        target: { type: [number, 'null'], description: 'brush: what the stroke''s first answer said, when this goes on with it' }
+        points: { type: array, items: { type: array, items: { type: number } }, description: 'path: x, z' }
+        id: { type: string, description: 'removePath; water (lake, new, or a pond''s id) and removeWater (lake: back to the game''s own place)' }
+        name: { type: string, description: rename }
+    MapState:
+      type: object
+      required: [map, paths, waters]
+      properties:
+        map: { $ref: '#/components/schemas/SanctuaryMap' }
+        paths: { $ref: '#/components/schemas/MapPaths' }
+        waters: { $ref: '#/components/schemas/MapWaters' }
+    MapPaths:
+      description: The paths the owner drew
+      type: array
+      items: { type: object, required: [id, length, steep], properties: { id: { type: string }, length: { type: number }, steep: { type: boolean, description: Too steep to walk somewhere } } }
+    MapWaters:
+      description: The lake, then the owner's ponds
+      type: array
+      items: { type: object, required: [id, x, z, radius, moved], properties: { id: { type: string }, x: { type: number }, z: { type: number }, radius: { type: number }, moved: { type: boolean, description: The lake isn't where the game puts it } } }
+    MapAnswer:
+      type: object
+      required: [problem]
+      properties:
+        problem: { type: [string, 'null'], description: 'Why it can''t be, in plain words (then nothing else is here)' }
+        map: { $ref: '#/components/schemas/SanctuaryMap' }
+        piece: { type: [string, 'null'], description: The id of the piece it was about }
+        target: { type: [number, 'null'] }
+        paths: { $ref: '#/components/schemas/MapPaths' }
+        waters: { $ref: '#/components/schemas/MapWaters' }
+        changes: { $ref: '#/components/schemas/WorldChanges' }
+    WorldChanges:
+      description: What to do to a shown SanctuaryWorld so that it shows the new map
+      type: object
+      required: [ground, nature, waters, paths, habitats, props]
+      properties:
+        ground:
+          description: The part of the ground that moved (null when none did)
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [i, j, width, depth, heights]
+              properties: { i: { type: integer }, j: { type: integer }, width: { type: integer }, depth: { type: integer }, heights: { type: string, description: 'Its heights, row by row, as little-endian 32-bit floats in base64' } }
+        nature:
+          description: Take away `gone`, then put `came` there (a piece that only moved up or down is in both)
+          type: object
+          required: [gone, came]
+          properties:
+            gone:
+              type: object
+              required: [trees, plants, rocks, stones]
+              properties:
+                trees: { type: array, items: { $ref: '#/components/schemas/PieceRef' } }
+                plants: { type: array, items: { $ref: '#/components/schemas/PieceRef' } }
+                rocks: { type: array, items: { $ref: '#/components/schemas/PieceRef' } }
+                stones: { type: array, items: { $ref: '#/components/schemas/PieceRef' } }
+            came: { $ref: '#/components/schemas/SanctuaryWorld/properties/nature' }
+        waters: { oneOf: [{ $ref: '#/components/schemas/SanctuaryWorld/properties/waters' }, { type: 'null' }], description: 'All of them; null: as they were' }
+        paths: { oneOf: [{ $ref: '#/components/schemas/SanctuaryWorld/properties/paths' }, { type: 'null' }] }
+        habitats: { oneOf: [{ $ref: '#/components/schemas/SanctuaryWorld/properties/habitats' }, { type: 'null' }], description: The shore goes with the lake }
+        props: { oneOf: [{ $ref: '#/components/schemas/SanctuaryWorld/properties/props' }, { type: 'null' }] }
+    MapVersions:
+      type: object
+      required: [current, versions]
+      properties:
+        current: { type: integer }
+        versions: { type: array, items: { type: object, required: [version, savedAt, changes], properties: { version: { type: integer }, savedAt: { $ref: '#/components/schemas/Time' }, changes: { type: integer } } } }
+    ArenaMap:
+      type: object
+      required: [name, base, version, pieces]
+      properties:
+        id: { type: [string, 'null'], description: null until it is first saved }
+        name: { type: string }
+        base: { type: string }
+        version: { type: integer, minimum: 0, description: '0: a new one' }
+        savedAt: { $ref: '#/components/schemas/Time' }
+        pieces: { type: array, items: { $ref: '#/components/schemas/ArenaPiece' } }
+    ArenaAnswer:
+      type: object
+      required: [problem]
+      properties:
+        problem: { type: [string, 'null'] }
+        arena: { $ref: '#/components/schemas/ArenaMap' }
+        piece: { type: [string, 'null'] }
+    ArenaSaved: { type: object, required: [arena], properties: { arena: { $ref: '#/components/schemas/ArenaMap' } } }

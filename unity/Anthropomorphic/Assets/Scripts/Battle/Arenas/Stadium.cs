@@ -69,6 +69,9 @@ namespace Anthropomorphic.Game.Battle.Arenas
         /// <summary>The level of the sea round it; null without one.</summary>
         public float? Level;
 
+        /// <summary>The ground's height at a spot (the contract's axes); null where it is flat.</summary>
+        public Func<double, double, double> Floor;
+
         /// <summary>What feet kick up.</summary>
         public Color Dust;
 

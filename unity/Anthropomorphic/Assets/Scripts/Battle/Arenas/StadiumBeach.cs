@@ -53,7 +53,7 @@ namespace Anthropomorphic.Game.Battle.Arenas
 
         private static Stadium Beach(float field)
         {
-            var s = new Stadium { Dust = Light(0xe9dcc0), Look = new ArenaLook { Outdoors = true }, Level = Sea };
+            var s = new Stadium { Dust = Light(0xe9dcc0), Look = new ArenaLook { Outdoors = true }, Level = Sea, Floor = (x, z) => SandHeight(x, z, field) };
             var rng = new Rng(131);
             Vector3 OnSand(double angle, double away, double up = 0)
             {

@@ -391,10 +391,10 @@ reasons: [`docs/adr/`](adr/README.md).
 | G4 | A first piece in Unity | **Rules (built**, Phase 84: [unity](../unity/README.md)): C# without the Unity engine. **The Unity project (built**, Phase 85, runs on the owner's PC): the Sanctuary's land and nature, a trainer who walks, 8 creatures, one real-time battle | Every recording matches; it loads from a running server |
 | G5 | Quality check (**tool built**, Phase 86: F8 in both games; waits for the owner's PC) | Same PC, path and content: seven matched places, every frame timed, a picture of each | 1% low ≥ 60 fps at 1440p, and it looks clearly better; the write-up is committed |
 | G6 | The whole Sanctuary (**built**, Phase 86; the owner still has to see it) | All the land with the owner's map edits, water, habitats, weather and light, your Pokémon living in it | Everything the three.js Sanctuary shows, but for G8 and G9 |
-| G7 | PokéBattles (**built**, Phases 86 to 89: all six places, weather, both kinds, two players; the owner's own arenas come with G9) | Arenas, attacks, effects, camera, controls, the computer and two players | Both kinds of battle played through |
+| G7 | PokéBattles (**built**, Phases 86 to 89: all six places, weather, both kinds, two players; the owner's own arenas in Phase 90) | Arenas, attacks, effects, camera, controls, the computer and two players | Both kinds of battle played through |
 | G8 | Flying and the Reef (**built**, Phases 87 and 88; the owner still has to see them) | Riding, sky drop, paraglider, ski lift, the Reef | Each way of moving, as recorded |
-| G9 | The editors | The map and custom arenas | An edit made in one game shows in the other |
-| G10 | The switch | Menus, settings, sign-in, installer, updates | A parity checklist passes; the owner says so |
+| G9 | The editors (**built**, Phase 90; the owner still has to see them) | The map and custom arenas | An edit made in one game shows in the other |
+| G10 | The switch (**built**, Phase 91, but for updates; [what each game has](UNITY_PARITY.md)) | Menus, settings, sign-in, installer, updates | A parity checklist passes; the owner says so |
 
 **G1's biggest risk**, the server on Electron 45.8.3's own Node (24.24, `ELECTRON_RUN_AS_NODE`) with `node:sqlite`, is checked by
 CI on Windows (job "The Windows game"). The frame-rate baseline from the owner's PC: [WINDOWS_GAME](WINDOWS_GAME.md#measured-on-the-owners-pc).

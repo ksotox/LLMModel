@@ -24,12 +24,14 @@ import { planNature } from '../sanctuary/natureLayout.js';
 import { applyEdits } from '../sanctuary/mapEdits.js';
 import { pathLookup } from '../sanctuary/paths.js';
 import { landField, lineBoxes } from '../sanctuary/landEdits.js';
-import { WATER, waterProblem } from '../sanctuary/waterEdits.js';
-import { fittingWaters, INLAND_PATHS, LIFT_PADS, makesWay, natureClear, ownPathLines, sanctuaryWaters, waterLevelAt } from '../sanctuary/worldPlan.js';
+import { WATER } from '../sanctuary/waterEdits.js';
+import {
+  fittingWaters, INLAND_PATHS, LIFT_PADS, lakeBlocked, makesWay, natureClear, ownPathLines, pathWet, pieceWet, sanctuaryWaters, waterLevelAt, waterPlaceProblem,
+} from '../sanctuary/worldPlan.js';
 import { createLandShape } from '../sanctuary/landShape.js';
 import {
   fbm, inLake, LAKE, lakeDistance, lakeFill, landKeep, liftLineDistance, meshHeight, PATH_WIDTH,
-  pathDistance, PATHS, SHORE_SAND, shoreRadius, smooth, TERRAIN_SIZE, terrainHeight, WATER_KEEP_OUT,
+  pathDistance, PATHS, SHORE_SAND, shoreRadius, smooth, TERRAIN_SIZE, terrainHeight,
 } from '../sanctuary/terrain.js';
 import { addGroundLayers, hdScenery } from './hdScenery.js';
 import { viewCone } from './viewCone.js';
@@ -1400,7 +1402,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     };
     naturePlan = planNature({ heightAt: groundAt, clear: natureClear, paths: PATHS.lines });
     // Where nothing may stand, even placed by the owner's map editor: the lake and the lift's line and pads.
-    natureWet = (x, z, r = 0) => (homeLake() && lakeDistance(x, z) < LAKE.r * 1.6 + r && groundAt(x, z) < LAKE.level + 0.2) || Boolean(waters.under(x, z, 1 + r)) || liftLineDistance(x, z) < 3 + r || LIFT_PADS.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r);
+    natureWet = (x, z, r = 0) => pieceWet(waters, groundAt, x, z, r);
     nature = buildNature(naturePlan, { renderer, heightAt: (x, z) => groundAt(x, z) + land.shift(x, z), clear: grassClear, dark });
     nature.group.visible = false;
     scene.add(nature.group);
@@ -1638,19 +1640,9 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
       return list.length - fits.length;
     },
     /** Why the lake ('lake'), a pond or a new one can't be at w ({ id, x, z, r }), or null. */
-    waterProblem(w) {
-      const moving = w.id === 'lake' || waters.lake.moved; // (the game's own lake, and the path to it, are out of the way)
-      return waterProblem(w, {
-        lift: liftLineDistance,
-        circles: moving ? WATER_KEEP_OUT : [...WATER_KEEP_OUT, { name: 'the lake', x: LAKE.x, z: LAKE.z, r: SHORE_SAND }],
-        lines: [...PATHS.lines.filter((l) => l.id !== 'shore' || !moving), ...(ownPaths?.lines ?? []).filter((l) => l.id !== 'shore')],
-        pathWidth: PATH_WIDTH,
-        waters: waters.list,
-        ground: (x, z) => waters.ground(x, z, moving),
-      });
-    },
+    waterProblem: (w) => waterPlaceProblem(waters, ownPaths?.lines ?? [], w),
     /** Is a pond in the way of the lake's own place (so it can't be put back there)? */
-    lakeBlocked: () => waters.list.some((w) => w.id !== 'lake' && lakeDistance(w.x, w.z) < SHORE_SAND + w.r + WATER.bank),
+    lakeBlocked: () => lakeBlocked(waters),
     /** The lake now ({ x, z, level, shore: its radius, moved }). */
     get lake() { return waters?.lake ?? null; },
     /** The level of the water deep enough to swim in at (x, z), or null. */
@@ -1681,7 +1673,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     /** The nature plan drawn now (with the edits). */
     get naturePlan() { return nature?.plan ?? naturePlan; },
     /** In (or right at the edge of) water? (No path is drawn there.) */
-    wetAt: (x, z) => (homeLake() && lakeDistance(x, z) < LAKE.r * 1.6 && groundHeight(x, z) < LAKE.level + 0.2) || Boolean(waters?.under(x, z, PATH_WIDTH + 1)),
+    wetAt: (x, z) => Boolean(waters) && pathWet(waters, groundHeight, x, z),
     /** Water, or the ski lift, within r of (x, z): nothing is placed there. */
     natureWet: (x, z, r = 0) => Boolean(natureWet?.(x, z, r)),
     /** One nature model as a group (the map editor's preview and pictures; null until loaded). */

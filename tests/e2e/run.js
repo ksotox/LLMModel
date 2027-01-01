@@ -1257,9 +1257,11 @@ try {
   const devices = page.locator('.devices');
   await devices.getByText('None connected.').waitFor();
   await devices.getByLabel('Name of the program').fill('Unity on my PC');
+  await devices.getByLabel('May edit the map and arenas').check();
   await devices.getByRole('button', { name: 'Make a key' }).click();
   const deviceKey = await devices.getByLabel('Key for Unity on my PC').inputValue();
   await devices.locator('tr', { hasText: 'Unity on my PC' }).getByText('Not yet').waitFor();
+  await devices.locator('tr', { hasText: 'Unity on my PC' }).getByText('may edit the map').waitFor();
   const asProgram = (p) => fetch(base + p, { headers: { authorization: `Bearer ${deviceKey}` } });
   const roster = await (await asProgram('/api/v1/game/roster')).json();
   assert.ok(roster.cards.some((c) => c.name === 'Voltorb' && c.species?.heightM === 0.5), 'it reads this collection');
@@ -1271,6 +1273,20 @@ try {
   await devices.getByText('None connected.').waitFor();
   assert.equal(await devices.locator('.device-key').count(), 0, 'the key is no longer shown');
   assert.equal((await asProgram('/api/v1/game/roster')).status, 401, 'its key stopped working');
+
+  step('connecting a game: it asks, the same code shows in the browser, and its key is given once');
+  const askToConnect = async (p, body) => (await fetch(`${base}/api/v1/game/connect${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+  const pairing = await askToConnect('', { name: 'The Unity game' });
+  await page.goto(`${base}/#/connect/${pairing.code}`);
+  await page.getByRole('heading', { name: 'Connect The Unity game?' }).waitFor();
+  await page.getByText(pairing.code, { exact: true }).waitFor();
+  assert.equal((await askToConnect('/answer', { secret: pairing.secret })).state, 'waiting');
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.getByText('Go back to').waitFor();
+  const given = await askToConnect('/answer', { secret: pairing.secret });
+  assert.equal(given.state, 'ready');
+  assert.equal((await fetch(`${base}/api/v1/game/roster`, { headers: { authorization: `Bearer ${given.key}` } })).status, 200);
+  assert.equal((await askToConnect('/answer', { secret: pairing.secret })).state, 'gone', 'only once');
 
   step('scanner tests (owner): mark the cards in your own photo, save it for the benchmark, delete it');
   await page.goto(`${base}/#/profile`);

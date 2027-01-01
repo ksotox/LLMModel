@@ -17,10 +17,11 @@ namespace Anthropomorphic.Game.Player
     {
         private const float Hips = (float)LiftRide.SeatedHips;
         public Mover Mover { get; private set; }
-        public readonly TrainerView View;
+        public TrainerView View { get; private set; }
         private readonly Land land;
         private readonly WingView wing;
-        private readonly GameObject glider;
+        private readonly GameAssets assets;
+        private GameObject glider;
         private readonly SkiLiftView lift;
         private TrainerState state;
         private LiftRide ride;
@@ -54,6 +55,7 @@ namespace Anthropomorphic.Game.Player
         public Walk(Land land, TrainerView view, GameAssets assets, Transform parent)
         {
             this.land = land;
+            this.assets = assets;
             View = view;
             wing = new WingView(assets, parent);
             glider = Glider(assets, view.Root);
@@ -63,6 +65,15 @@ namespace Anthropomorphic.Game.Player
             Mover.Facing = start.Facing;
             Mover.Y = land.HeightAt(start.X, start.Z);
             Here();
+            Draw(1, 0);
+        }
+
+        /// <summary>Walks on as another trainer.</summary>
+        public void Become(TrainerView other)
+        {
+            UnityEngine.Object.Destroy(View.Root.gameObject);
+            View = other;
+            glider = Glider(assets, other.Root);
             Draw(1, 0);
         }
 

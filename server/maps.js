@@ -218,19 +218,21 @@ export function createMapStore({ dataDir }) {
   return store;
 }
 
-export function mapsRouter({ dataDir, isOwner, models = natureModels(), triangles = natureTriangles() }) {
+/**
+ * Saving maps, for the web app's editor (mapsRouter below) and the game's (server/mapsApi.js). Who may is the caller's to
+ * ask. Each answers with what it saved, or throws: 400 what is wrong with it, 409 saved elsewhere meanwhile, 404.
+ */
+export function createMapSaver({ dataDir, models = natureModels(), triangles = natureTriangles() }) {
   const dir = path.join(dataDir, 'maps');
-  const file = path.join(dir, 'sanctuary.json');
   const history = path.join(dir, 'history');
   const maps = createMapStore({ dataDir });
-  const read = maps.sanctuary;
   const writeAtomic = (target, data) => {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const tmp = `${target}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, `${JSON.stringify(data)}\n`);
     fs.renameSync(tmp, target);
   };
-  const versions = () => {
+  const kept = () => {
     try {
       return fs.readdirSync(history)
         .map((f) => /^sanctuary-(\d+)\.json$/.exec(f)?.[1]).filter(Boolean).map(Number)
@@ -242,82 +244,95 @@ export function mapsRouter({ dataDir, isOwner, models = natureModels(), triangle
   /** Save `next` as the new version, keeping the one before it (and the 20 newest) in history. */
   const save = (current, next) => {
     if (current.version > 0) writeAtomic(path.join(history, `sanctuary-${current.version}.json`), current);
-    for (const v of versions().slice(KEEP_VERSIONS)) fs.rmSync(path.join(history, `sanctuary-${v}.json`), { force: true });
+    for (const v of kept().slice(KEEP_VERSIONS)) fs.rmSync(path.join(history, `sanctuary-${v}.json`), { force: true });
     const map = { version: current.version + 1, savedAt: new Date().toISOString(), ...next };
-    writeAtomic(file, map);
+    writeAtomic(path.join(dir, 'sanctuary.json'), map);
     return map;
   };
+  return {
+    sanctuary(body, baseVersion) {
+      const current = maps.sanctuary();
+      if (Number(baseVersion) !== current.version) throw error(409, 'The map was saved from another window: reload to see it');
+      return save(current, validSanctuaryMap(body, models));
+    },
+    versions() {
+      const list = kept().map((version) => {
+        try {
+          const m = JSON.parse(fs.readFileSync(path.join(history, `sanctuary-${version}.json`), 'utf8'));
+          return { version, savedAt: m.savedAt ?? null, changes: changeCount(m) };
+        } catch {
+          return null;
+        }
+      }).filter(Boolean);
+      return { current: maps.sanctuary().version, versions: list };
+    },
+    /** Going back to an earlier save is itself a new save (so it can be undone the same way). */
+    restore(version) {
+      let old;
+      try {
+        old = JSON.parse(fs.readFileSync(path.join(history, `sanctuary-${Math.trunc(Number(version))}.json`), 'utf8'));
+      } catch {
+        throw error(404, 'That earlier save is no longer kept');
+      }
+      return save(maps.sanctuary(), validSanctuaryMap(old, models));
+    },
+    /** A new arena (baseVersion 0) or a newer version of one; a stale save is refused. */
+    arena(id, body, baseVersion) {
+      if (!ARENA_ID.test(id)) throw error(404, 'No arena with that name');
+      const current = maps.arena(id);
+      const version = current?.version ?? 0;
+      if (Number(baseVersion) !== version) throw error(409, current ? 'The arena was saved from another window: reload to see it' : 'That arena was deleted');
+      if (!current && maps.arenaIds().length >= ARENA_LIMITS.arenas) throw error(400, `At most ${ARENA_LIMITS.arenas} arenas: delete one first`);
+      const arena = { id, ...validArena(body, models, triangles), version: version + 1, savedAt: new Date().toISOString(), removed: [] };
+      writeAtomic(path.join(dir, 'arenas', `${id}.json`), arena);
+      return arena;
+    },
+    deleteArena(id) {
+      if (!ARENA_ID.test(id)) throw error(404, 'No arena with that name');
+      fs.rmSync(path.join(dir, 'arenas', `${id}.json`), { force: true });
+    },
+  };
+}
+
+export function mapsRouter({ dataDir, isOwner, models = natureModels(), triangles = natureTriangles() }) {
+  const maps = createMapStore({ dataDir });
+  const saver = createMapSaver({ dataDir, models, triangles });
   const ownerOnly = (req) => { if (!isOwner(req)) throw error(403, 'Only the owner profile can edit maps and arenas'); };
 
   const router = express.Router();
   router.get('/sanctuary', (req, res) => {
-    res.json({ map: read(), canEdit: isOwner(req) });
+    res.json({ map: maps.sanctuary(), canEdit: isOwner(req) });
   });
   router.put('/sanctuary', (req, res) => {
     ownerOnly(req);
-    const current = read();
-    if (Number(req.body?.baseVersion) !== current.version) throw error(409, 'The map was saved from another window: reload to see it');
-    res.json({ map: save(current, validSanctuaryMap(req.body, models)) });
+    res.json({ map: saver.sanctuary(req.body, req.body?.baseVersion) });
   });
   router.get('/sanctuary/versions', (req, res) => {
     ownerOnly(req);
-    const list = versions().map((version) => {
-      try {
-        const m = JSON.parse(fs.readFileSync(path.join(history, `sanctuary-${version}.json`), 'utf8'));
-        return { version, savedAt: m.savedAt ?? null, changes: changeCount(m) };
-      } catch {
-        return null;
-      }
-    }).filter(Boolean);
-    res.json({ current: read().version, versions: list });
+    res.json(saver.versions());
   });
-  // Going back to an earlier save is itself a new save (so it can be undone the same way).
   router.post('/sanctuary/restore/:version', (req, res) => {
     ownerOnly(req);
-    const version = Number(req.params.version);
-    let old;
-    try {
-      old = JSON.parse(fs.readFileSync(path.join(history, `sanctuary-${Math.trunc(version)}.json`), 'utf8'));
-    } catch {
-      throw error(404, 'That earlier save is no longer kept');
-    }
-    res.json({ map: save(read(), validSanctuaryMap(old, models)) });
+    res.json({ map: saver.restore(req.params.version) });
   });
 
   // ---- Custom battle arenas ----
-  const arenaDir = path.join(dir, 'arenas');
-  const arenaFile = (id) => {
-    if (!ARENA_ID.test(id)) throw error(404, 'No arena with that name');
-    return path.join(arenaDir, `${id}.json`);
-  };
   router.get('/arenas', (req, res) => {
     res.json({ arenas: maps.arenas(), canEdit: isOwner(req) });
   });
   router.get('/arenas/:id', (req, res) => {
-    arenaFile(req.params.id); // (a name that can't be one: 404)
+    if (!ARENA_ID.test(req.params.id)) throw error(404, 'No arena with that name');
     const arena = maps.arena(req.params.id);
     if (!arena) throw error(404, 'That arena was deleted');
     res.json({ arena, canEdit: isOwner(req) });
   });
-  // Saving a new arena (baseVersion 0) or a newer version of one; a stale save is refused.
   router.put('/arenas/:id', (req, res) => {
     ownerOnly(req);
-    const id = req.params.id;
-    const target = arenaFile(id);
-    const current = maps.arena(id);
-    const version = current?.version ?? 0;
-    if (Number(req.body?.baseVersion) !== version) {
-      throw error(409, current ? 'The arena was saved from another window: reload to see it' : 'That arena was deleted');
-    }
-    if (!current && maps.arenaIds().length >= ARENA_LIMITS.arenas) throw error(400, `At most ${ARENA_LIMITS.arenas} arenas: delete one first`);
-    const clean = validArena(req.body, models, triangles);
-    const arena = { id, ...clean, version: version + 1, savedAt: new Date().toISOString(), removed: [] };
-    writeAtomic(target, arena);
-    res.json({ arena });
+    res.json({ arena: saver.arena(req.params.id, req.body, req.body?.baseVersion) });
   });
   router.delete('/arenas/:id', (req, res) => {
     ownerOnly(req);
-    fs.rmSync(arenaFile(req.params.id), { force: true });
+    saver.deleteArena(req.params.id);
     res.json({ ok: true });
   });
   return router;

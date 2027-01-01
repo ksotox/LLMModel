@@ -15,7 +15,7 @@ const RULES = [
   'creature/body.js', 'creature/bones.js', 'game/routes.js', 'game/session.js', 'game/speedTest.js', 'game/frameStats.js', 'game/mouse.js',
   'reef/reefLayout.js',
   'sanctuary/habitatPlan.js', 'sanctuary/landEdits.js', 'sanctuary/landShape.js', 'sanctuary/liftLine.js', 'sanctuary/look.js',
-  'sanctuary/mapEdits.js', 'sanctuary/natureLayout.js', 'sanctuary/paths.js', 'sanctuary/player.js',
+  'sanctuary/mapDesk.js', 'sanctuary/mapEdits.js', 'sanctuary/natureLayout.js', 'sanctuary/paths.js', 'sanctuary/player.js',
   'sanctuary/rig.js', 'sanctuary/seat.js', 'sanctuary/speedCheck.js', 'sanctuary/terrain.js', 'sanctuary/waterEdits.js', 'sanctuary/worldPlan.js', 'sanctuary/zoo.js',
 ];
 /** Settings kept on this device: the storage is passed in, so they run anywhere too. */

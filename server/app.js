@@ -17,7 +17,7 @@ import { identifyCard } from './identify.js';
 import { lookupCodes, MAX_LINES as MAX_CODE_LINES } from './codeLookup.js';
 import { gzipStatic } from './gzipStatic.js';
 import { createGradingRouter, initializeGradingTable, sweepGradingOrphans } from './grading/router.js';
-import { createTrainersRouter } from './trainers.js';
+import { createTrainersRouter, ownTrainers } from './trainers.js';
 import { SET_CODES } from './setCodes.js';
 import { allSets, setChecklist, userSets } from './sets.js';
 import { battleData, isPokemonCard, rawCard } from './battle.js';
@@ -25,13 +25,14 @@ import { cardFolder, cardJson, exportKey, readme } from './collectionExport.js';
 import { Models3D } from './models3d.js';
 import { safeName, writeZip, zipSize } from './zip.js';
 import { formKey, speciesForCardName, speciesInfo } from './species.js';
-import { bearerKey, devicesRouter, userForKey } from './devices.js';
+import { bearerKey, devicesRouter, holderOfKey, makeDevice } from './devices.js';
 import { GAME_API, gameApiRouter } from './gameApi.js';
+import { createPairing } from './pairing.js';
 import { pngModel } from './glbPictures.js';
 import { AiModels, aiModelsRouter } from './aiModels.js';
 import { createLeases, fromThisPc } from './runtimeLease.js';
 import { scanLabelsRouter } from './scanLabels.js';
-import { createMapStore, mapsRouter, natureModels, natureRoles } from './maps.js';
+import { createMapSaver, createMapStore, mapsRouter, natureModels, natureRoles, natureTriangles } from './maps.js';
 import { CardDioramas, cardDioramasRouter } from './cardDioramas.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
@@ -413,10 +414,12 @@ export function createApp({
   app.use((req, _res, next) => {
     // (A connected program's key opens the game API and nothing else; one that is wrong never falls back to a cookie.)
     const key = req.path === GAME_API || req.path.startsWith(`${GAME_API}/`) ? bearerKey(req) : null;
-    req.user = key ? userForKey(store, key) : requireLogin ? auth.userFor(req) : localUser;
+    const holder = key ? holderOfKey(store, key) : null;
+    req.device = holder?.device ?? null;
+    req.user = key ? holder?.user ?? null : requireLogin ? auth.userFor(req) : localUser;
     next();
   });
-  const PUBLIC_API = new Set(['GET /api/meta', 'GET /api/desktop', 'GET /api/desktop/lease', 'POST /api/desktop/lease', 'DELETE /api/desktop/lease', 'GET /api/auth/state', 'POST /api/auth/setup', 'POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout']);
+  const PUBLIC_API = new Set([`POST ${GAME_API}/connect`, `POST ${GAME_API}/connect/answer`, 'GET /api/meta', 'GET /api/desktop', 'GET /api/desktop/lease', 'POST /api/desktop/lease', 'DELETE /api/desktop/lease', 'GET /api/auth/state', 'POST /api/auth/setup', 'POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout']);
   app.use(['/api', '/media'], (req, res, next) => {
     if (req.user || PUBLIC_API.has(`${req.method} ${req.baseUrl}${req.path}`)) return next();
     res.status(401).json({ error: 'Please sign in', signIn: true });
@@ -435,6 +438,7 @@ export function createApp({
     if (!sameOrigin || req.get('sec-fetch-site') === 'cross-site') return next(new HttpError(403, 'Requests from other websites are not allowed'));
     next();
   });
+  app.use(`${GAME_API}/maps`, express.json({ limit: '8mb' })); // (two whole maps, when an edit is undone)
   app.use(express.json({ limit: '1mb' }));
   // Experimental pre-grading through the local Viridian service (127.0.0.1 only; see server/grading).
   app.use('/api/grading', createGradingRouter({ store, dataDir }));
@@ -528,7 +532,18 @@ export function createApp({
   });
 
   // Keys for connected programs (this profile's own).
-  app.use('/api/devices', devicesRouter({ store }));
+  const pairing = createPairing({
+    makeKey: ({ userId, name, canEdit }) => {
+      if (!store.getUser(userId)) throw new HttpError(404, 'That profile is gone');
+      return makeDevice(store, userId, name, canEdit).key;
+    },
+  });
+  app.use('/api/devices', devicesRouter({ store, pairing }));
+  app.post(`${GAME_API}/connect`, (req, res) => res.status(201).set('Cache-Control', 'no-store').json(pairing.ask(req.body?.name, req.ip)));
+  app.post(`${GAME_API}/connect/answer`, (req, res) => {
+    if (typeof req.body?.secret !== 'string') throw new HttpError(400, 'Say which request (its secret)');
+    res.set('Cache-Control', 'no-store').json(pairing.collect(req.body.secret));
+  });
 
   // The owner manages the other profiles (each has its own collection).
   const ownerOnly = (req) => {
@@ -1453,7 +1468,10 @@ export function createApp({
   // The same things for clients that aren't this app's own pages (contracts/): documented, and only ever added to.
   app.use(GAME_API, gameApiRouter({
     store, findCard, pokemonCards, cardForBattle, modelFile, pictureFile: (card) => imageOnDisk(card.official_image_path),
-    maps: createMapStore({ dataDir }), nature: { roles: natureRoles(), models: natureModels() },
+    maps: createMapStore({ dataDir }), saver: createMapSaver({ dataDir }),
+    ownTrainers: (userId) => ownTrainers({ dataDir, userId }),
+    nature: { roles: natureRoles(), models: natureModels(), triangles: Object.fromEntries(natureTriangles()) },
+    canEdit: (req) => isOwner(req) && (!req.device || req.device.canEdit),
   }));
 
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));

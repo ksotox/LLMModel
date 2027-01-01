@@ -10,7 +10,7 @@ import {
 } from '../public/js/sanctuary/mapEdits.js';
 import { buildNature } from '../public/js/sanctuary/nature.js';
 import { planNature } from '../public/js/sanctuary/natureLayout.js';
-import { pieceName, PALETTE } from '../public/js/sanctuary/forge.js';
+import { pieceName, PALETTE } from '../public/js/sanctuary/mapEdits.js';
 import { terrainHeight } from '../public/js/sanctuary/terrain.js';
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../public/assets/sanctuary-nature/manifest.json', import.meta.url)));

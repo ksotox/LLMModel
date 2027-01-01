@@ -15,6 +15,7 @@ namespace Anthropomorphic.Game.World
         private readonly Transform root, pollen;
         private readonly Land land;
         private readonly List<ParticleSystem> fireflies = new List<ParticleSystem>();
+        private readonly HashSet<Mesh> shapes = new HashSet<Mesh>();
         private readonly Font letters = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         private (Mesh board, Mesh posts) sign;
         private (Mesh stem, Mesh cap) mushroom;
@@ -40,6 +41,12 @@ namespace Anthropomorphic.Game.World
             foreach (var flies in fireflies) Air.Rate(flies, 3 + 12 * dark);
         }
 
+        public void Close()
+        {
+            UnityEngine.Object.Destroy(root.gameObject);
+            foreach (var mesh in shapes) UnityEngine.Object.Destroy(mesh);
+        }
+
         private void Add(Prop p, int index)
         {
             var at = Axes.Point(p.X, p.Y, p.Z);
@@ -48,24 +55,24 @@ namespace Anthropomorphic.Game.World
             var ground = GroundFrom(p.X, p.Y, p.Z);
             switch (p.Kind)
             {
-                case "tree": nature.Place(Trees[index % Trees.Length], at, turn, Vector3.one * size, true); break;
-                case "pine": nature.Place(Pines[index % Pines.Length], at, turn, Vector3.one * size, true); break;
+                case "tree": Grow(Trees[index % Trees.Length], at, turn, Vector3.one * size, true); break;
+                case "pine": Grow(Pines[index % Pines.Length], at, turn, Vector3.one * size, true); break;
                 case "palm":
                     var palm = Furniture.Palm(4 * p.Size, p.Turn + Math.PI + 0.4, (uint)Math.Max(1, 600 + Math.Floor(p.X + 0.5)));
                     Put(palm.trunk, assets.PalmTrunk, at - Vector3.up * 0.1f, Quaternion.identity);
                     Put(palm.fronds, assets.Frond, at - Vector3.up * 0.1f, Quaternion.identity);
                     break;
-                case "fern": nature.Place("Fern_1", at, turn, Vector3.one * size, false); break;
+                case "fern": Grow("Fern_1", at, turn, Vector3.one * size, false); break;
                 case "mushroom": Mushroom(at, turn, size * 1.2f); break;
-                case "tuft": nature.Place("Plant_1_Big", at, turn, Vector3.one * size * 0.7f, false); break;
+                case "tuft": Grow("Plant_1_Big", at, turn, Vector3.one * size * 0.7f, false); break;
                 case "log":
                     var log = Furniture.Log(2.4f * size, (uint)(index + 1));
                     Put(log.bark, assets.Bark, at, turn);
                     Put(log.ends, assets.Planks, at, turn);
                     break;
-                case "redRock": nature.Place("Rock_Medium_1", at, turn, Rock(0.75f * size, 1), true, assets.RedRock); break;
-                case "crag": nature.Place("Rock_Medium_2", at, turn, Rock(0.9f * size, 1.6f), true); break;
-                case "cliff": nature.Place("Rock_Medium_1", at - Vector3.up * 0.5f, turn, Rock(3.2f, 1.4f), true); break;
+                case "redRock": Grow("Rock_Medium_1", at, turn, Rock(0.75f * size, 1), true, assets.RedRock); break;
+                case "crag": Grow("Rock_Medium_2", at, turn, Rock(0.9f * size, 1.6f), true); break;
+                case "cliff": Grow("Rock_Medium_1", at - Vector3.up * 0.5f, turn, Rock(3.2f, 1.4f), true); break;
                 case "slab": Slab(p, at, turn, size); break;
                 case "post": Put(Furniture.Post(index % 5 * 0.03 - 0.06), assets.Stone, at, turn); break;
                 case "firePit": FirePit(at); break;
@@ -83,6 +90,8 @@ namespace Anthropomorphic.Game.World
             }
         }
 
+        private void Grow(string model, Vector3 at, Quaternion turn, Vector3 scale, bool big, Material wear = null) => nature.Place(model, at, turn, scale, big, wear, root);
+
         /// <summary>A rock model as wide as the rules make it. (The model itself is about 3.2 m across.)</summary>
         private static Vector3 Rock(float radius, float tall) => new Vector3(radius, radius * tall, radius) * 0.62f;
 
@@ -91,6 +100,7 @@ namespace Anthropomorphic.Game.World
 
         private Transform Put(Mesh mesh, Material material, Vector3 at, Quaternion turn, float size = 1)
         {
+            shapes.Add(mesh);
             var thing = new GameObject(mesh.name);
             thing.transform.SetParent(root, false);
             thing.transform.SetPositionAndRotation(at, turn);
@@ -118,7 +128,7 @@ namespace Anthropomorphic.Game.World
             for (int k = 0; k < 9; k++)
             {
                 float a = k / 9f * Mathf.PI * 2;
-                nature.Place("Rock_Medium_2", at + new Vector3(Mathf.Cos(a) * 0.75f, 0, Mathf.Sin(a) * 0.75f), Quaternion.Euler(0, k * 77, 0), Vector3.one * 0.14f, false);
+                Grow("Rock_Medium_2", at + new Vector3(Mathf.Cos(a) * 0.75f, 0, Mathf.Sin(a) * 0.75f), Quaternion.Euler(0, k * 77, 0), Vector3.one * 0.14f, false);
             }
             Put(Furniture.Campfire(), assets.Bark, at, Quaternion.identity);
             var embers = new ShapeBuilder().Round(new[] { new Vector3(0, -0.02f, 0), new Vector3(0, 0.05f, 0), new Vector3(0, 0.09f, 0) }, new[] { 0.42f, 0.3f, 0.02f }, 14).Build("Embers");

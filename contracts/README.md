@@ -10,15 +10,19 @@ can use them without reading the code. Why: [`docs/adr/0006`](../docs/adr/0006-a
 
 ## Connecting
 
-1. In the Pokédex: **Profile → Connected programs → Make a key**. It is shown once; the server keeps only its SHA-256.
+1. Get a key, in one of two ways. Either way the server keeps only its SHA-256.
+   - **The game asks** (since 1.4.0, no copying): `POST /api/v1/game/connect` with `{ "name": "My game" }` gives a `code`, a `secret` and how
+     long they last. Show the code and open `/#/connect/<code>` in the player's browser. Ask `POST /api/v1/game/connect/answer` with
+     `{ "secret" }` every two seconds until it is `ready` (with the `key`, given once), `refused` or `gone`.
+   - **By hand:** in the Pokédex, **Profile → Connected programs → Make a key**. It is shown once.
 2. Send it with every request:
 
    ```bash
    curl -H "Authorization: Bearer pdx_…" http://127.0.0.1:3000/api/v1/game/roster
    ```
 
-A key reads one profile's Pokémon, the Sanctuary's map, the arenas and the asset list. It can't change anything, and never sees
-prices, notes, storage places or photos. **Disconnect** ends it at once; so does changing the password.
+A key reads one profile's Pokémon, the Sanctuary's map, the arenas, the trainers and the asset list. It changes nothing unless its owner ticked
+**May edit the map and arenas** when making it (the owner's profile only), and never sees prices, notes, storage places or photos. **Disconnect** ends it at once; so does changing the password.
 Files under `/assets/` need no key.
 
 ## Versions
@@ -59,6 +63,19 @@ which axis they mirror. Place one nature model with a known `turn` beside this t
 - **Props** (the pier, the fire pit, signs) are drawn in code here: `kind`, place, turn and size say what goes where.
 - **Solid things** have a `radius`. **Grass** isn't listed: grow your own where there is no water, path or plaza.
 - Creatures aren't placed: pick each one's home from `roster[].habitat` and `habitats`.
+
+## Editing the map (since 1.3.0)
+
+The rules of editing stay on the server, so a client can't get them wrong:
+
+1. `GET /maps`: whether this key may edit, what can be placed, and the sizes allowed.
+2. `GET /maps/sanctuary`: the map. Keep it, and send it back as it came; you needn't look inside.
+3. `POST /maps/sanctuary/edit` with `{ map, edit }`: either a `problem` in plain words, or the new `map` and the `changes` to the world
+   you show. Nothing is saved. `{ map, to }` goes to another map you kept: that is undo. `check: true` only asks whether it can be.
+4. `PUT /maps/sanctuary` saves. 409: someone else saved first.
+
+A brush stroke can be sent in parts while it goes on: give the first answer's `target` back with each later part.
+Arenas work the same way under `/maps/arenas`.
 
 ## The recordings
 

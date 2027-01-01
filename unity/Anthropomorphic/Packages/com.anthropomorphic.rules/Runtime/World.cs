@@ -71,7 +71,7 @@ namespace Anthropomorphic.Rules.World
         public readonly float[] Heights;
         private readonly double half, step;
         private readonly int points;
-        private readonly Habitat warm;
+        private Habitat warm;
         private readonly Dictionary<(int, int), List<(double x, double z, double r)>> solids = new Dictionary<(int, int), List<(double, double, double)>>();
         private double widest;
 
@@ -83,14 +83,57 @@ namespace Anthropomorphic.Rules.World
             if (points < 2 || heights.Length != points * points) throw new ArgumentException($"Expected {points}² heights, got {heights.Length}");
             half = world.Ground.Size / 2;
             step = world.Ground.Size / (points - 1);
-            foreach (var t in world.Nature.Trees) AddSolid(t.X, t.Z, t.Radius);
-            foreach (var r in world.Nature.Rocks) AddSolid(r.X, r.Z, r.Radius);
             if (world.Ledge is { } l) Ledge = new Ledge(l.X, l.Z, l.Width, l.Depth, l.Top, l.Turn);
+            if (world.Lift is { } way) Lift = new SkiLift((way.Base.X, way.Base.Y, way.Base.Z), (way.Top.X, way.Top.Y, way.Top.Z), HeightAt);
+            FindSolids();
+        }
+
+        /// <summary>
+        /// The map was edited: from here on the land is the new one, for everyone who asks it things. (The lift stays: nothing may
+        /// change under it.)
+        /// </summary>
+        public void Apply(WorldChanges changes)
+        {
+            if (changes.Ground is { } patch)
+            {
+                if (patch.I < 0 || patch.J < 0 || patch.I + patch.Width > points || patch.J + patch.Depth > points || patch.Heights.Length != patch.Width * patch.Depth * 4)
+                    throw new ArgumentException("The changed ground doesn't fit this land");
+                for (int j = 0; j < patch.Depth; j++)
+                    Buffer.BlockCopy(patch.Heights, j * patch.Width * 4, Heights, ((patch.J + j) * points + patch.I) * 4, patch.Width * 4);
+            }
+            var (gone, came) = (changes.Nature.Gone, changes.Nature.Came);
+            World.Nature.Trees = Swap(World.Nature.Trees, gone.Trees, came.Trees);
+            World.Nature.Plants = Swap(World.Nature.Plants, gone.Plants, came.Plants);
+            World.Nature.Rocks = Swap(World.Nature.Rocks, gone.Rocks, came.Rocks);
+            World.Nature.Stones = Swap(World.Nature.Stones, gone.Stones, came.Stones);
+            World.Waters = changes.Waters ?? World.Waters;
+            World.Paths = changes.Paths ?? World.Paths;
+            World.Habitats = changes.Habitats ?? World.Habitats;
+            World.Props = changes.Props ?? World.Props;
+            FindSolids();
+        }
+
+        private static Piece[] Swap(Piece[] pieces, Piece[] gone, Piece[] came)
+        {
+            if (gone.Length + came.Length == 0) return pieces;
+            var left = new HashSet<(string, double, double)>();
+            foreach (var p in gone) left.Add((p.Model, p.X, p.Z));
+            var all = new List<Piece>(pieces.Length + came.Length);
+            foreach (var p in pieces) if (!left.Contains((p.Model, p.X, p.Z))) all.Add(p);
+            all.AddRange(came);
+            return all.ToArray();
+        }
+
+        private void FindSolids()
+        {
+            warm = Array.Find(World.Habitats, h => h.Id == "rocks");
+            solids.Clear();
+            widest = 0;
+            foreach (var t in World.Nature.Trees) AddSolid(t.X, t.Z, t.Radius);
+            foreach (var r in World.Nature.Rocks) AddSolid(r.X, r.Z, r.Radius);
             // (The rock you climb onto isn't one you walk round.)
-            foreach (var p in world.Props) if (Ledge == null || p.X != Ledge.X || p.Z != Ledge.Z) AddSolid(p.X, p.Z, p.Radius);
-            warm = Array.Find(world.Habitats, h => h.Id == "rocks");
-            if (!(world.Lift is { } way)) return;
-            Lift = new SkiLift((way.Base.X, way.Base.Y, way.Base.Z), (way.Top.X, way.Top.Y, way.Top.Z), HeightAt);
+            foreach (var p in World.Props) if (Ledge == null || p.X != Ledge.X || p.Z != Ledge.Z) AddSolid(p.X, p.Z, p.Radius);
+            if (Lift == null) return;
             for (int i = 1; i < Lift.Heads.Length - 1; i++) AddSolid(Lift.Heads[i].X, Lift.Heads[i].Z, 0.6);
             foreach (var (x, z) in StationPosts) for (int end = 0; end < 2; end++)
             {

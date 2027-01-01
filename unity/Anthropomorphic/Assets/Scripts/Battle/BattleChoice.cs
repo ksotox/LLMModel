@@ -1,5 +1,6 @@
 using System;
 using Anthropomorphic.Rules;
+using Anthropomorphic.Rules.RealTime;
 using UnityEngine;
 
 namespace Anthropomorphic.Game.Battle
@@ -35,10 +36,14 @@ namespace Anthropomorphic.Game.Battle
         public static readonly (string id, string name, string about)[] Sides =
         {
             ("computer", "Computer", null),
-            ("player", "A friend", "On this PC. You: WASD, Space, Shift, 1–4. Your friend: arrows, K jump, L dodge, U I O P; or a gamepad."),
+            ("player", "A friend", "On this PC. You: your usual keys, and 1–4. Your friend: arrows, K jump, L dodge, U I O P; or a gamepad."),
         };
 
         public string Arena = "meadow", Sky = Weather.Clear, Style = "realtime", Level = "normal", Against = "computer";
+
+        /// <summary>For this battle: the game's own arena it is fought in, which an arena someone made builds on, and what stands in the way there.</summary>
+        [NonSerialized] public string Base = "meadow";
+        [NonSerialized] public Obstacle[] Obstacles = Array.Empty<Obstacle>();
 
         /// <summary>The weather it is fought in: there is none under the sea.</summary>
         public string Falls => Arena == "reef" ? Weather.Clear : Sky;

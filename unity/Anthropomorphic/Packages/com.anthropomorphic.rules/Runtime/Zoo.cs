@@ -37,7 +37,8 @@ namespace Anthropomorphic.Rules
     public sealed class Creature
     {
         public BodyPlan Plan { get; private set; }
-        public readonly double HomeX, HomeZ;
+        public double HomeX { get; private set; }
+        public double HomeZ { get; private set; }
         public double X, Y, Z, Facing, Speed, Timer;
 
         /// <summary>Metres above the ground, flying or floating.</summary>
@@ -60,6 +61,18 @@ namespace Anthropomorphic.Rules
             Z = HomeZ = home.Z;
             Alt = Plan.Mode == Gait.Hover ? Plan.HoverHeight : 0;
             Timer = 1 + id % 5 * 0.7;
+        }
+
+        /// <summary>The land changed: it lives here now. `go`: where it stood is no place for it any more, so it is there at once.</summary>
+        public void Settle(double x, double z, bool go)
+        {
+            HomeX = x;
+            HomeZ = z;
+            if (!go) return;
+            (X, Z) = (x, z);
+            Target = null;
+            State = CreatureState.Idle;
+            Speed = 0;
         }
 
         /// <summary>
