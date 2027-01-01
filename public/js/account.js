@@ -409,7 +409,7 @@ export async function renderProfile(root, { user, onUserChange }) {
     collectionPanel(),
     modelsPanel(),
     imagesPanel(),
-    devicesPanel(),
+    devicesPanel(user),
     h('section.panel', h('h2', 'Your profile'), saveName),
     h('section.panel', h('h2', 'Password'), passwordForm),
     user.is_owner && h('section.panel', h('h2', 'Profiles'), h('p.muted', 'Everyone gets their own collection. Only you (the owner) can add or remove profiles.'), profiles),

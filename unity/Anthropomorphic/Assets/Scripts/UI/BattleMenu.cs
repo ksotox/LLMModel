@@ -31,7 +31,7 @@ namespace Anthropomorphic.Game.UI
         }
 
         /// <summary>`others`: who can be fought. `go`: with the chosen one's place in that list, or null for anyone.</summary>
-        public void Open(string yours, IReadOnlyList<string> others, int? against, BattleChoice choice, Action<int?> go)
+        public void Open(string yours, IReadOnlyList<string> others, int? against, BattleChoice choice, IEnumerable<(string id, string name, string about)> arenas, Action<int?> go)
         {
             begin = go;
             rival = against;
@@ -55,7 +55,7 @@ namespace Anthropomorphic.Game.UI
                 all.Add(button);
                 names.Add(button);
             }
-            void Pick(string label, (string id, string name, string about)[] from, Func<string> now, Action<string> set)
+            void Pick(string label, IEnumerable<(string id, string name, string about)> from, Func<string> now, Action<string> set)
             {
                 var options = new VisualElement();
                 options.AddToClassList("options");
@@ -74,7 +74,7 @@ namespace Anthropomorphic.Game.UI
                     options.Add(button);
                 }
             }
-            Pick("Where", BattleChoice.Arenas, () => choice.Arena, v => choice.Arena = v);
+            Pick("Where", arenas, () => choice.Arena, v => choice.Arena = v);
             Pick("Weather", BattleChoice.Weathers, () => choice.Sky, v => choice.Sky = v);
             Pick("How", BattleChoice.Styles, () => choice.Style, v => choice.Style = v);
             Pick("Played by", BattleChoice.Sides, () => choice.Against, v => choice.Against = v);
@@ -84,11 +84,32 @@ namespace Anthropomorphic.Game.UI
             Focus(start);
         }
 
-        /// <summary>After a battle: what came of it, and what next. Picking an answer closes it, then does it.</summary>
-        public void Ask(string text, params (string text, Action act)[] what)
+        /// <summary>A question, and what can be done. Picking an answer closes it, then does it.</summary>
+        public void Ask(string text, params (string text, Action act)[] what) => Ask(text, null, what);
+
+        /// <summary>The same with a list to pick from above the answers.</summary>
+        public void Ask(string text, IEnumerable<(string text, Action act)> list, params (string text, Action act)[] what)
         {
             outcome.text = text;
             answers.Clear();
+            if (list != null)
+            {
+                var names = new ScrollView(ScrollViewMode.Vertical);
+                names.AddToClassList("rivals");
+                names.contentContainer.AddToClassList("options");
+                foreach (var (label, act) in list)
+                {
+                    var button = Option(label, false);
+                    button.clicked += () =>
+                    {
+                        hud.Close();
+                        act();
+                    };
+                    names.Add(button);
+                }
+                answers.Add(names);
+            }
+            int first = answers.childCount;
             foreach (var (label, act) in what)
             {
                 var button = new Button(() =>
@@ -97,11 +118,11 @@ namespace Anthropomorphic.Game.UI
                     act();
                 }) { text = label };
                 button.AddToClassList("play");
-                if (answers.childCount > 0) button.AddToClassList("second");
+                if (answers.childCount > first) button.AddToClassList("second");
                 answers.Add(button);
             }
             hud.Open(result);
-            Focus(answers[0]);
+            Focus(answers[first]);
         }
 
         /// <summary>Enter presses it. (A part that was hidden can only be chosen once it has been laid out.)</summary>

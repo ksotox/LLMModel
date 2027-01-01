@@ -15,6 +15,7 @@ namespace Anthropomorphic.Rules.World
         /// <summary>These are whole again, or null when they are as they were.</summary>
         public Water[] Waters;
         public PathNetwork Paths;
+        public Habitat[] Habitats;
         public Prop[] Props;
     }
 

@@ -638,7 +638,7 @@ components:
     WorldChanges:
       description: What to do to a shown SanctuaryWorld so that it shows the new map
       type: object
-      required: [ground, nature, waters, paths, props]
+      required: [ground, nature, waters, paths, habitats, props]
       properties:
         ground:
           description: The part of the ground that moved (null when none did)
@@ -663,6 +663,7 @@ components:
             came: { $ref: '#/components/schemas/SanctuaryWorld/properties/nature' }
         waters: { oneOf: [{ $ref: '#/components/schemas/SanctuaryWorld/properties/waters' }, { type: 'null' }], description: 'All of them; null: as they were' }
         paths: { oneOf: [{ $ref: '#/components/schemas/SanctuaryWorld/properties/paths' }, { type: 'null' }] }
+        habitats: { oneOf: [{ $ref: '#/components/schemas/SanctuaryWorld/properties/habitats' }, { type: 'null' }], description: The shore goes with the lake }
         props: { oneOf: [{ $ref: '#/components/schemas/SanctuaryWorld/properties/props' }, { type: 'null' }] }
     MapVersions:
       type: object

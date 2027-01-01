@@ -471,6 +471,76 @@
     background-repeat: no-repeat;
 }
 
+.side {
+    position: absolute;
+    left: 20px;
+    top: 20px;
+    bottom: 20px;
+    width: 372px;
+    padding: 18px;
+    border-radius: 14px;
+    background-color: rgba(20, 25, 42, 0.92);
+}
+
+.side-title {
+    font-size: 24px;
+    -unity-font-style: bold;
+}
+
+.side-note {
+    min-height: 62px;
+    margin-top: 4px;
+    font-size: 15px;
+    white-space: normal;
+    color: rgb(196, 204, 222);
+}
+
+.side-note.wrong {
+    color: rgb(255, 178, 150);
+}
+
+.side-body {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.side-heading {
+    margin-top: 12px;
+    margin-bottom: 6px;
+    font-size: 18px;
+    -unity-font-style: bold;
+}
+
+.side-text {
+    margin-bottom: 6px;
+    font-size: 15px;
+    white-space: normal;
+    color: rgb(196, 204, 222);
+}
+
+.side .options {
+    margin-bottom: 8px;
+}
+
+.side Slider {
+    margin-bottom: 10px;
+}
+
+.side TextField > Label {
+    min-width: 70px;
+    color: rgb(228, 232, 242);
+}
+
+.option.small {
+    margin: 0 6px 6px 0;
+    padding: 6px 11px;
+    font-size: 15px;
+}
+
+.option:disabled {
+    opacity: 0.45;
+}
+
 .hidden {
     display: none;
 }

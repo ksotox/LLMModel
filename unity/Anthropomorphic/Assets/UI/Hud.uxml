@@ -35,6 +35,11 @@
             <ui:VisualElement name="theirs" class="moves" picking-mode="Ignore" />
             <ui:VisualElement name="moves" class="moves" picking-mode="Ignore" />
         </ui:VisualElement>
+        <ui:VisualElement name="side" class="side">
+            <ui:Label name="sideTitle" class="side-title" />
+            <ui:Label name="sideNote" class="side-note" />
+            <ui:ScrollView name="sideBody" class="side-body" horizontal-scroller-visibility="Hidden" />
+        </ui:VisualElement>
         <ui:VisualElement name="wheel" class="wheel" picking-mode="Ignore">
             <ui:VisualElement name="ring" class="ring" picking-mode="Ignore">
                 <ui:Label name="who" class="who" picking-mode="Ignore" />

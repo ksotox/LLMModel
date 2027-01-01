@@ -47,6 +47,9 @@ namespace Anthropomorphic.Game.Player
         /// <summary>E: what to do with the Pokémon beside you.</summary>
         public bool ActPressed { get; private set; }
 
+        /// <summary>F6: the map editor.</summary>
+        public bool EditPressed { get; private set; }
+
         /// <summary>G: the sky drop.</summary>
         public bool DropPressed { get; private set; }
 
@@ -62,11 +65,12 @@ namespace Anthropomorphic.Game.Player
             var mouse = Mouse.current;
             Look = Vector2.zero;
             Wheel = 0;
-            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = ActPressed = SoundPressed = TimePressed = DropPressed = false;
+            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = ActPressed = SoundPressed = TimePressed = DropPressed = EditPressed = false;
             Number = Way = null;
             if (keys == null) return;
             ReadoutPressed = keys.f3Key.wasPressedThisFrame;
             CheckPressed = keys.f8Key.wasPressedThisFrame;
+            EditPressed = keys.f6Key.wasPressedThisFrame;
             EscapePressed = keys.escapeKey.wasPressedThisFrame;
             TimePressed = keys.tKey.wasPressedThisFrame;
             SoundPressed = keys.mKey.wasPressedThisFrame;

@@ -124,7 +124,7 @@ namespace Anthropomorphic.Game.Creatures
             hearts = Air.Hearts(assets, this.parent);
             var mesh = CardShape();
             var homes = Zoo.Homes(roster.Select(c => (c.Name, c.Types, c.Species)).ToList(), land.World.Habitats,
-                (x, z) => land.WaterAt(x, z) != null || land.Solid(x, z, 0.9), (x, z) => land.WaterAt(x, z) != null);
+                Blocked, (x, z) => land.WaterAt(x, z) != null);
             foreach (var home in homes)
             {
                 var card = roster[home.Index];
@@ -137,6 +137,26 @@ namespace Anthropomorphic.Game.Creatures
             }
             Step(0.001, 1e6, 1e6);
             Draw(1, 0, Vector3.zero);
+        }
+
+        private bool Blocked(double x, double z) => land.WaterAt(x, z) != null || land.Solid(x, z, 0.9);
+
+        /// <summary>The map was edited: those whose home isn't fit to live in any more get another.</summary>
+        public void Resettle()
+        {
+            var movers = Residents.Where(r =>
+            {
+                var c = r.Ashore ?? r.Creature;
+                return c.State != CreatureState.Follow && (c.Plan.Mode == Gait.Swim ? land.WaterAt(c.HomeX, c.HomeZ) == null : Blocked(c.HomeX, c.HomeZ) || Blocked(c.X, c.Z));
+            }).ToList();
+            foreach (var home in Zoo.Homes(movers.Select(r => (r.Card.Name, r.Card.Types, r.Card.Species)).ToList(), land.World.Habitats, Blocked, (x, z) => land.WaterAt(x, z) != null, seed: 11))
+            {
+                var r = movers[home.Index];
+                var c = r.Ashore ?? r.Creature;
+                c.Settle(home.X, home.Z, true);
+                c.Y = land.HeightAt(home.X, home.Z);
+                r.Before = (c.X, c.Y, c.Z, c.Facing);
+            }
         }
 
         /// <summary>A card standing upright, seen from -z.</summary>

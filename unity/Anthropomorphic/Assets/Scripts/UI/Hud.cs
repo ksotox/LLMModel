@@ -63,11 +63,22 @@ namespace Anthropomorphic.Game.UI
             foreach (var part in new VisualElement[] { connect, loading, root.Q("battle"), root.Q("battleMenu"), root.Q("result"), wheel, about, stamina, hint, readout }) Show(part, false);
         }
 
+        /// <summary>Shuts whatever is open without saying so.</summary>
+        private void Shut()
+        {
+            if (opened != null) Show(opened, false);
+            MenuOpen = false;
+        }
+
         public void AskForServer(string savedAddress, string savedKey, string why)
         {
             address.value = savedAddress;
             key.value = savedKey;
             problem.text = why ?? "";
+            Shut();
+            Names.Clear();
+            Hint(null);
+            Stamina(100);
             Show(loading, false);
             Show(connect, true);
         }

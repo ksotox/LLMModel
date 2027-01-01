@@ -77,6 +77,17 @@ namespace Anthropomorphic.Game.World
         /// <summary>What is drawn for a piece (by where it is), or null.</summary>
         public GameObject Find(Piece piece) => standing.TryGetValue((piece.Model, piece.X, piece.Z), out var found) ? found.thing : null;
 
+        /// <summary>Puts away what `inTheWay` says, until Back.</summary>
+        public void Hide(Func<Piece, bool> inTheWay)
+        {
+            foreach (var (piece, thing) in standing.Values) if (inTheWay(piece)) thing.SetActive(false);
+        }
+
+        public void Back()
+        {
+            foreach (var (_, thing) in standing.Values) if (!thing.activeSelf) thing.SetActive(true);
+        }
+
         public void Close()
         {
             if (root != null) UnityEngine.Object.Destroy(root.gameObject);

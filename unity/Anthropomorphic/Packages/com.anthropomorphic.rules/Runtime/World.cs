@@ -71,7 +71,7 @@ namespace Anthropomorphic.Rules.World
         public readonly float[] Heights;
         private readonly double half, step;
         private readonly int points;
-        private readonly Habitat warm;
+        private Habitat warm;
         private readonly Dictionary<(int, int), List<(double x, double z, double r)>> solids = new Dictionary<(int, int), List<(double, double, double)>>();
         private double widest;
 
@@ -84,7 +84,6 @@ namespace Anthropomorphic.Rules.World
             half = world.Ground.Size / 2;
             step = world.Ground.Size / (points - 1);
             if (world.Ledge is { } l) Ledge = new Ledge(l.X, l.Z, l.Width, l.Depth, l.Top, l.Turn);
-            warm = Array.Find(world.Habitats, h => h.Id == "rocks");
             if (world.Lift is { } way) Lift = new SkiLift((way.Base.X, way.Base.Y, way.Base.Z), (way.Top.X, way.Top.Y, way.Top.Z), HeightAt);
             FindSolids();
         }
@@ -109,6 +108,7 @@ namespace Anthropomorphic.Rules.World
             World.Nature.Stones = Swap(World.Nature.Stones, gone.Stones, came.Stones);
             World.Waters = changes.Waters ?? World.Waters;
             World.Paths = changes.Paths ?? World.Paths;
+            World.Habitats = changes.Habitats ?? World.Habitats;
             World.Props = changes.Props ?? World.Props;
             FindSolids();
         }
@@ -126,6 +126,7 @@ namespace Anthropomorphic.Rules.World
 
         private void FindSolids()
         {
+            warm = Array.Find(World.Habitats, h => h.Id == "rocks");
             solids.Clear();
             widest = 0;
             foreach (var t in World.Nature.Trees) AddSolid(t.X, t.Z, t.Radius);

@@ -162,9 +162,9 @@ const sameText = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * What a client that shows world `a` ({ world, heights }) has to do to show `b`: { ground, nature: { gone, came }, waters,
- * paths, props }. ground: the part that moved, { i, j, width, depth, heights } (a Float32Array of those points, row by row),
- * or null. gone ({ model, x, z }) goes before came; a piece that only sits higher is in both. waters, paths, props: all of
- * them, or null when they are the same.
+ * paths, habitats, props }. ground: the part that moved, { i, j, width, depth, heights } (a Float32Array of those points, row by row),
+ * or null. gone ({ model, x, z }) goes before came; a piece that only sits higher is in both. waters, paths, habitats (the
+ * shore goes with the lake), props: all of them, or null when they are the same.
  */
 export function worldChanges(a, b) {
   const { points } = b.world.ground;
@@ -196,7 +196,7 @@ export function worldChanges(a, b) {
     came[kind] = b.world.nature[kind].filter((p) => !before.has(key(p)));
   }
   const changed = (name) => (sameText(a.world[name], b.world[name]) ? null : b.world[name]);
-  return { ground, nature: { gone, came }, waters: changed('waters'), paths: changed('paths'), props: changed('props') };
+  return { ground, nature: { gone, came }, waters: changed('waters'), paths: changed('paths'), habitats: changed('habitats'), props: changed('props') };
 }
 
 /** An edit of an arena (arenaPieces.js): { doc, piece } or { problem }, as above. kit: { roles, triangles }. */
