@@ -114,6 +114,56 @@ namespace Anthropomorphic.Game.World
             return this;
         }
 
+        /// <summary>
+        /// An outline (distance from the middle, height) turned once round the middle, each of its bands with sharp edges: walls, steps, rims.
+        /// Going up an outline its outside shows; `inside`: seen from the middle instead. `picture`: how often its picture goes round and
+        /// along (else it lies in metres). `faceted`: flat sides, for an outline of few.
+        /// </summary>
+        public ShapeBuilder Turned(Vector2[] outline, int sides, bool inside, Vector2? picture = null, bool faceted = false, float start = 0)
+        {
+            float whole = 0;
+            for (int i = 1; i < outline.Length; i++) whole += (outline[i] - outline[i - 1]).magnitude;
+            float so = 0;
+            for (int i = 1; i < outline.Length; i++)
+            {
+                var low = outline[i - 1];
+                var high = outline[i];
+                float length = (high - low).magnitude;
+                var out_ = new Vector2(high.y - low.y, low.x - high.x) * ((inside ? -1 : 1) / length);
+                float around = picture?.x ?? Mathf.Max(1, Mathf.Round(Mathf.Max(low.x, high.x) * Mathf.PI * 2 * Tile));
+                float from = picture != null ? so / whole * picture.Value.y : so * Tile;
+                float to = picture != null ? (so + length) / whole * picture.Value.y : (so + length) * Tile;
+                for (int k = 0; k < sides; k++)
+                {
+                    int first = points.Count;
+                    for (int end = 0; end < 2; end++)
+                    {
+                        float a = start + (k + end) / (float)sides * Mathf.PI * 2;
+                        float lit = faceted ? start + (k + 0.5f) / sides * Mathf.PI * 2 : a;
+                        var normal = new Vector3(Mathf.Cos(lit) * out_.x, out_.y, Mathf.Sin(lit) * out_.x);
+                        Point(new Vector3(Mathf.Cos(a) * low.x, low.y, Mathf.Sin(a) * low.x), normal, new Vector2((k + end) / (float)sides * around, from));
+                        Point(new Vector3(Mathf.Cos(a) * high.x, high.y, Mathf.Sin(a) * high.x), normal, new Vector2((k + end) / (float)sides * around, to));
+                    }
+                    Quad(first, first + 1, first + 3, first + 2, normals[first] + normals[first + 2]);
+                }
+                so += length;
+            }
+            return this;
+        }
+
+        /// <summary>A flat floor from `inner` to `outer`, seen from above; its picture lies in metres.</summary>
+        public ShapeBuilder Floor(float inner, float outer, float y, int sides, float start = 0)
+        {
+            int first = points.Count;
+            for (int k = 0; k <= sides; k++)
+            {
+                float a = start + k / (float)sides * Mathf.PI * 2;
+                foreach (float r in new[] { inner, outer }) Point(new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r), Vector3.up, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (r * Tile));
+            }
+            for (int k = 0; k < sides; k++) Quad(first + k * 2, first + k * 2 + 1, first + k * 2 + 3, first + k * 2 + 2, Vector3.up);
+            return this;
+        }
+
         public Mesh Build(string name)
         {
             var mesh = new Mesh { name = name, indexFormat = points.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };

@@ -1,7 +1,7 @@
-// The ski lift and the mountain it climbs (sanctuary/skiLift.js, sanctuary/terrain.js LIFT).
+// The ski lift and the mountain it climbs (sanctuary/liftLine.js, sanctuary/terrain.js LIFT).
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { chairAt, liftLine, ROPE_HEIGHT, SEAT_DROP, seatAt } from '../public/js/sanctuary/skiLift.js';
+import { chairAt, liftLine, ROPE_HEIGHT, SEAT_DROP, seatAt } from '../public/js/sanctuary/liftLine.js';
 import { LIFT, liftLineDistance, terrainHeight } from '../public/js/sanctuary/terrain.js';
 import { PARA } from '../public/js/sanctuary/player.js';
 

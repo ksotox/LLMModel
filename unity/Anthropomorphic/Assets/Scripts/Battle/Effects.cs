@@ -14,18 +14,39 @@ namespace Anthropomorphic.Game.Battle
         private static readonly int BaseColour = Shader.PropertyToID("_BaseColor");
         private readonly Transform root;
         private readonly Material glow;
-        private readonly ParticleSystem sparks;
+        private readonly ParticleSystem sparks, dust;
+        private readonly Color dustColour;
+        private readonly Light flash;
+        private readonly List<Line> lines = new List<Line>();
+        private float flashes, aura;
         private readonly LineRenderer edge;
         private readonly Dictionary<int, GameObject> shots = new Dictionary<int, GameObject>();
         private readonly Stack<GameObject> spare = new Stack<GameObject>();
         private readonly HashSet<int> gone = new HashSet<int>();
 
-        public Effects(GameAssets assets, Transform parent)
+        /// <summary>A ring on its way out or in, or a bolt: gone after `Life` seconds.</summary>
+        private sealed class Line
+        {
+            public LineRenderer Shape;
+            public Vector3 At;
+            public float From, To, Life, T;
+            public bool Ring;
+            public Color Colour;
+        }
+
+        public Effects(GameAssets assets, Transform parent, Color dustColour)
         {
             root = new GameObject("Battle effects").transform;
             root.SetParent(parent, false);
             glow = assets.Glow;
-            sparks = MakeSparks(assets.Sparks);
+            this.dustColour = dustColour;
+            sparks = MakeSparks("Sparks", assets.Sparks, 2000, 0.6f);
+            dust = MakeSparks("Dust", assets.Dust, 600, -0.02f);
+            flash = new GameObject("Flash").AddComponent<Light>();
+            flash.transform.SetParent(root, false);
+            flash.type = LightType.Point;
+            flash.range = 9;
+            flash.enabled = false;
             edge = new GameObject("Edge of the field").AddComponent<LineRenderer>();
             edge.transform.SetParent(root, false);
             edge.sharedMaterial = assets.Glow;
@@ -33,6 +54,7 @@ namespace Anthropomorphic.Game.Battle
             edge.loop = true;
             edge.positionCount = 96;
             edge.useWorldSpace = true;
+            edge.enabled = false;
             Tint(edge, new Color(1.6f, 1.4f, 0.8f));
         }
 
@@ -42,6 +64,7 @@ namespace Anthropomorphic.Game.Battle
 
         public void Edge(System.Func<double, double, Vector3> at, double radius)
         {
+            edge.enabled = true;
             for (int i = 0; i < edge.positionCount; i++)
             {
                 double a = i / (double)edge.positionCount * System.Math.PI * 2;
@@ -95,6 +118,137 @@ namespace Anthropomorphic.Game.Battle
             }
         }
 
+        /// <summary>Dust from the ground, outwards.</summary>
+        public void Dust(Vector3 at, int count, float speed)
+        {
+            var how = new ParticleSystem.EmitParams();
+            for (int i = 0; i < count; i++)
+            {
+                float a = Random.value * Mathf.PI * 2;
+                how.position = at + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 0.2f;
+                how.velocity = new Vector3(Mathf.Cos(a), Random.Range(0.15f, 0.6f), Mathf.Sin(a)) * speed * Random.Range(0.4f, 1);
+                var colour = dustColour;
+                colour.a = Random.Range(0.25f, 0.5f);
+                how.startColor = colour;
+                how.startSize = Random.Range(0.3f, 0.75f);
+                how.startLifetime = Random.Range(0.4f, 0.9f);
+                dust.Emit(how, 1);
+            }
+        }
+
+        /// <summary>Lines of light left behind by something quick. `way`: where they go.</summary>
+        public void Streaks(Vector3 at, Vector3 way, float spread)
+        {
+            var how = new ParticleSystem.EmitParams { startColor = new Color(0.5f, 0.6f, 0.75f) };
+            for (int i = 0; i < 14; i++)
+            {
+                how.position = at + Random.insideUnitSphere * spread;
+                how.velocity = way * Random.Range(0.1f, 0.35f);
+                how.startSize = Random.Range(0.06f, 0.14f);
+                how.startLifetime = Random.Range(0.15f, 0.35f);
+                sparks.Emit(how, 1);
+            }
+        }
+
+        /// <summary>Strength rising from a powered-up Pokémon.</summary>
+        public void Aura(Vector3 feet, float radius, float height, float dt)
+        {
+            aura += dt * 40;
+            var how = new ParticleSystem.EmitParams { startColor = Of("Lightning") };
+            for (; aura >= 1; aura--)
+            {
+                float a = Random.value * Mathf.PI * 2;
+                how.position = feet + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * radius;
+                how.velocity = Vector3.up * (height * 1.3f + 0.8f) * Random.Range(0.7f, 1.2f);
+                how.startSize = Random.Range(0.06f, 0.14f);
+                how.startLifetime = Random.Range(0.5f, 0.9f);
+                sparks.Emit(how, 1);
+            }
+        }
+
+        /// <summary>A ring of light on the ground that grows or closes in.</summary>
+        public void Ring(Vector3 at, float from, float to, string type, float seconds)
+        {
+            var line = NewLine(64, true);
+            line.At = at;
+            line.From = from;
+            line.To = to;
+            line.Life = seconds;
+            line.Colour = Of(type) * 4;
+        }
+
+        /// <summary>Lightning from one place to another.</summary>
+        public void Bolt(Vector3 from, Vector3 to)
+        {
+            for (int k = 0; k < 3; k++)
+            {
+                var line = NewLine(14, false);
+                line.Life = 0.16f + k * 0.06f;
+                line.From = k == 0 ? 0.09f : 0.035f;
+                line.Colour = Of("Lightning") * 7;
+                for (int i = 0; i < 14; i++)
+                    line.Shape.SetPosition(i, Vector3.Lerp(from, to, i / 13f) + (i == 0 || i == 13 ? Vector3.zero : Random.insideUnitSphere * (0.22f + k * 0.12f)));
+            }
+            Flash((from + to) / 2, "Lightning", 40);
+        }
+
+        /// <summary>Light for a moment.</summary>
+        public void Flash(Vector3 at, string type, float strength)
+        {
+            flash.transform.position = at + Vector3.up * 0.4f;
+            flash.color = Of(type);
+            flashes = Mathf.Max(flashes, strength);
+        }
+
+        private Line NewLine(int points, bool ring)
+        {
+            var line = lines.Find(l => !l.Shape.enabled);
+            if (line == null)
+            {
+                line = new Line { Shape = new GameObject("Line").AddComponent<LineRenderer>() };
+                line.Shape.transform.SetParent(root, false);
+                line.Shape.sharedMaterial = glow;
+                line.Shape.useWorldSpace = true;
+                line.Shape.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                lines.Add(line);
+            }
+            line.Ring = ring;
+            line.T = 0;
+            line.Shape.loop = ring;
+            line.Shape.positionCount = points;
+            line.Shape.widthMultiplier = 0;
+            line.Shape.enabled = true;
+            return line;
+        }
+
+        public void Update(float dt)
+        {
+            flashes *= Mathf.Exp(-dt * 12);
+            flash.enabled = flashes > 0.2f;
+            flash.intensity = flashes;
+            foreach (var line in lines)
+            {
+                if (!line.Shape.enabled) continue;
+                line.T += dt / line.Life;
+                if (line.T >= 1)
+                {
+                    line.Shape.enabled = false;
+                    continue;
+                }
+                float left = 1 - line.T;
+                Tint(line.Shape, line.Colour * left);
+                line.Shape.widthMultiplier = (line.Ring ? 0.09f : line.From) * left;
+                if (!line.Ring) continue;
+                float radius = Mathf.Lerp(line.From, line.To, 1 - left * left);
+                int count = line.Shape.positionCount;
+                for (int i = 0; i < count; i++)
+                {
+                    float a = i / (float)count * Mathf.PI * 2;
+                    line.Shape.SetPosition(i, line.At + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * radius);
+                }
+            }
+        }
+
         private GameObject MakeShot()
         {
             var shot = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -111,15 +265,15 @@ namespace Anthropomorphic.Game.Battle
             return shot;
         }
 
-        private ParticleSystem MakeSparks(Material material)
+        private ParticleSystem MakeSparks(string name, Material material, int most, float falls)
         {
-            var system = new GameObject("Sparks").AddComponent<ParticleSystem>();
+            var system = new GameObject(name).AddComponent<ParticleSystem>();
             system.transform.SetParent(root, false);
             system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = system.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = 2000;
-            main.gravityModifier = 0.6f;
+            main.maxParticles = most;
+            main.gravityModifier = falls;
             main.playOnAwake = false;
             var emission = system.emission;
             emission.enabled = false; // (only what Emit asks for)

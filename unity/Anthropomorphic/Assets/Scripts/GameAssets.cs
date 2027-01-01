@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.Rendering;
 
 namespace Anthropomorphic.Game
 {
@@ -17,25 +16,33 @@ namespace Anthropomorphic.Game
             public Material[] Materials;
         }
 
-        public Material Ground, Water, Grass, Stone, RedRock, Basalt, Bark, Planks, Paint, PalmTrunk, Frond, Stem, Cap, Glow, Sparks, Hearts, Card, Lettering;
+        /// <summary>What a photographed sky gives the land.</summary>
+        [Serializable]
+        public sealed class SkyLook
+        {
+            /// <summary>What shiny things mirror.</summary>
+            public Cubemap Reflections;
+
+            /// <summary>The light from every side: 9 numbers each for red, green and blue.</summary>
+            public float[] Light = new float[27];
+
+            /// <summary>Towards the sun.</summary>
+            public Vector3 Sun = Vector3.up;
+
+            /// <summary>The colour the distance fades to.</summary>
+            public Color Horizon;
+        }
+
+        public Material Ground, Water, Grass, Stone, RedRock, Basalt, Bark, Planks, Paint, PalmTrunk, Frond, Stem, Cap, Glow, Sparks, Hearts, Dust, Card, Lettering, Eyelid, Flame, Crowd;
         public ComputeShader GrassGrowth;
 
         /// <summary>Not drawn with: they keep the models' shaders in a built game.</summary>
         public Material[] ModelLooks = Array.Empty<Material>();
         public NatureModel[] Nature = Array.Empty<NatureModel>();
 
-        /// <summary>The sky's light from every side: 9 numbers each for red, green and blue.</summary>
-        public float[] SkyLight = new float[27];
-
-        /// <summary>Light the scene from its sky. (Unity only does so by itself after a bake.)</summary>
-        public void LightFromSky()
-        {
-            var light = new SphericalHarmonicsL2();
-            for (int c = 0; c < 3; c++)
-                for (int k = 0; k < 9; k++) light[c, k] = SkyLight[c * 9 + k];
-            RenderSettings.ambientMode = AmbientMode.Custom;
-            RenderSettings.ambientProbe = light;
-        }
+        /// <summary>The skies by day and in the evening, as one material that mixes them (Daylight sets how).</summary>
+        public Material Sky;
+        public SkyLook Day = new SkyLook(), Evening = new SkyLook();
 
         public NatureModel Model(string name) => Array.Find(Nature, m => m.Name == name);
     }

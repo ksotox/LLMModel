@@ -86,6 +86,40 @@ namespace Anthropomorphic.Game.World
             return Loudest(sound, 0.8f);
         }
 
+        /// <summary>Crickets in the grass: a few, each with its own pitch and pace, near and far. Repeats without a seam; two channels, in turns.</summary>
+        public static float[] Crickets(int rate, double seconds, int seed)
+        {
+            var random = new Random(seed);
+            int n = (int)(rate * seconds);
+            var sound = new float[n * 2];
+            for (int cricket = 0; cricket < 5; cricket++)
+            {
+                double pitch = 3900 + random.NextDouble() * 1100;
+                int chirps = (int)(seconds * (1.3 + random.NextDouble() * 1.1)); // (a whole number, so the end meets the start)
+                double loud = Math.Pow(random.NextDouble(), 2) * 0.8 + 0.12;
+                double right = random.NextDouble();
+                double late = random.NextDouble() * n;
+                for (int chirp = 0; chirp < chirps; chirp++)
+                {
+                    if (random.NextDouble() < 0.12) continue;
+                    double start = late + (chirp + random.NextDouble() * 0.12) * n / chirps;
+                    for (int pulse = 0; pulse < 3; pulse++)
+                    {
+                        int length = (int)(rate * 0.018);
+                        int from = (int)(start + pulse * rate * 0.031);
+                        for (int i = 0; i < length; i++)
+                        {
+                            double v = Math.Sin(i * pitch / rate * Math.PI * 2) * Math.Sin(Math.PI * i / length) * loud * (0.6 + pulse * 0.2);
+                            int at = (from + i) % n * 2;
+                            sound[at] += (float)(v * Math.Sqrt(1 - right));
+                            sound[at + 1] += (float)(v * Math.Sqrt(right));
+                        }
+                    }
+                }
+            }
+            return Loudest(sound, 0.8f);
+        }
+
         private static void Echo(float[] sound, int at, double v)
         {
             if (at < sound.Length) sound[at] += (float)v;
@@ -110,6 +144,120 @@ namespace Anthropomorphic.Game.World
             return Loudest(sound, 0.8f);
         }
 
+        /// <summary>Air rushing past, from one pitch to another.</summary>
+        public static float[] Sweep(int rate, double seconds, double from, double to, int seed)
+        {
+            var random = new Random(seed);
+            var sound = new float[(int)(rate * seconds)];
+            var band = Band.Around(from, 1.6, rate);
+            for (int i = 0; i < sound.Length; i++)
+            {
+                double t = i / (double)sound.Length;
+                if (i % 32 == 0) band.Tune(from * Math.Pow(to / from, t), 1.6, rate);
+                sound[i] = (float)(band.Next(random.NextDouble() * 2 - 1) * Math.Pow(Math.Sin(Math.PI * Math.Pow(t, 0.55)), 1.3));
+            }
+            return Loudest(sound, 0.8f);
+        }
+
+        /// <summary>A blow: a drum that falls in pitch, and the slap.</summary>
+        public static float[] Blow(int rate, bool hard, int seed)
+        {
+            var random = new Random(seed);
+            var sound = new float[(int)(rate * (hard ? 0.55 : 0.26))];
+            var slap = Band.Around(hard ? 1100 : 1700, 0.6, rate);
+            double phase = 0;
+            for (int i = 0; i < sound.Length; i++)
+            {
+                double t = i / (double)rate;
+                phase += Math.PI * 2 * ((hard ? 46 : 70) + (hard ? 150 : 120) * Math.Exp(-t * 26)) / rate;
+                double v = Math.Sin(phase) * Math.Exp(-t * (hard ? 7 : 17)) + slap.Next(random.NextDouble() * 2 - 1) * 1.5 * Math.Exp(-t * (hard ? 22 : 45));
+                sound[i] = (float)(Math.Tanh(v * (hard ? 1.8 : 1.2)) * Math.Min(1, t * 900) * Math.Min(1, (sound.Length - i) / (rate * 0.03)));
+            }
+            return Loudest(sound, 0.85f);
+        }
+
+        /// <summary>Lightning: a tear of crackles, and what rolls after it.</summary>
+        public static float[] Crackle(int rate, int seed)
+        {
+            var random = new Random(seed);
+            var sound = new float[(int)(rate * 0.6)];
+            var low = Band.Around(140, 0.6, rate);
+            double spark = 0;
+            for (int i = 0; i < sound.Length; i++)
+            {
+                double t = i / (double)rate;
+                if (random.NextDouble() < 90.0 / rate * Math.Exp(-t * 5) * 8) spark = 1;
+                spark *= 0.994;
+                double noise = random.NextDouble() * 2 - 1;
+                sound[i] = (float)((noise * spark * 0.8 * Math.Exp(-t * 4) + low.Next(noise) * 1.4 * Math.Exp(-t * 7)) * Math.Min(1, (sound.Length - i) / (rate * 0.05)));
+            }
+            return Loudest(sound, 0.8f);
+        }
+
+        /// <summary>Bells, one note after the other.</summary>
+        public static float[] Chime(int rate, params double[] notes)
+        {
+            const double apart = 0.085;
+            var sound = new float[(int)(rate * (notes.Length * apart + 0.7))];
+            for (int n = 0; n < notes.Length; n++)
+            {
+                int start = (int)(n * apart * rate);
+                for (int i = start; i < sound.Length; i++)
+                {
+                    double t = (i - start) / (double)rate;
+                    double w = Math.PI * 2 * notes[n] * t;
+                    sound[i] += (float)((Math.Sin(w) + 0.35 * Math.Sin(w * 2.01) * Math.Exp(-t * 9) + 0.12 * Math.Sin(w * 3.98) * Math.Exp(-t * 16)) * Math.Exp(-t * 5.5) * Math.Min(1, t * 300) * Math.Min(1, (sound.Length - i) / (rate * 0.1)));
+                }
+            }
+            return Loudest(sound, 0.7f);
+        }
+
+        /// <summary>
+        /// Many people at once: voices that hold a vowel, each at its own pitch, over the noise of the rest. `cheer`: they cry out together and
+        /// calm down; else a murmur that repeats without a seam. Two channels, in turns.
+        /// </summary>
+        public static float[] Crowd(int rate, double seconds, bool cheer, int seed)
+        {
+            var random = new Random(seed);
+            double Between(double a, double b) => a + (b - a) * random.NextDouble();
+            var sound = Rushing(rate, seconds, cheer ? 950 : 520, cheer ? 0.5 : 0.6, seed);
+            int n = sound.Length / 2;
+            for (int i = 0; i < sound.Length; i++) sound[i] *= cheer ? 0.8f : 0.7f;
+            for (int voice = 0; voice < (cheer ? 46 : 60); voice++)
+            {
+                int length = (int)(rate * (cheer ? Between(0.7, 1.9) : Between(0.15, 0.5)));
+                int start = cheer ? (int)(rate * Between(0, 0.5)) : random.Next(n);
+                double pitch = Between(cheer ? 190 : 105, cheer ? 430 : 230);
+                double right = random.NextDouble();
+                double loud = Between(0.03, cheer ? 0.12 : 0.08);
+                double slide = cheer ? Between(0.05, 0.3) : Between(-0.12, 0.12);
+                double shiver = Between(4, 7);
+                double phase = 0;
+                var mouth = Band.Around(Between(550, 900), 1.1, rate);
+                for (int i = 0; i < length; i++)
+                {
+                    double t = i / (double)length;
+                    phase += pitch * (1 + slide * Math.Sin(Math.PI * t) + 0.012 * Math.Sin(i * shiver / rate * Math.PI * 2)) / rate;
+                    phase -= Math.Floor(phase);
+                    double v = mouth.Next(phase * 2 - 1) * 2.4 * loud * Math.Sin(Math.PI * Math.Pow(t, 0.6));
+                    int at = (start + i) % n * 2;
+                    sound[at] += (float)(v * Math.Sqrt(1 - right));
+                    sound[at + 1] += (float)(v * Math.Sqrt(right));
+                }
+            }
+            if (cheer)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    double t = i / (double)n;
+                    float all = (float)(Math.Min(1, t * 14) * Math.Pow(1 - t, 1.5));
+                    sound[i * 2] *= all;
+                    sound[i * 2 + 1] *= all;
+                }
+            }
+            return Loudest(sound, 0.8f);
+        }
+
         private static float[] Loudest(float[] sound, float peak)
         {
             float most = 1e-6f;
@@ -125,9 +273,19 @@ namespace Anthropomorphic.Game.World
 
             public static Band Around(double hertz, double q, int rate)
             {
+                var band = new Band();
+                band.Tune(hertz, q, rate);
+                return band;
+            }
+
+            /// <summary>To another pitch, without a click.</summary>
+            public void Tune(double hertz, double q, int rate)
+            {
                 double w = Math.PI * 2 * hertz / rate;
                 double alpha = Math.Sin(w) / (2 * q);
-                return new Band { b = alpha / (1 + alpha), a1 = -2 * Math.Cos(w) / (1 + alpha), a2 = (1 - alpha) / (1 + alpha) };
+                b = alpha / (1 + alpha);
+                a1 = -2 * Math.Cos(w) / (1 + alpha);
+                a2 = (1 - alpha) / (1 + alpha);
             }
 
             public double Next(double x)

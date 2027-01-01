@@ -15,7 +15,7 @@ namespace Anthropomorphic.Rules
 
         internal double HpOrDefault => Math.Max(10, Hp == 0 || double.IsNaN(Hp) ? 60 : Hp);
 
-        internal string[] TypesOrDefault => Types != null && Types.Length > 0 ? Types : new[] { "Colorless" };
+        public string[] TypesOrDefault => Types != null && Types.Length > 0 ? Types : new[] { "Colorless" };
     }
 
     public sealed class Attack

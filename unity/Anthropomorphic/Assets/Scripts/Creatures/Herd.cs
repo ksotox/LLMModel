@@ -21,14 +21,20 @@ namespace Anthropomorphic.Game.Creatures
         public CreatureAnimator Animator;
         public Texture2D Picture;
 
-        /// <summary>In a battle: the battle moves it, not the Sanctuary.</summary>
+        /// <summary>In a battle or ridden: that moves it, not the Sanctuary.</summary>
         public bool Away;
         internal (double x, double y, double z, double facing) Before;
         internal GameObject Stand;
         internal bool Asked, PictureAsked;
         internal float Hop, Happy;
 
+        /// <summary>Its size against its own (larger while it is ridden), and how far over its place it still is after you got off in the air.</summary>
+        internal float Grown = 1, Drop;
+
         public float Height => Model?.Height ?? Herd.CardHeight;
+
+        /// <summary>It can carry you: a flying Pokémon whose model is in.</summary>
+        public bool Carries => Model != null && Creature.Plan.Mode == Gait.Fly;
 
         /// <summary>Where it is drawn.</summary>
         public Vector3 At => (Model != null ? Model.Stand : Stand).transform.position;
@@ -169,6 +175,7 @@ namespace Anthropomorphic.Game.Creatures
             if (creature.Plan.Mode == Gait.Swim) creature.Sink = model.Height * 0.65; // a swimmer shows its back and head above the water
             r.Battle = battle;
             r.Animator = new CreatureAnimator(model, creature.Plan);
+            r.Animator.Life = new CreatureLife(model, species?.DexId ?? 0, assets);
             r.Model = model;
             UnityEngine.Object.Destroy(r.Stand);
             r.Stand = null;
@@ -206,9 +213,22 @@ namespace Anthropomorphic.Game.Creatures
                     r.Stand.transform.SetPositionAndRotation(at, Quaternion.LookRotation(new Vector3(at.x - eye.x, 0, at.z - eye.z + 1e-4f)));
                     continue;
                 }
+                if (r.Grown != 1 || r.Drop > 0)
+                {
+                    r.Grown = Mathf.Abs(r.Grown - 1) < 0.005f ? 1 : Mathf.Lerp(r.Grown, 1, 1 - Mathf.Exp(-dt * 2.5f));
+                    r.Drop = r.Drop < 0.02f ? 0 : r.Drop * Mathf.Exp(-dt * 0.6f);
+                    r.Model.Stand.transform.localScale = Vector3.one * r.Grown;
+                    at.y += r.Drop;
+                }
                 r.Model.Stand.transform.SetPositionAndRotation(at, Quaternion.Slerp(Axes.Facing(r.Before.facing), Axes.Facing(c.Facing), (float)share));
-                if (dt > 0 && (at - eye).sqrMagnitude < AnimatedWithin * AnimatedWithin + r.Height * r.Height * 100) r.Animator.Update(dt, c.Speed, c.Air || c.Plan.Mode == Gait.Hover);
+                if (dt > 0 && (at - eye).sqrMagnitude < AnimatedWithin * AnimatedWithin + r.Height * r.Height * 100) r.Animator.Update(dt, c.Speed, c.Air || c.Plan.Mode == Gait.Hover || r.Drop > 0);
             }
+        }
+
+        /// <summary>After their animations have run: a little life for the arms those leave still.</summary>
+        public void Late()
+        {
+            foreach (var r in Residents) r.Animator?.Late();
         }
 
         /// <summary>The one close enough to touch, or null.</summary>

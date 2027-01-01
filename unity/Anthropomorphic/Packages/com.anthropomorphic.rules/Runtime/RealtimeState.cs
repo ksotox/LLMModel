@@ -23,6 +23,9 @@ namespace Anthropomorphic.Rules.RealTime
 
         private static readonly HashSet<string> Ranged = new HashSet<string> { "Fire", "Water", "Lightning", "Psychic", "Grass", "Dragon", "Fairy" };
 
+        /// <summary>Whether attacks of this type fly (the others strike close up).</summary>
+        public static bool FliesFor(string type) => Ranged.Contains(type);
+
         internal Move WithDamage(double damage)
         {
             var copy = (Move)MemberwiseClone();

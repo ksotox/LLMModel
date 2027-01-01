@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Anthropomorphic.Rules.World;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -13,6 +14,7 @@ namespace Anthropomorphic.Game.World
         private readonly NatureView nature;
         private readonly Transform root, pollen;
         private readonly Land land;
+        private readonly List<ParticleSystem> fireflies = new List<ParticleSystem>();
         private readonly Font letters = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         private (Mesh board, Mesh posts) sign;
         private (Mesh stem, Mesh cap) mushroom;
@@ -31,8 +33,12 @@ namespace Anthropomorphic.Game.World
             pollen = Air.Pollen(assets, root);
         }
 
-        /// <summary>The air's pollen stays round whoever looks.</summary>
-        public void Follow(Vector3 at) => pollen.position = new Vector3(at.x, (float)land.HeightAt(Axes.X(at.x), at.z), at.z);
+        /// <summary>The air's pollen stays round whoever looks; fireflies come out in the `dark` (0 to 1).</summary>
+        public void Update(Vector3 eye, float dark)
+        {
+            pollen.position = new Vector3(eye.x, (float)land.HeightAt(Axes.X(eye.x), eye.z), eye.z);
+            foreach (var flies in fireflies) Air.Rate(flies, 3 + 12 * dark);
+        }
 
         private void Add(Prop p, int index)
         {
@@ -65,7 +71,7 @@ namespace Anthropomorphic.Game.World
                 case "firePit": FirePit(at); break;
                 case "ruin": Put(Furniture.Ruin(p.X, p.Z, ground), assets.Stone, at, Quaternion.identity); break;
                 case "stoneRing": Put(Furniture.StoneRing(p.Turn, ground), assets.Stone, at, Quaternion.identity); break;
-                case "fireflies": Air.Fireflies(assets, root, at, 9); break;
+                case "fireflies": fireflies.Add(Air.Fireflies(assets, root, at, 9)); break;
                 case "boat":
                     var boat = Furniture.Boat();
                     var lies = Axes.AboutX(0.1) * Axes.AboutY(-p.Turn + Math.PI / 2) * Axes.AboutZ(0.05);

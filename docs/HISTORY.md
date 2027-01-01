@@ -1441,3 +1441,22 @@ check the real services with `npm run check:live`.
   run or jump). Names within 14 m. E opens a wheel (follow me, pet, card, battle); 1–8 travel to a habitat, as in the web game.
 - **Sounds without sound files** (`SoundMaker`): wind, lake, campfire, birdsong from the trees round you, footsteps on grass and in water. M: on or off.
 - Contract 1.2.0: a card's picture with `?pictures=png`, as Unity can't read WebP.
+- **Day, evening and night** (T; `Daylight`, `Sky.shader`): the sun, the light from every side, the haze and what water mirrors change together in a few seconds.
+  At night a moon, stars, crickets and more fireflies; the campfire and the mushrooms light their surroundings. The web game's sunset photograph has
+  houses in it (it only takes light from it), so the evening is made from the day's own clouds (`EveningSky`). Drawn in a browser to check it.
+- **Blinking and fire** (`CreatureLife`, `Eyelid.shader`, `Flame.shader`; the names are rules, `Looks`): eyes shut now and then, a Charmander's tail and a Ponyta's mane glow, ripple and throw embers and light.
+- **PokéBattles in Unity** (G7): B or the wheel opens a menu (against whom, where, weather, real-time or turn-based, level, computer or a friend).
+  `BattleStage` shows any battle (Pokémon, trainers, effects, camera: behind, from the side, round the winner); `RealtimeView` and `TurnView` run the rules on it.
+  The Night, Floating and League stadiums are built in code like the web game's (`Stadium`, `Picture`, `Spectators`; `Crowd.shader` makes the crowd jump), far
+  from the Sanctuary, with their own light. Weather (`WeatherView`) tints sky, light and haze. Sounds and crowd are made from numbers too.
+  Stadiums drawn in a browser to check them; nothing of it seen in Unity yet.
+
+## Phase 87: flying in Unity (G8, first half)
+- **Ski lift, sky drop (G), paraglider, riding**: the rules were there (G4a); now they are drawn and played. New in the rules: `SkiLift`, `LiftRide`, `Saddle`
+  (getting on and off, where a rider sits), the trainer's four poses in the air, warm air over the warm rocks. New recording: `flying.json`.
+- **Hands hold on**: to the brakes, which come down in a turn, or to the Pokémon's back (`ArmReach`). The seat is found on the model's back once and follows the
+  bone under it. The mount grows to carry you, its wings work with the flight, and it drifts down if you let go up high.
+- In the air the camera stands back and swings behind you, the haze thins and the wind rushes.
+- The paraglider leans into a turn. In the web game it leans out of it (`paraglider.js`, `rotation.z = -roll`): not changed there.
+- **Arms that hang still** in a Pokémon's own animation now sway and swing (`ArmSwing`, after `armSwing.js`). The last of G6.
+- Checked without Unity: lift, wing and arms ran against a small copy of Unity's objects and were drawn in a browser; hands 0 mm from the brakes.

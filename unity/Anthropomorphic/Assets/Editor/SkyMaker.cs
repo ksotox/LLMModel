@@ -1,4 +1,5 @@
 using System;
+using Anthropomorphic.Game;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -12,30 +13,38 @@ namespace Anthropomorphic.Editor
         private const float SkyStrength = 0.75f; // how much of the photograph's light the land gets, against its own sun
         private const float SunCap = 12; // the sun's disc is a light of its own, so the sky's light leaves it out
 
-        public sealed class Sky
-        {
-            public Material Skybox;
-            public Cubemap Reflections;
-            public float[] Light;
-            public Vector3 Sun;
-            public Color Horizon;
-        }
+        private const float LowestSun = 10; // degrees: an evening sun lower than this would light only what stands up
 
-        public static Sky Make(string picture, string folder)
+        /// <summary>`name`: for the file with its reflections.</summary>
+        public static GameAssets.SkyLook Make(Texture2D photo, string folder, string name)
         {
-            var photo = ProjectSetup.PictureAt(picture);
             var view = new Panorama(photo);
-            var skybox = new Material(Shader.Find("Skybox/Panoramic"));
-            skybox.SetTexture("_MainTex", photo);
-            skybox.SetFloat("_Exposure", 0.9f);
-            return new Sky
+            return new GameAssets.SkyLook
             {
-                Skybox = ProjectSetup.SaveMaterial(skybox, "Sky"),
-                Sun = view.Brightest(),
+                Sun = Raised(view.Brightest()),
                 Light = view.Light(),
                 Horizon = view.Horizon(),
-                Reflections = Mirror(view, $"{folder}/SkyReflections.asset"),
+                Reflections = Mirror(view, $"{folder}/{name} reflections.asset"),
             };
+        }
+
+        /// <summary>The same sky at sunset, as a picture.</summary>
+        public static Texture2D Evening(Texture2D day, string path)
+        {
+            var photo = new Panorama(day);
+            var evening = new Texture2D(day.width, day.height, TextureFormat.RGBAHalf, false) { name = "Evening", wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp };
+            evening.SetPixels(photo.AtSunset());
+            evening.Apply(false);
+            AssetDatabase.DeleteAsset(path);
+            return ProjectSetup.Save(evening, path);
+        }
+
+        private static Vector3 Raised(Vector3 sun)
+        {
+            float least = Mathf.Sin(LowestSun * Mathf.Deg2Rad);
+            if (sun.y >= least) return sun;
+            var flat = new Vector3(sun.x, 0, sun.z).normalized * Mathf.Cos(LowestSun * Mathf.Deg2Rad);
+            return new Vector3(flat.x, least, flat.z);
         }
 
         /// <summary>The sky as a cube, each smaller size blurred as a rougher surface sees it (the sizes URP reads for each roughness).</summary>
@@ -85,7 +94,7 @@ namespace Anthropomorphic.Editor
             _ => new Vector3(-x, -y, -1),
         }).normalized;
 
-        /// <summary>The photograph, read the way Unity's Skybox/Panoramic draws it.</summary>
+        /// <summary>The photograph, read the way Sky.shader draws it.</summary>
         private sealed class Panorama
         {
             private const int SmallWide = 128, SmallTall = 64;
@@ -127,6 +136,14 @@ namespace Anthropomorphic.Editor
             {
                 float most = Mathf.Max(c.r, c.g, c.b);
                 return most > SunCap ? c * (SunCap / most) : c;
+            }
+
+            public Color[] AtSunset()
+            {
+                var sun = EveningSky.Sun(Brightest());
+                var made = new Color[pixels.Length];
+                for (int i = 0; i < made.Length; i++) made[i] = EveningSky.At(Way((i % wide + 0.5f) / wide, (i / wide + 0.5f) / tall), pixels[i], sun);
+                return made;
             }
 
             public Vector3 Brightest()

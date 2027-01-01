@@ -51,8 +51,41 @@ namespace Anthropomorphic.Game.World
             light.gameObject.AddComponent<Flicker>();
         }
 
+        /// <summary>A Pokémon's own fire: embers rising from `at`, carried by `on` (a bone), and its glow on what is near. `height`: the Pokémon's.</summary>
+        public static void Embers(GameAssets assets, Transform on, Vector3 at, float height)
+        {
+            var embers = Particles("Embers", assets, on, at, 40);
+            var main = embers.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.85f);
+            main.startSpeed = height * 0.06f;
+            main.startSize = new ParticleSystem.MinMaxCurve(height * 0.05f, height * 0.11f);
+            Rate(embers, 30);
+            var shape = embers.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = height * 0.03f;
+            var up = embers.velocityOverLifetime;
+            up.enabled = true;
+            up.space = ParticleSystemSimulationSpace.World;
+            up.x = up.z = new ParticleSystem.MinMaxCurve(height * -0.08f, height * 0.08f);
+            up.y = new ParticleSystem.MinMaxCurve(height * 0.35f, height * 0.65f);
+            Fade(embers, new Color(1, 0.55f, 0.12f), new Color(0.75f, 0.06f, 0.01f), 0.55f);
+            var size = embers.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, 1, 1, 0.4f));
+            Begin(embers);
+
+            var light = new GameObject("Its firelight").AddComponent<Light>();
+            light.transform.SetParent(on, false);
+            light.transform.position = at;
+            light.type = LightType.Point;
+            light.color = new Color(1, 0.54f, 0.23f);
+            light.intensity = 1.8f;
+            light.range = Mathf.Max(1.5f, height * 3);
+            light.gameObject.AddComponent<Flicker>();
+        }
+
         /// <summary>Fireflies wandering within `radius` metres.</summary>
-        public static void Fireflies(GameAssets assets, Transform parent, Vector3 at, float radius)
+        public static ParticleSystem Fireflies(GameAssets assets, Transform parent, Vector3 at, float radius)
         {
             var flies = Particles("Fireflies", assets, parent, at + Vector3.up * 1.3f, 90);
             var main = flies.main;
@@ -67,6 +100,25 @@ namespace Anthropomorphic.Game.World
             Drift(flies, 0.45f);
             Fade(flies, new Color(0.85f, 1, 0.54f), new Color(0.75f, 1, 0.4f), 0.9f);
             Begin(flies);
+            return flies;
+        }
+
+        /// <summary>The soft light round lamps: they stay where they are.</summary>
+        public static void Halos(GameAssets assets, Transform parent, System.Collections.Generic.List<(Vector3 at, float size)> lamps)
+        {
+            var halos = Particles("Halos", assets, parent, parent.position, lamps.Count);
+            var main = halos.main;
+            main.startLifetime = float.PositiveInfinity;
+            main.startSpeed = 0;
+            Rate(halos, 0);
+            Begin(halos);
+            var how = new ParticleSystem.EmitParams { startColor = new Color(0.5f, 0.54f, 0.6f, 1) };
+            foreach (var (at, size) in lamps)
+            {
+                how.position = parent.position + at;
+                how.startSize = size;
+                halos.Emit(how, 1);
+            }
         }
 
         /// <summary>Hearts that rise over a happy Pokémon; Beat sets some off.</summary>
@@ -118,7 +170,8 @@ namespace Anthropomorphic.Game.World
             return pollen.transform;
         }
 
-        private static ParticleSystem Particles(string name, GameAssets assets, Transform parent, Vector3 at, int most)
+        /// <summary>A particle system to set up; Begin starts it.</summary>
+        public static ParticleSystem Particles(string name, GameAssets assets, Transform parent, Vector3 at, int most)
         {
             var thing = new GameObject(name);
             thing.SetActive(false); // (Begin starts it, once it is set up)
@@ -135,15 +188,17 @@ namespace Anthropomorphic.Game.World
             return system;
         }
 
-        private static void Begin(ParticleSystem system) => system.gameObject.SetActive(true);
+        public static void Begin(ParticleSystem system) => system.gameObject.SetActive(true);
 
-        private static void Rate(ParticleSystem system, float each)
+        /// <summary>How many come a second.</summary>
+        public static void Rate(ParticleSystem system, float each)
         {
             var emission = system.emission;
             emission.rateOverTime = each;
         }
 
-        private static void Drift(ParticleSystem system, float strength)
+        /// <summary>It wanders off its way a little.</summary>
+        public static void Drift(ParticleSystem system, float strength)
         {
             var noise = system.noise;
             noise.enabled = true;

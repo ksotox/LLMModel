@@ -9,8 +9,7 @@ namespace Anthropomorphic.Game.Player
     public sealed class PlayerInput
     {
         private const float LookSideways = 0.0025f, LookUp = 0.002f; // radians a mouse count, as in the current game
-        private bool jump, dodge;
-        private int? move;
+        private bool jump;
 
         /// <summary>Radians since the last frame.</summary>
         public Vector2 Look { get; private set; }
@@ -39,11 +38,17 @@ namespace Anthropomorphic.Game.Player
 
         public bool EscapePressed { get; private set; }
 
+        /// <summary>T: day, evening, night.</summary>
+        public bool TimePressed { get; private set; }
+
         /// <summary>M: sound on or off.</summary>
         public bool SoundPressed { get; private set; }
 
         /// <summary>E: what to do with the Pokémon beside you.</summary>
         public bool ActPressed { get; private set; }
+
+        /// <summary>G: the sky drop.</summary>
+        public bool DropPressed { get; private set; }
 
         /// <summary>1 to 8 (here from 0): travel to a habitat.</summary>
         public int? Number { get; private set; }
@@ -57,12 +62,13 @@ namespace Anthropomorphic.Game.Player
             var mouse = Mouse.current;
             Look = Vector2.zero;
             Wheel = 0;
-            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = ActPressed = SoundPressed = false;
+            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = ActPressed = SoundPressed = TimePressed = DropPressed = false;
             Number = Way = null;
             if (keys == null) return;
             ReadoutPressed = keys.f3Key.wasPressedThisFrame;
             CheckPressed = keys.f8Key.wasPressedThisFrame;
             EscapePressed = keys.escapeKey.wasPressedThisFrame;
+            TimePressed = keys.tKey.wasPressedThisFrame;
             SoundPressed = keys.mKey.wasPressedThisFrame;
             ActPressed = keys.eKey.wasPressedThisFrame;
             for (int i = 0; i < 8; i++) if (keys[Key.Digit1 + i].wasPressedThisFrame) Number = i;
@@ -70,7 +76,7 @@ namespace Anthropomorphic.Game.Player
                 : keys.dKey.wasPressedThisFrame || keys.rightArrowKey.wasPressedThisFrame ? 1
                 : keys.sKey.wasPressedThisFrame || keys.downArrowKey.wasPressedThisFrame ? 2
                 : keys.aKey.wasPressedThisFrame || keys.leftArrowKey.wasPressedThisFrame ? 3
-                : Number < 4 ? Number : null;
+                : Number < 5 ? Number : null;
             if (EscapePressed) Playing = false;
             if (!Playing) return;
             if (mouse != null)
@@ -78,45 +84,43 @@ namespace Anthropomorphic.Game.Player
                 var moved = mouse.delta.ReadValue();
                 Look = new Vector2(-moved.x * LookSideways, -moved.y * LookUp);
                 Wheel = Mathf.Clamp(mouse.scroll.ReadValue().y, -1, 1);
-                if (mouse.leftButton.wasPressedThisFrame) move = 0;
             }
             BattlePressed = keys.bKey.wasPressedThisFrame;
             ComputerPressed = keys.cKey.wasPressedThisFrame;
+            DropPressed = keys.gKey.wasPressedThisFrame;
             jump |= keys.spaceKey.wasPressedThisFrame;
-            dodge |= keys.leftShiftKey.wasPressedThisFrame;
-            if (Number < 4) move = Number;
         }
 
-        /// <summary>Which way the keys point, in the contract's axes, looking along `yaw`.</summary>
-        public (double x, double z) Direction(double yaw)
+        /// <summary>The keys themselves, for what is steered.</summary>
+        private (double forward, double right) Steer()
         {
             var keys = Keyboard.current;
             if (keys == null || !Playing) return (0, 0);
             double forward = (keys.wKey.isPressed || keys.upArrowKey.isPressed ? 1 : 0) - (keys.sKey.isPressed || keys.downArrowKey.isPressed ? 1 : 0);
             double right = (keys.dKey.isPressed || keys.rightArrowKey.isPressed ? 1 : 0) - (keys.aKey.isPressed || keys.leftArrowKey.isPressed ? 1 : 0);
-            double length = Math.Max(1, Math.Sqrt(forward * forward + right * right));
-            return ((-Math.Sin(yaw) * forward + Math.Cos(yaw) * right) / length, (-Math.Cos(yaw) * forward - Math.Sin(yaw) * right) / length);
+            return (forward, right);
         }
 
+        /// <summary>What the keys ask for, in the contract's axes, looking along `yaw`.</summary>
         public MoveInput Walk(double yaw)
         {
             var keys = Keyboard.current;
-            var (x, z) = Direction(yaw);
+            var (forward, right) = Steer();
+            double length = Math.Max(1, Math.Sqrt(forward * forward + right * right));
+            var (x, z) = ((-Math.Sin(yaw) * forward + Math.Cos(yaw) * right) / length, (-Math.Cos(yaw) * forward - Math.Sin(yaw) * right) / length);
             bool held = Playing && keys != null;
-            return new MoveInput { X = x, Z = z, Jump = jump, JumpHeld = held && keys.spaceKey.isPressed, Sprint = held && keys.leftShiftKey.isPressed };
+            return new MoveInput
+            {
+                X = x, Z = z, Forward = forward, Right = right, Jump = jump, JumpHeld = held && keys.spaceKey.isPressed,
+                Sprint = held && (keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed), Land = held && keys.xKey.isPressed,
+                Down = held && (keys.leftCtrlKey.isPressed || keys.cKey.isPressed),
+            };
         }
 
-        public Rules.RealTime.Intent Fight(double yaw)
-        {
-            var (x, z) = Direction(yaw);
-            return new Rules.RealTime.Intent { MoveX = x, MoveZ = z, Jump = jump, Dodge = dodge, Use = move };
-        }
+        /// <summary>As if Space was pressed.</summary>
+        public void Jump() => jump = true;
 
         /// <summary>The rules have seen the presses.</summary>
-        public void Used()
-        {
-            jump = dodge = false;
-            move = null;
-        }
+        public void Used() => jump = false;
     }
 }

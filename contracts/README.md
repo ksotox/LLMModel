@@ -74,6 +74,7 @@ Numbers may differ by 1 in a million; everything else must be equal. The creatur
 | `creatures.json` | A species in, its drawn heights, way of moving and battle body out |
 | `poses.json` | A way of moving and a moment in, the angles of its limbs out |
 | `trainer.json` | What the trainer is doing and how their limbs are then; their bones by name |
+| `flying.json` | The ski lift over two hills: its towers, seats and chairs; and where a rider sits on a Pokémon |
 | `zoo.json` | Cards in, where each Pokémon lives; then 60 steps a second of wandering and following, a state every 120 steps. The land is `zoo()`'s in the same script |
 | `skeletons.json` | A model's bounds in, the bones it gets and what moves each point; and bones sorted by their names |
 

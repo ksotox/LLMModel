@@ -5,17 +5,17 @@ using UnityEngine;
 
 namespace Anthropomorphic.Game.World
 {
-    /// <summary>What you hear: wind everywhere, water by the lake, the campfire, birds in the trees round you, and your own steps. M: on or off.</summary>
+    /// <summary>What you hear: wind everywhere, water by the lake, the campfire, birds in the trees round you (crickets at night), and your own steps. M: on or off.</summary>
     public sealed class Sounds
     {
         private const string Setting = "sound";
         private const float Everything = 0.7f, Stride = 1.5f; // metres from one step to the next, walking
         private readonly Land land;
         private readonly Transform root;
-        private readonly AudioSource wind, water, steps;
+        private readonly AudioSource wind, water, crickets, steps;
         private readonly AudioSource[] birds = new AudioSource[3];
         private readonly AudioClip[] songs = new AudioClip[10], dry = new AudioClip[5], wet = new AudioClip[3];
-        private float nextSong = 3, walked;
+        private float nextSong = 3, walked, rush;
         private (double x, double z) was;
 
         public static bool On
@@ -39,6 +39,9 @@ namespace Anthropomorphic.Game.World
             Loop(wind, Clip("Wind", SoundMaker.Rushing(rate, 11, 540, 0.4, 1), 2, rate));
             water = Source("Water", Vector3.zero, false);
             Loop(water, Clip("Water", SoundMaker.Rushing(rate, 7, 760, 0.7, 11), 2, rate));
+            crickets = Source("Crickets", Vector3.zero, false);
+            crickets.volume = 0;
+            Loop(crickets, Clip("Crickets", SoundMaker.Crickets(rate, 9, 31), 2, rate));
             steps = Source("Steps", Vector3.zero, false);
             var pit = System.Array.Find(land.World.Props, p => p.Kind == "firePit");
             if (pit != null)
@@ -58,20 +61,32 @@ namespace Anthropomorphic.Game.World
             }
         }
 
-        public void Update(Mover trainer, float dt)
+        /// <summary>`dark`: 0 by day, 1 at night, when the birds sleep and the crickets sing.</summary>
+        /// <param name="away">In a stadium: none of the Sanctuary is heard.</param>
+        public void Update(Mover trainer, float dark, bool away, float dt)
         {
+            if (away)
+            {
+                wind.volume = water.volume = crickets.volume = 0;
+                return;
+            }
             // Gusts: the wind's strength and pitch wander, never in step.
             float t = Time.time;
-            wind.volume = 0.2f + 0.1f * Mathf.Sin(t * 0.314f) + 0.04f * Mathf.Sin(t * 0.81f);
-            wind.pitch = 1 + 0.18f * Mathf.Sin(t * 0.195f);
+            // (And it rushes past when you go fast.)
+            float fast = trainer.Mode == MoveMode.Walk ? 0 : Mathf.Clamp01((float)(Maths.Hypot(trainer.Moving, trainer.Vy) - 6) / 45);
+            rush = Mathf.MoveTowards(rush, fast, dt * 0.8f);
+            wind.volume = rush * 0.6f + 0.2f + 0.1f * Mathf.Sin(t * 0.314f) + 0.04f * Mathf.Sin(t * 0.81f);
+            wind.pitch = 1 + rush * 0.7f + 0.18f * Mathf.Sin(t * 0.195f);
             float near = 0;
             foreach (var w in land.World.Waters) near = Mathf.Max(near, 1 - Mathf.Clamp01((float)(Maths.Hypot(trainer.X - w.X, trainer.Z - w.Z) - w.Radius) / 14));
             water.volume = Mathf.MoveTowards(water.volume, near * 0.32f, dt * 0.5f);
 
+            crickets.volume = Mathf.Clamp01(dark * 1.6f - 0.6f) * 0.11f;
+
             nextSong -= dt;
             if (nextSong <= 0)
             {
-                Sing(trainer);
+                if (Random.value > dark) Sing(trainer);
                 nextSong = Random.Range(2f, 9f);
             }
             Walk(trainer);
@@ -115,25 +130,32 @@ namespace Anthropomorphic.Game.World
 
         private AudioSource Source(string name, Vector3 at, bool there)
         {
-            var source = new GameObject(name).AddComponent<AudioSource>();
-            source.transform.SetParent(root, false);
+            var source = Source(name, root);
             source.transform.position = at;
-            source.playOnAwake = false;
             source.spatialBlend = there ? 1 : 0;
+            return source;
+        }
+
+        /// <summary>Something that can sound, everywhere at once.</summary>
+        public static AudioSource Source(string name, Transform parent)
+        {
+            var source = new GameObject(name).AddComponent<AudioSource>();
+            source.transform.SetParent(parent, false);
+            source.playOnAwake = false;
             source.rolloffMode = AudioRolloffMode.Linear;
             source.minDistance = 1.5f;
             source.dopplerLevel = 0;
             return source;
         }
 
-        private static void Loop(AudioSource source, AudioClip clip)
+        public static void Loop(AudioSource source, AudioClip clip)
         {
             source.clip = clip;
             source.loop = true;
             source.Play();
         }
 
-        private static AudioClip Clip(string name, float[] sound, int channels, int rate)
+        public static AudioClip Clip(string name, float[] sound, int channels, int rate)
         {
             var clip = AudioClip.Create(name, sound.Length / channels, channels, rate, false);
             clip.SetData(sound, 0);

@@ -12,6 +12,8 @@ namespace Anthropomorphic.Game.Creatures
     /// </summary>
     public sealed class CreatureAnimator
     {
+        /// <summary>Its eyes and flames, when it has any.</summary>
+        public CreatureLife Life;
         private readonly BodyPlan plan;
         private readonly Model model;
         private readonly Vector3 restPosition, restScale;
@@ -25,6 +27,7 @@ namespace Anthropomorphic.Game.Creatures
         private readonly string idle, walk, attack;
         private double phase = UnityEngine.Random.value * Math.PI * 2, clock = UnityEngine.Random.value * 10;
         private float gesture;
+        private ArmSwing swing;
 
         public CreatureAnimator(Model model, BodyPlan plan)
         {
@@ -42,7 +45,12 @@ namespace Anthropomorphic.Game.Creatures
                 walk = Named("walk", "run", "move");
                 attack = Named("attack");
                 foreach (AnimationState state in clips) state.wrapMode = state.name == attack ? WrapMode.Once : WrapMode.Loop;
-                if (idle != null) { clips.Play(idle); return; }
+                if (idle != null)
+                {
+                    swing = ArmSwing.For(model, plan);
+                    clips.Play(idle);
+                    return;
+                }
             }
             clips = null;
 
@@ -82,6 +90,9 @@ namespace Anthropomorphic.Game.Creatures
             hasBones = thighs.Count + arms.Count + wings.Count + tail.Count + spine.Count > 0;
         }
 
+        /// <summary>After the animation has run this frame.</summary>
+        public void Late() => swing?.Turn();
+
         private static bool Regular(string clip) => new[] { "attack", "faint", "walk", "run", "damage" }.Any(w => clip.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
 
         /// <summary>An attack: its own clip, or both arms thrown forward and back.</summary>
@@ -93,19 +104,21 @@ namespace Anthropomorphic.Game.Creatures
             clips.CrossFadeQueued(idle, 0.2f);
         }
 
-        /// <summary>`speed`: metres a second. `air`: off the ground (a flyer beating its wings).</summary>
-        public void Update(float dt, double speed, bool air)
+        /// <summary>`speed`: metres a second. `air`: off the ground (a flyer beating its wings). `effort`: how hard, when it is ridden.</summary>
+        public void Update(float dt, double speed, bool air, double? effort = null)
         {
+            Life?.Update(dt);
             clock += dt;
             gesture = Mathf.Max(0, gesture - dt);
             phase = (phase + dt * plan.GaitRate(speed) * Math.PI * 2) % (Math.PI * 200);
             double move = Math.Min(1, speed / Math.Max(0.1, plan.RunSpeed));
-            var p = CreaturePose.At(plan.Mode, phase, move, clock, air);
+            var p = CreaturePose.At(plan.Mode, phase, move, clock, air, effort);
             var body = model.Body;
             if (clips != null)
             {
-                if (walk != null && gesture <= 0) clips.CrossFade(speed > 0.1 ? walk : idle, 0.25f);
+                if (walk != null && gesture <= 0) clips.CrossFade(speed > 0.1 || effort != null ? walk : idle, 0.25f);
                 else if (speed > 0.1) body.localPosition = restPosition + Vector3.up * (float)(Math.Abs(p.Lift) * model.Height); // (it has no walk: it bobs along)
+                swing?.Set(gesture > 0 ? null : ((double, double, double)?)(phase, clock, move));
                 return;
             }
             if (gesture > 0)
