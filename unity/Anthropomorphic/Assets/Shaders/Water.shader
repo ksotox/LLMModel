@@ -1,4 +1,4 @@
-// The lake: you see the bed through it, bluer the deeper it is; ripples bend the view, the shore and sky mirror in it, foam at the edge.
+// The lake, and the sea round the Tropical Beach: you see the bed through it, bluer the deeper it is; ripples bend the view, the shore and sky mirror in it, foam at the edge.
 Shader "Sanctuary/Water"
 {
     Properties
@@ -7,6 +7,7 @@ Shader "Sanctuary/Water"
         _Shallow ("Shallow colour", Color) = (0.20, 0.52, 0.48, 1)
         _Deep ("Deep colour", Color) = (0.012, 0.085, 0.12, 1)
         _Clear ("How far you see down (m)", Range(0.2, 6)) = 1.7
+        _Sea ("The sea round the beach", Range(0, 1)) = 0
     }
     SubShader
     {
@@ -27,6 +28,7 @@ Shader "Sanctuary/Water"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #include "Lit.hlsl"
             #include "Land.hlsl"
+            #include "Beach.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
 
@@ -35,6 +37,7 @@ Shader "Sanctuary/Water"
                 half4 _Shallow;
                 half4 _Deep;
                 float _Clear;
+                half _Sea;
             CBUFFER_END
             TEXTURE2D(_Ripples);
             SAMPLER(sampler_Ripples);
@@ -101,6 +104,7 @@ Shader "Sanctuary/Water"
 
                 float calm = 1 / (1 + away * 0.035);
                 float2 slope = (Ripple(xz, float2(0.021, 0.013), 3.1) + Ripple(xz, float2(-0.017, 0.024), 1.7) * 0.7 + Ripple(xz, float2(0.006, -0.011), 9.0) * 0.8) * 0.075 * calm;
+                slope += Ripple(xz, float2(0.009, 0.006), 34) * 0.07 * _Sea / (1 + away * 0.012); // (a swell)
                 for (int w = 0; w < _WalkerCount; w++) // rings round whoever stands in it
                 {
                     float2 d = xz - _Walkers[w].xz;
@@ -116,7 +120,7 @@ Shader "Sanctuary/Water"
                 float bed = LinearEyeDepth(SampleSceneDepth(bent), _ZBufferParams);
                 if (bed < surface) { bent = screen; bed = LinearEyeDepth(SampleSceneDepth(screen), _ZBufferParams); }
                 float through = (bed - surface) * away / surface;                     // metres of water looked through
-                float down = max(0, i.positionWS.y - LandHeight(xz));                  // metres to the bed straight below
+                float down = max(0, i.positionWS.y - (_Sea > 0.5 ? BeachHeight(xz) : LandHeight(xz)));                  // metres to the bed straight below
                 half3 under = SampleSceneColor(bent);
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS), i.positionWS, half4(1, 1, 1, 1));
@@ -145,7 +149,7 @@ Shader "Sanctuary/Water"
                 colour += sun.color * sun.shadowAttenuation * pow(saturate(dot(crisp, middle)), 900) * 9 * fresnel * 6;
 
                 // Foam where it laps the shore.
-                float lap = sin(_Time.y * 0.9 + Noise(xz * 0.7) * 6) * 0.03;
+                float lap = sin(_Time.y * 0.9 + Noise(xz * 0.7) * 6) * 0.03 * (1 + _Sea * 1.5);
                 float edge = 1 - smoothstep(0.0, 0.13 + lap, down);
                 float line2 = smoothstep(0.03, 0, abs(down - 0.17 - lap * 1.5)) * 0.45;
                 float foam = saturate(edge + line2) * smoothstep(0.3, 0.75, Noise(xz * 7 + _Time.y * 0.25) * 0.55 + Noise(xz * 17 - _Time.y * 0.2) * 0.55);

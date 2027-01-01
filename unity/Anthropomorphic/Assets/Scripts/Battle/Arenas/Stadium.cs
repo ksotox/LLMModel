@@ -19,6 +19,19 @@ namespace Anthropomorphic.Game.Battle.Arenas
 
         /// <summary>How often its picture repeats, on top of how it lies on the shape.</summary>
         public Vector2 Repeat = Vector2.one;
+
+        /// <summary>Instead of a colour and a picture: one of the game's own materials.</summary>
+        public Func<GameAssets, Material> Of;
+
+        /// <summary>Instead of a mesh: a plant or rock of the Sanctuary's, by its name.</summary>
+        public string Nature;
+        public Vector3 At;
+        public Quaternion Turn = Quaternion.identity;
+        public Vector3 Size = Vector3.one;
+        public bool Shadow = true;
+
+        /// <summary>It bobs on the water.</summary>
+        public bool Floats;
     }
 
     /// <summary>The light in a place that isn't the Sanctuary. Colours are amounts of light, not screen colours.</summary>
@@ -32,13 +45,16 @@ namespace Anthropomorphic.Game.Battle.Arenas
 
         /// <summary>No sky to see: the haze is all there is behind things. Its haze may change from frame to frame.</summary>
         public bool UnderWater;
+
+        /// <summary>Under the Sanctuary's own sky, at its time of day: none of the numbers above count.</summary>
+        public bool Outdoors;
     }
 
     /// <summary>
     /// The stadiums' shapes, round a field of `field` metres, in Unity's axes. They follow the web game's (public/js/battle/stadiums.js), whose
     /// idea and layout come from the fan game PokeBrawl (github.com/xjoje6/PokeBrawl, MIT); nothing of that game itself is used.
     /// </summary>
-    public sealed class Stadium
+    public sealed partial class Stadium
     {
         private const int Sides = 96;
         public readonly List<StadiumPart> Parts = new List<StadiumPart>();
@@ -47,16 +63,22 @@ namespace Anthropomorphic.Game.Battle.Arenas
         public readonly List<(Vector3 at, float size)> Halos = new List<(Vector3, float)>();
         public ArenaLook Look;
 
+        /// <summary>Lamps that light what is round them when it is dark.</summary>
+        public readonly List<Vector3> NightLights = new List<Vector3>();
+
+        /// <summary>The level of the sea round it; null without one.</summary>
+        public float? Level;
+
         /// <summary>What feet kick up.</summary>
         public Color Dust;
 
         /// <summary>How loud its crowd is, 0 to 1.</summary>
         public float Crowd;
 
-        public static bool Exists(string arena) => arena == "night" || arena == "floating" || arena == "league";
+        public static bool Exists(string arena) => arena == "night" || arena == "floating" || arena == "league" || arena == "beach";
 
         /// <summary>Null for an arena that is no stadium.</summary>
-        public static Stadium Of(string arena, float field) => arena == "night" ? Night(field) : arena == "floating" ? Floating(field) : arena == "league" ? League(field) : null;
+        public static Stadium Of(string arena, float field) => arena == "night" ? Night(field) : arena == "floating" ? Floating(field) : arena == "league" ? League(field) : arena == "beach" ? Beach(field) : null;
 
         public static Color Light(int hex, float strength = 1)
         {

@@ -57,7 +57,7 @@ namespace Anthropomorphic.Game
                 field.arena?.Close();
                 field = default;
                 bool underWater = choice.Arena == "reef";
-                if (underWater || Stadium.Exists(choice.Arena)) await Tell(underWater ? "Diving down to the Reef…" : "Opening the stadium…");
+                if (underWater || Stadium.Exists(choice.Arena)) await Tell(underWater ? "Diving down to the Reef…" : choice.Arena == "beach" ? "Off to the beach…" : "Opening the stadium…");
                 if (underWater) reefSounds ??= new ReefSounds(transform);
                 var stadium = Stadium.Of(choice.Arena, (float)Rules.RealTime.ArenaRules.Of(choice.Arena).Radius);
                 field = (choice.Arena, underWater ? new Arena(view.transform, assets, transform) : stadium == null ? new Arena(land, daylight.Dark) : new Arena(stadium, assets, transform));

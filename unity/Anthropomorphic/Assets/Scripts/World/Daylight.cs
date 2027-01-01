@@ -56,7 +56,7 @@ namespace Anthropomorphic.Game.World
         /// <summary>In a stadium: its light instead of the Sanctuary's. Null: back to the Sanctuary. `over`: the weather.</summary>
         public void In(ArenaLook look, WeatherLook over)
         {
-            place = look;
+            place = look?.Outdoors == true ? null : look;
             weather = over;
             Light();
         }

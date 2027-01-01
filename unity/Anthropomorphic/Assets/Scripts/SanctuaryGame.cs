@@ -322,7 +322,8 @@ namespace Anthropomorphic.Game
             names.Draw(herd.Present, walk.View.Root.position, view, battle == null && flight == null);
             numbers.Draw(view, dt);
             sounds.Update(walk.Mover, daylight.Dark, elsewhere, dt);
-            battleSounds.Update(battle != null ? field.arena.Crowd : 0, dt);
+            if (battle != null) field.arena.Dark = daylight.Dark;
+            battleSounds.Update(battle != null ? field.arena.Crowd : 0, battle != null && field.arena.Surf, dt);
             reefSounds?.Update(battle != null ? field.arena.UnderWater : dive != null, battle == null && dive != null ? dive.Mover.Moving : 0, battle == null && dive != null ? dive.Reef.Depth : 0.8f, dt);
         }
 

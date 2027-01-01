@@ -1471,3 +1471,8 @@ check the real services with `npm run check:live`.
 - **Colours were darkened twice** in the stadiums, the haze, the sun and the attacks: Unity takes colours as they look on a screen, and those were amounts of light.
 - Web game: mantas now swim nose first.
 - Checked without Unity: shapes drawn in a browser, shaders through Microsoft's compiler, sounds measured. Nobody has seen it in Unity yet.
+
+## Phase 89: the Tropical Beach in Unity (the last place of G7)
+- An island of sand under palms, a rowing boat, driftwood, a pier with a lamp, two bobbing buoys, and the sea breaking on the shore (`StadiumBeach.cs`, `Beach.shader`).
+- The sea is the lake's water with its own colours and a swell (`_Sea` in `Water.shader`). The sand is dark and shining where the waves have just been.
+- It has the Sanctuary's own sky: day, evening or night (T), not only a day and a sunset as in the web game.

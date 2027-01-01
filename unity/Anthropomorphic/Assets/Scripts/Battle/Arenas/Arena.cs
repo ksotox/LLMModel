@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Anthropomorphic.Game.Reef;
 using Anthropomorphic.Game.World;
 using Anthropomorphic.Rules.World;
@@ -12,13 +13,15 @@ namespace Anthropomorphic.Game.Battle.Arenas
     {
         private static readonly Vector3 FarAway = new Vector3(2500, 0, 2500); // (the Sanctuary stays as it is, out of sight)
         private static readonly int Map = Shader.PropertyToID("_BaseMap"), Tint = Shader.PropertyToID("_BaseColor"), Smoothness = Shader.PropertyToID("_Smoothness");
-        private static readonly int Cull = Shader.PropertyToID("_Cull"), Cheer = Shader.PropertyToID("_Cheer");
+        private static readonly int Cull = Shader.PropertyToID("_Cull"), Cheer = Shader.PropertyToID("_Cheer"), BeachAt = Shader.PropertyToID("_BeachAt");
         private readonly Land land;
         private readonly Circle plaza;
         private readonly GameObject root;
         private readonly Material crowd;
         private readonly Action letGo;
         private readonly ReefView reef;
+        private readonly List<Light> lamps = new List<Light>();
+        private readonly List<(Transform thing, Vector3 at)> afloat = new List<(Transform, Vector3)>();
         private float excited;
 
         /// <summary>Its light, or null in the Sanctuary, which has its own.</summary>
@@ -28,6 +31,12 @@ namespace Anthropomorphic.Game.Battle.Arenas
         public Color Dust { get; private set; }
 
         public bool UnderWater => reef != null;
+
+        /// <summary>0 by day to 1 at night: its lamps come on.</summary>
+        public float Dark;
+
+        /// <summary>The sea breaks on its shore.</summary>
+        public readonly bool Surf;
 
         /// <summary>How loud its crowd is, 0 to 1.</summary>
         public readonly float Crowd;
@@ -49,9 +58,19 @@ namespace Anthropomorphic.Game.Battle.Arenas
             root.transform.SetParent(parent, false);
             root.transform.position = FarAway;
             letGo = () => { };
-            var pictures = new System.Collections.Generic.Dictionary<Picture, Texture2D>();
+            var pictures = new Dictionary<Picture, Texture2D>();
+            if (stadium.Level is { } level) Shader.SetGlobalVector(BeachAt, new Vector4(FarAway.x, FarAway.y, FarAway.z, FarAway.y + level));
+            Surf = stadium.Level != null;
             foreach (var part in stadium.Parts)
             {
+                if (part.Of != null || part.Nature != null)
+                {
+                    var model = part.Nature == null ? null : assets.Model(part.Nature);
+                    if (part.Nature != null && model == null) continue;
+                    Place(part, part.Mesh ?? model.Shapes[0]).sharedMaterials = model?.Materials ?? new[] { part.Of(assets) };
+                    if (model == null) letGo += () => UnityEngine.Object.Destroy(part.Mesh);
+                    continue;
+                }
                 var material = new Material(part.Finish == Finish.Glowing ? assets.Glow : part.Finish == Finish.Crowd ? assets.Crowd : assets.Card);
                 material.SetColor(Tint, part.Tint.gamma); // (Unity takes a colour as it looks on a screen)
                 if (part.Finish == Finish.Matt)
@@ -70,12 +89,7 @@ namespace Anthropomorphic.Game.Battle.Arenas
                     material.SetTexture(Map, texture);
                     material.SetTextureScale(Map, part.Repeat);
                 }
-                var thing = new GameObject(part.Mesh.name);
-                thing.transform.SetParent(root.transform, false);
-                thing.AddComponent<MeshFilter>().sharedMesh = part.Mesh;
-                var renderer = thing.AddComponent<MeshRenderer>();
-                renderer.sharedMaterial = material;
-                renderer.shadowCastingMode = part.Finish == Finish.Matt ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                Place(part, part.Mesh).sharedMaterial = material;
                 letGo += () =>
                 {
                     UnityEngine.Object.Destroy(material);
@@ -83,6 +97,30 @@ namespace Anthropomorphic.Game.Battle.Arenas
                 };
             }
             if (stadium.Halos.Count > 0) Air.Halos(assets, root.transform, stadium.Halos);
+            foreach (var at in stadium.NightLights)
+            {
+                var lamp = new GameObject("Lamp").AddComponent<Light>();
+                lamp.transform.SetParent(root.transform, false);
+                lamp.transform.localPosition = at;
+                lamp.type = LightType.Point;
+                lamp.color = new Color(1, 0.89f, 0.66f);
+                lamp.range = 14;
+                lamps.Add(lamp);
+            }
+        }
+
+        private MeshRenderer Place(StadiumPart part, Mesh mesh)
+        {
+            var thing = new GameObject(mesh.name);
+            thing.transform.SetParent(root.transform, false);
+            thing.transform.localPosition = part.At;
+            thing.transform.localRotation = part.Turn;
+            thing.transform.localScale = part.Size;
+            thing.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = thing.AddComponent<MeshRenderer>();
+            renderer.shadowCastingMode = part.Shadow && part.Finish == Finish.Matt ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            if (part.Floats) afloat.Add((thing.transform, part.At));
+            return renderer;
         }
 
         /// <summary>The Reef's, on the sand under water. `eye`: the camera.</summary>
@@ -111,6 +149,13 @@ namespace Anthropomorphic.Game.Battle.Arenas
 
         public void Update(float dt)
         {
+            foreach (var lamp in lamps) lamp.intensity = 7 * Dark;
+            foreach (var (thing, at) in afloat)
+            {
+                float time = Time.time + at.x;
+                thing.localPosition = at + Vector3.up * Mathf.Sin(time * 1.1f) * 0.07f;
+                thing.localRotation = Quaternion.Euler(Mathf.Sin(time * 0.8f) * 5, 0, Mathf.Cos(time * 0.63f) * 4);
+            }
             excited = Mathf.MoveTowards(excited, 0, dt * 0.35f);
             reef?.Update(dt, null);
             if (crowd != null) crowd.SetFloat(Cheer, 0.25f + 0.75f * excited);

@@ -62,7 +62,7 @@ Both use the day's light: in the web game that is the light theme. The Editor co
 ## What is in this first piece
 
 The real land with your map edits, paths, water, trees, grass and habitats, from `/api/v1/game/world/sanctuary`; the trainer; all your
-Pokémon, 24 of them with their models (the nearest first) and the others as their cards; both kinds of battle, on the plaza, in three stadiums and in the Reef; what the habitats are
+Pokémon, 24 of them with their models (the nearest first) and the others as their cards; both kinds of battle, on the plaza, in three stadiums, on the beach and in the Reef; what the habitats are
 furnished with (palms, boat, pier, ruins, campfire, glowing mushrooms, fireflies); wind, water, birds and footsteps; day, evening and night.
 Flying: the ski lift, the paraglider, the sky drop, a Pokémon's back. Under the lake: the Reef, where your Water types swim.
 Not yet: menus, the editor.

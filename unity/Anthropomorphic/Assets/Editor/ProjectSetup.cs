@@ -20,7 +20,7 @@ namespace Anthropomorphic.Editor
         public const string Made = "Assets/Generated", Pictures = Made + "/Pictures";
         public const string ScenePath = Made + "/Sanctuary.unity";
         private const string PanelPath = Made + "/Panel.asset";
-        private const int Version = 6; // raise it when what is made changes: projects then set themselves up again
+        private const int Version = 7; // raise it when what is made changes: projects then set themselves up again
 
         // Which pictures come from the web game (../../public/assets/realism).
         private static readonly string[] Surfaces = { "grass", "soil", "sand", "rock", "snow", "planks", "bark" };
@@ -285,9 +285,26 @@ namespace Anthropomorphic.Editor
             assets.Crowd = Material("Crowd", "Assets/Shaders/Crowd.shader");
             assets.ModelLooks = ModelLooks();
             UnderWater(assets);
+            Beach(assets);
             EditorUtility.SetDirty(assets);
             AssetDatabase.SaveAssets();
             return assets;
+        }
+
+        private static void Beach(GameAssets assets)
+        {
+            assets.Sand = Material("Sand", "Assets/Shaders/Beach.shader");
+            assets.Sand.SetTexture("_SandMap", Picture("sand"));
+            assets.Sand.SetTexture("_SandNormal", Picture("sand_Normal"));
+            assets.Sand.SetColor("_Tint", new Color(1.12f, 1.09f, 1.03f));
+            assets.Sea = Material("Sea", "Assets/Shaders/Water.shader");
+            assets.Sea.SetTexture("_Ripples", PictureAt($"{Pictures}/ripples_Normal.png"));
+            assets.Sea.SetColor("_Shallow", new Color(0.16f, 0.74f, 0.70f));
+            assets.Sea.SetColor("_Deep", new Color(0.03f, 0.25f, 0.42f));
+            assets.Sea.SetFloat("_Clear", 3.5f);
+            assets.Sea.SetFloat("_Sea", 1);
+            EditorUtility.SetDirty(assets.Sand);
+            EditorUtility.SetDirty(assets.Sea);
         }
 
         private static void UnderWater(GameAssets assets)

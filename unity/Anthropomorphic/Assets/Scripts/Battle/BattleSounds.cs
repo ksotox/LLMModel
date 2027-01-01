@@ -9,7 +9,7 @@ namespace Anthropomorphic.Game.Battle
     public sealed class BattleSounds
     {
         private static readonly float[] Loud = { 0.5f, 0.45f, 0.5f, 0.55f, 0.7f, 0.95f, 0.4f, 0.45f, 0.35f, 0.5f, 0.7f };
-        private readonly AudioSource once, crowd, cheers;
+        private readonly AudioSource once, crowd, cheers, surf;
         private readonly AudioClip[] clips;
         private readonly AudioClip cheer;
         private float quiet;
@@ -31,6 +31,9 @@ namespace Anthropomorphic.Game.Battle
             cheer = Sounds.Clip("Cheer", SoundMaker.Crowd(rate, 3.2, true, 61), 2, rate);
             Sounds.Loop(crowd, Sounds.Clip("Crowd", SoundMaker.Crowd(rate, 8, false, 62), 2, rate));
             crowd.volume = 0;
+            surf = Sounds.Source("Surf", parent);
+            Sounds.Loop(surf, Sounds.Clip("Surf", SoundMaker.Rushing(rate, 9, 620, 0.8, 63), 2, rate));
+            surf.volume = 0;
         }
 
         public void Play(BattleSound sound)
@@ -48,11 +51,14 @@ namespace Anthropomorphic.Game.Battle
             cheers.PlayOneShot(cheer, much * 0.5f);
         }
 
-        /// <summary>`there`: how big the crowd is, 0 for none.</summary>
-        public void Update(float there, float dt)
+        /// <summary>`there`: how big the crowd is, 0 for none. `sea`: waves break on the shore.</summary>
+        public void Update(float there, bool sea, float dt)
         {
             quiet -= dt;
             crowd.volume = Mathf.MoveTowards(crowd.volume, there * 0.22f, dt * 0.3f);
+            float wave = 0.5f + 0.5f * Mathf.Sin(Time.time * 0.7f); // (as they wash up in Water.shader)
+            surf.volume = Mathf.MoveTowards(surf.volume, sea ? 0.1f + 0.2f * wave * wave : 0, dt * 0.25f);
+            surf.pitch = 0.9f + 0.15f * wave;
         }
     }
 }

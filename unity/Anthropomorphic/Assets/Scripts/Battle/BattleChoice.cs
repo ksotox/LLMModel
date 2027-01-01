@@ -15,6 +15,7 @@ namespace Anthropomorphic.Game.Battle
             ("night", "Night Stadium", "A packed stadium at night, under a ring of floodlights."),
             ("floating", "Floating Stadium", "A platform on a pillar over a deep pit. In real time, don't get pushed off."),
             ("reef", "The Reef", "Under the sea: kelp forests, light shafts, a sunken ship and manta rays. Always clear water."),
+            ("beach", "Tropical Beach", "Pale sand in a turquoise sea, under swaying palms. At the time of day you chose (T)."),
             ("league", "League Stadium", "A stone coliseum. In real time the field closes in."),
         };
         public static readonly (string id, string name, string about)[] Weathers =
