@@ -81,7 +81,7 @@ namespace Anthropomorphic.Game.UI
             Pick("Level", BattleChoice.Levels, () => choice.Level, v => choice.Level = v);
             about.text = "";
             hud.Open(panel);
-            start.Focus();
+            Focus(start);
         }
 
         /// <summary>After a battle: what came of it, and what next. Picking an answer closes it, then does it.</summary>
@@ -101,8 +101,11 @@ namespace Anthropomorphic.Game.UI
                 answers.Add(button);
             }
             hud.Open(result);
-            answers[0].Focus();
+            Focus(answers[0]);
         }
+
+        /// <summary>Enter presses it. (A part that was hidden can only be chosen once it has been laid out.)</summary>
+        private static void Focus(VisualElement button) => button.schedule.Execute(button.Focus);
 
         private void Start()
         {

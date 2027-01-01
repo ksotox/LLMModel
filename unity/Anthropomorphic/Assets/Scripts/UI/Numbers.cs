@@ -29,9 +29,9 @@ namespace Anthropomorphic.Game.UI
             {
                 word = new Word { Label = new Label { pickingMode = PickingMode.Ignore } };
                 word.Label.AddToClassList("pop");
-                layer.Add(word.Label);
                 words.Add(word);
             }
+            if (word.Label.parent != layer) layer.Add(word.Label);
             if (word.Kind != null) word.Label.RemoveFromClassList(word.Kind);
             word.Label.AddToClassList(word.Kind = $"pop-{kind}");
             word.Label.text = text;

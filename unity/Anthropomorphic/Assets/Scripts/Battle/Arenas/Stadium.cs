@@ -124,7 +124,7 @@ namespace Anthropomorphic.Game.Battle.Arenas
             Add(new ShapeBuilder().Box(at, turn, new Vector3(wide + frame * 2, high + frame * 2, deep), 0.1f), "Screen's frame", Light(0x2a3030));
             var middle = at + turn * Vector3.forward * (deep / 2 + 0.05f);
             // (Seen from the field its right is to our left.)
-            Add(new ShapeBuilder().Sheet((u, v) => middle + turn * new Vector3((0.5f - u) * wide, (v - 0.5f) * high, 0), 1, 1, Vector2.one), "Screen", new Color(1.5f, 1.5f, 1.5f), Picture.Screen(), Finish.Glowing);
+            Add(new ShapeBuilder().Sheet((u, v) => middle + turn * new Vector3((0.5f - u) * wide, (v - 0.5f) * high, 0), 1, 1, Vector2.one, true), "Screen", new Color(1.5f, 1.5f, 1.5f), Picture.Screen(), Finish.Glowing);
         }
 
         private static Stadium Night(float field)

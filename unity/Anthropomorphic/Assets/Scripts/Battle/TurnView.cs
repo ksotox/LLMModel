@@ -75,7 +75,7 @@ namespace Anthropomorphic.Game.Battle
 
         public void Step(BattleKeys keys, double dt)
         {
-            skip |= keys.Skip;
+            skip |= keys.Skip && Board.News != ""; // (not the key that started the battle)
             if (keys.Number is { } n) Pick(n);
             if (shot is { } s) shot = s.t + (float)dt < Flight ? (s.from, s.type, s.t + (float)dt) : ((int, string, float)?)null;
             for (int i = 0; i < 2; i++) pushed[i] = Mathf.MoveTowards(pushed[i], push[i], (float)dt * (Mathf.Abs(push[i]) > 0.5f ? 13 : 7));

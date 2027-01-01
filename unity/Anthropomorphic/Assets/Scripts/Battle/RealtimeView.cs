@@ -63,7 +63,7 @@ namespace Anthropomorphic.Game.Battle
             }
             if (!going)
             {
-                if (keys.Skip) clock = Mathf.Max(clock, Begins);
+                if (keys.Skip && clock > FirstOut) clock = Mathf.Max(clock, Begins);
                 if (clock >= FirstOut) Out(0, $"{battle.Fighters[0].Name}, come on out!");
                 if (clock >= SecondOut) Out(1, $"{(twoPlayers ? "Player 2" : "The computer")} sends out {battle.Fighters[1].Name}!");
                 if (clock < Begins) return;

@@ -65,7 +65,6 @@ namespace Anthropomorphic.Game.Battle.Arenas
                 renderer.velocityScale = 0.024f;
                 renderer.lengthScale = 1;
             }
-            Air.Begin(falling);
         }
 
         private static ParticleSystem.MinMaxCurve Between(float speed) => new ParticleSystem.MinMaxCurve(speed * 0.7f, speed * 1.3f);
@@ -74,7 +73,9 @@ namespace Anthropomorphic.Game.Battle.Arenas
         public void Update(Transform camera)
         {
             if (falling == null) return;
+            bool starts = !falling.gameObject.activeSelf;
             falling.transform.position = camera.position + camera.forward * 6 - way * (falling.main.startLifetime.constant * 0.5f);
+            if (starts) Air.Begin(falling); // (only now: what falls already must fall here)
         }
 
         public void Close()
