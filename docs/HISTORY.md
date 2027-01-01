@@ -1421,3 +1421,5 @@ check the real services with `npm run check:live`.
 - First opening on the owner's PC: the game's code compiled; the set-up script missed a reference to `Unity.RenderPipelines.GPUDriven.Runtime` (Unity keeps
   `GPUResidentDrawerMode` there). Every other package type used was then checked against the assembly it lives in. Unity's warnings about static tables are
   off (`csc.rsp`): they never change, so there is nothing to reset between plays.
+- Second opening: the set-up ran and stopped at a nature picture Unity had not read as a texture. Two likely causes, both fixed: those pictures' `.meta` files
+  didn't name an importer, and the set-up could start while Unity was still reading files. A picture that still fails is read once more, then the error says what is known.

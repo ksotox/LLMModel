@@ -29,6 +29,11 @@ namespace Anthropomorphic.Editor
         private static void OnOpen() => EditorApplication.delayCall += () =>
         {
             if (Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+            {
+                OnOpen(); // (still reading the project's files: what isn't read yet can't be loaded)
+                return;
+            }
             if (!UpToDate()) SetUp();
             else if (string.IsNullOrEmpty(SceneManager.GetActiveScene().path)) EditorSceneManager.OpenScene(ScenePath);
         };
@@ -163,7 +168,7 @@ namespace Anthropomorphic.Editor
             }
             ground.SetTexture("_SnowMap", Picture("snow"));
             var water = Material("Water", "Assets/Shaders/Water.shader");
-            water.SetTexture("_Ripples", Load<Texture2D>($"{Pictures}/ripples_Normal.png"));
+            water.SetTexture("_Ripples", PictureAt($"{Pictures}/ripples_Normal.png"));
             assets.Ground = ground;
             assets.Water = water;
             assets.Grass = Material("Grass", "Assets/Shaders/Grass.shader");
@@ -197,7 +202,7 @@ namespace Anthropomorphic.Editor
         private static Material SparkMaterial()
         {
             var material = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit")) { renderQueue = (int)RenderQueue.Transparent };
-            material.SetTexture("_BaseMap", Load<Texture2D>($"{Pictures}/dot.png"));
+            material.SetTexture("_BaseMap", PictureAt($"{Pictures}/dot.png"));
             material.SetColor("_BaseColor", new Color(3, 3, 3));
             material.SetFloat("_Surface", 1);
             material.SetFloat("_Blend", 2); // additive
@@ -211,7 +216,22 @@ namespace Anthropomorphic.Editor
             return material;
         }
 
-        private static Texture2D Picture(string name) => Load<Texture2D>($"{Pictures}/{name}.jpg");
+        private static Texture2D Picture(string name) => PictureAt($"{Pictures}/{name}.jpg");
+
+        /// <summary>A picture of the project. One Unity hasn't read yet is read now; one it can't read is an error that says what is known.</summary>
+        public static Texture2D PictureAt(string path)
+        {
+            var found = Load<Texture2D>(path);
+            if (found != null) return found;
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+            found = Load<Texture2D>(path);
+            if (found != null) return found;
+            var file = new FileInfo(path);
+            var importer = AssetImporter.GetAtPath(path);
+            double free = new DriveInfo(Path.GetPathRoot(file.FullName)).AvailableFreeSpace / 1e9;
+            throw new InvalidOperationException($"Unity can't read the picture {path} ({(file.Exists ? $"{file.Length} bytes" : "no such file")}, " +
+                $"read as {(importer != null ? importer.GetType().Name : "nothing")}, {free:0.0} GB free on this drive)");
+        }
 
         public static Material Material(string name, string shader) => SaveMaterial(new Material(Load<Shader>(shader)), name);
 

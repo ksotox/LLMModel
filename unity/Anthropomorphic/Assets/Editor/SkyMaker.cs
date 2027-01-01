@@ -23,7 +23,7 @@ namespace Anthropomorphic.Editor
 
         public static Sky Make(string picture, string folder)
         {
-            var photo = ProjectSetup.Load<Texture2D>(picture) ?? throw new InvalidOperationException($"{picture} wasn't imported");
+            var photo = ProjectSetup.PictureAt(picture);
             var view = new Panorama(photo);
             var skybox = new Material(Shader.Find("Skybox/Panoramic"));
             skybox.SetTexture("_MainTex", photo);
