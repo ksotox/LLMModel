@@ -33,6 +33,12 @@ const LINE_DIR = [Math.SQRT1_2, -Math.SQRT1_2]; // from Player 1's corner (−x,
 const CAMERA_DIR = (() => { const l = Math.hypot(-4.4, 6.4); return [-4.4 / l, 6.4 / l]; })();
 const CAMERA_CONE = Math.cos((30 * Math.PI) / 180);
 
+/** The same as plain numbers, for a client that shows it: the line (a to b, `width` either side) and the view (a cone from the middle, past `from` metres). */
+export const KEEP_CLEAR = {
+  line: { ax: -LINE.half * LINE_DIR[0], az: -LINE.half * LINE_DIR[1], bx: LINE.half * LINE_DIR[0], bz: LINE.half * LINE_DIR[1], width: LINE.width },
+  view: { x: CAMERA_DIR[0], z: CAMERA_DIR[1], cos: CAMERA_CONE, from: 3.5 },
+};
+
 /**
  * Why nothing may stand at (x, z) with radius r in a battle arena (null: it may): the battle line where
  * the Pokémon start and the trainers stand, and the view from the battle camera.
@@ -41,7 +47,7 @@ export function keepClear(x, z, r = 0) {
   const along = Math.max(-LINE.half, Math.min(LINE.half, x * LINE_DIR[0] + z * LINE_DIR[1]));
   if (Math.hypot(x - along * LINE_DIR[0], z - along * LINE_DIR[1]) < LINE.width + r) return 'On the battle line (the Pokémon and trainers stand there)';
   const d = Math.hypot(x, z);
-  if (d > 3.5 && (x * CAMERA_DIR[0] + z * CAMERA_DIR[1]) / d > CAMERA_CONE) return 'In front of the battle camera';
+  if (d > KEEP_CLEAR.view.from && (x * CAMERA_DIR[0] + z * CAMERA_DIR[1]) / d > CAMERA_CONE) return 'In front of the battle camera';
   return null;
 }
 

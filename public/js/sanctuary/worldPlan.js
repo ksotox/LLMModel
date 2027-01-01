@@ -11,7 +11,7 @@ import { pathLookup, shoreLine } from './paths.js';
 import { MOVE } from './player.js';
 import { addTraversalLedge, moveShore, planHabitats } from './habitatPlan.js';
 import {
-  inLakeWater, LAKE, lakeDistance, lakeFill, landKeep, LIFT, liftLineDistance, meshHeight, PATH_WIDTH, pathDistance, PATHS,
+  inLakeWater, LAKE, lakeDistance, lakeFill, landKeep, LIFT, liftLineDistance, PATH_WIDTH, pathDistance, PATHS,
   SHORE_SAND, shoreRadius, TERRAIN_SIZE, terrainHeight, WATER_KEEP_OUT,
 } from './terrain.js';
 import { createWaters, WATER, waterProblem, watersOf } from './waterEdits.js';
@@ -60,6 +60,29 @@ export function makesWay(waters, kind, { x, z }, trunk, own) {
   return waters.under(x, z, WATER.beach + trunk)?.id === 'lake';
 }
 
+/** Water, or the ski lift, within r of (x, z): nothing may stand there, even placed by the owner. groundAt: the land as generated. */
+export const pieceWet = (waters, groundAt, x, z, r = 0) => (!waters.lake.moved && lakeDistance(x, z) < LAKE.r * 1.6 + r && groundAt(x, z) < LAKE.level + 0.2)
+  || Boolean(waters.under(x, z, 1 + r)) || liftLineDistance(x, z) < 3 + r || LIFT_PADS.some((p) => Math.hypot(x - p.x, z - p.z) < 6 + r);
+
+/** In (or right at the edge of) water? No path is drawn there. groundAt: the land as drawn. */
+export const pathWet = (waters, groundAt, x, z) => (!waters.lake.moved && lakeDistance(x, z) < LAKE.r * 1.6 && groundAt(x, z) < LAKE.level + 0.2) || Boolean(waters.under(x, z, PATH_WIDTH + 1));
+
+/** Why the lake ('lake'), a pond or a new one can't be at w ({ id, x, z, r }), or null. `ownLines`: the owner's paths. */
+export function waterPlaceProblem(waters, ownLines, w) {
+  const moving = w.id === 'lake' || waters.lake.moved; // (the game's own lake, and the path to it, are out of the way)
+  return waterProblem(w, {
+    lift: liftLineDistance,
+    circles: moving ? WATER_KEEP_OUT : [...WATER_KEEP_OUT, { name: 'the lake', x: LAKE.x, z: LAKE.z, r: SHORE_SAND }],
+    lines: [...PATHS.lines.filter((l) => l.id !== 'shore' || !moving), ...ownLines.filter((l) => l.id !== 'shore')],
+    pathWidth: PATH_WIDTH,
+    waters: waters.list,
+    ground: (x, z) => waters.ground(x, z, moving),
+  });
+}
+
+/** Is a pond in the way of the lake's own place (so it can't be put back there)? */
+export const lakeBlocked = (waters) => waters.list.some((w) => w.id !== 'lake' && lakeDistance(w.x, w.z) < SHORE_SAND + w.r + WATER.bank);
+
 /**
  * The paths the owner drew, as lines; and with the lake moved, one from the plaza to its new sign, where
  * one can be walked straight there. drawnAt(x, z): the ground as drawn.
@@ -82,49 +105,66 @@ const round = (v, step) => (Math.round(v / step) * step || 0); // (|| 0: no -0)
 const mm = (v) => Number(round(v, 0.001).toFixed(3));
 const fine = (v) => Number(round(v, 0.0001).toFixed(4));
 
-/**
- * The world with this map (mapEdits.js emptyMap) applied: { world, heights }. `world` is plain data, as
- * contracts/openapi.yaml describes it (SanctuaryWorld, without the addresses); `heights` a Float32Array of
- * the ground as drawn, row by row from (-size/2, -size/2), x running fastest. `roles`: the nature
- * manifest's. Takes about a second.
- */
-export function sanctuaryWorld(map, roles) {
-  const points = GROUND_SEGMENTS + 1;
-  const spacing = TERRAIN_SIZE / GROUND_SEGMENTS;
-  const half = TERRAIN_SIZE / 2;
+const POINTS = GROUND_SEGMENTS + 1;
+const cornerAt = (i) => i * (TERRAIN_SIZE / GROUND_SEGMENTS) - TERRAIN_SIZE / 2;
+const pointAt = (i) => Math.fround(cornerAt(i)); // (as the graphics card holds it)
+
+/** What no map edit changes: the generated ground at the mesh's points, and the nature on it. The slow part: made once. */
+export function worldBase() {
+  const ground = new Float32Array(POINTS * POINTS);
+  for (let j = 0, p = 0; j < POINTS; j++) for (let i = 0; i < POINTS; i++, p++) ground[p] = terrainHeight(pointAt(i), pointAt(j)) - 0.03;
+  // (The same spots come up again and again: under plants, along paths.)
+  const known = new Float64Array(POINTS * POINTS).fill(NaN);
+  const corner = (i, j) => {
+    const k = j * POINTS + i;
+    if (Number.isNaN(known[k])) known[k] = terrainHeight(cornerAt(i), cornerAt(j)) - 0.03;
+    return known[k];
+  };
+  const builtAt = (x, z) => onMesh(x, z, GROUND_SEGMENTS, TERRAIN_SIZE, corner); // (terrain.js meshHeight, remembered)
+  return { ground, builtAt, nature: planNature({ heightAt: builtAt, clear: natureClear, paths: PATHS.lines }) };
+}
+
+/** A map (mapEdits.js emptyMap) applied to the base: its ground, water, paths and nature, to ask things of. */
+export function shapeWorld(map, roles, base = worldBase()) {
   const waters = sanctuaryWaters();
   const field = landField(map.land);
   waters.setLand(field, []);
   waters.set(fittingWaters(watersOf(map)));
-
-  // The ground, at the mesh's points (rounded as the graphics card holds them).
-  const heights = new Float32Array(points * points);
-  const moved = new Float32Array(points * points);
-  for (let j = 0, p = 0; j < points; j++) {
-    const z = Math.fround(j * spacing - half);
-    for (let i = 0; i < points; i++, p++) {
-      const x = Math.fround(i * spacing - half);
-      const base = Math.fround(terrainHeight(x, z) - 0.03);
-      moved[p] = waters.shape(x, z, base, field.at(x, z));
-      heights[p] = base + moved[p];
+  const heights = new Float32Array(POINTS * POINTS);
+  const moved = new Float32Array(POINTS * POINTS);
+  for (let j = 0, p = 0; j < POINTS; j++) {
+    for (let i = 0; i < POINTS; i++, p++) {
+      const x = pointAt(i);
+      const z = pointAt(j);
+      moved[p] = waters.shape(x, z, base.ground[p], field.at(x, z));
+      heights[p] = base.ground[p] + moved[p];
     }
   }
-  const shift = (x, z) => onMesh(x, z, GROUND_SEGMENTS, TERRAIN_SIZE, (i, j) => moved[j * points + i]);
-  const builtAt = (x, z) => meshHeight(x, z, GROUND_SEGMENTS);
-  const drawnAt = (x, z) => builtAt(x, z) + shift(x, z);
-
-  // Paths, habitats, nature.
+  const shift = (x, z) => onMesh(x, z, GROUND_SEGMENTS, TERRAIN_SIZE, (i, j) => moved[j * POINTS + i]);
+  const drawnAt = (x, z) => base.builtAt(x, z) + shift(x, z);
   const own = ownPathLines(map.paths, waters, drawnAt);
   const ownLookup = own.length ? pathLookup(own) : null;
+  const { plan } = applyEdits(base.nature, map, {
+    groundAt: drawnAt, roles, shift, pathDistance: ownLookup && ownLookup.distance,
+    makesWay: waters.list.length ? (kind, it, trunk, mine) => makesWay(waters, kind, it, trunk, mine) : null,
+  });
+  return { map, waters, field, heights, shift, builtAt: base.builtAt, drawnAt, own, plan };
+}
+
+/**
+ * The world with this map applied: { world, heights }. `world` is plain data, as contracts/openapi.yaml describes it
+ * (SanctuaryWorld, without the addresses); `heights` a Float32Array of the ground as drawn, row by row from
+ * (-size/2, -size/2), x running fastest. `roles`: the nature manifest's. Takes about a second, without a base.
+ */
+export const sanctuaryWorld = (map, roles) => describeWorld(shapeWorld(map, roles));
+
+export function describeWorld({ map, waters, heights, drawnAt, own, plan }) {
+  const points = POINTS;
   const { lake } = waters;
   const props = sanctuaryHabitats(inLakeWater, { x: LAKE.x, z: LAKE.z, shore: shoreRadius() });
   const ledge = addTraversalLedge(props, (x, z) => terrainHeight(x, z));
   const slab = props.find((p) => p.ledge);
   moveShore(props, lake);
-  const { plan } = applyEdits(planNature({ heightAt: builtAt, clear: natureClear, paths: PATHS.lines }), map, {
-    groundAt: drawnAt, roles, shift, pathDistance: ownLookup && ownLookup.distance,
-    makesWay: waters.list.length ? (kind, it, trunk, mine) => makesWay(waters, kind, it, trunk, mine) : null,
-  });
   const piece = (it) => ({
     ...(it.id ? { id: it.id } : {}), model: it.model, x: mm(it.x), y: mm(it.y), z: mm(it.z), scale: mm(it.scale), turn: fine(it.turn),
     ...(TRUNK[it.model] ? { radius: mm(TRUNK[it.model] * it.scale) } : {}),

@@ -289,16 +289,17 @@ function imagesPanel() {
 
 // Profile & settings → Connected programs: keys for other programs that play with this collection
 // (server/devices.js). A key is shown once, when it is made.
-function devicesPanel() {
+function devicesPanel(user) {
   const list = h('div');
   const made = h('div', { role: 'status' });
   const name = h('input', { type: 'text', required: true, maxLength: 60, placeholder: 'For example: Unity on my PC' });
+  const mayEdit = h('input', { type: 'checkbox' });
   const day = (iso) => new Date(iso).toLocaleDateString();
   const load = async () => {
     const devices = await api.devices();
     clear(list, devices.length ? h('table.simple-table',
       h('thead', h('tr', h('th', 'Program'), h('th', 'Connected'), h('th', 'Last used'), h('th', ''))),
-      h('tbody', devices.map((d) => h('tr', h('td', d.name), h('td', day(d.created_at)), h('td', d.last_used_at ? day(d.last_used_at) : 'Not yet'),
+      h('tbody', devices.map((d) => h('tr', h('td', d.name, d.can_edit ? h('span.small.muted', ' · may edit the map') : null), h('td', day(d.created_at)), h('td', d.last_used_at ? day(d.last_used_at) : 'Not yet'),
         h('td', h('button.btn.small.ghost.danger-text', {
           type: 'button',
           onclick: async () => {
@@ -313,8 +314,9 @@ function devicesPanel() {
     onsubmit: async (e) => {
       e.preventDefault();
       try {
-        const { device, key } = await api.addDevice(name.value);
+        const { device, key } = await api.addDevice(name.value, mayEdit.checked);
         name.value = '';
+        mayEdit.checked = false;
         const shown = h('input.device-key', { type: 'text', readOnly: true, value: key, 'aria-label': `Key for ${device.name}`, onfocus: () => shown.select() });
         clear(made, h('p', `Key for ${device.name}. Copy it now: it won’t be shown again.`),
           h('div.field-row', shown, h('button.btn', {
@@ -324,10 +326,10 @@ function devicesPanel() {
         load();
       } catch (err) { toast(err.message, 'error'); }
     },
-  }, field('Name of the program', name), h('button.btn', { type: 'submit' }, 'Make a key'));
+  }, field('Name of the program', name), user.is_owner ? h('label.checkbox', mayEdit, ' May edit the map and arenas') : null, h('button.btn', { type: 'submit' }, 'Make a key'));
   load().catch((err) => clear(list, h('p.small.danger-text', err.message)));
   return h('section.panel.devices', h('h2', 'Connected programs'),
-    h('p.muted', 'For developers: a key lets another program, such as a game you are building, read your Pokémon, the Sanctuary’s map and the arenas. It can’t change anything or see prices, notes or photos.'),
+    h('p.muted', 'For developers: a key lets another program, such as a game you are building, read your Pokémon, the Sanctuary’s map and the arenas. It can’t see prices, notes or photos, and it can’t change anything, unless you let it edit the map.'),
     list, form, made);
 }
 

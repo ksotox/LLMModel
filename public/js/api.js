@@ -49,7 +49,7 @@ export const api = {
   addUser: (body) => request('POST', '/api/users', body),
   deleteUser: (id) => request('DELETE', `/api/users/${id}`),
   devices: () => request('GET', '/api/devices').then((r) => r.devices),
-  addDevice: (name) => request('POST', '/api/devices', { name }),
+  addDevice: (name, canEdit = false) => request('POST', '/api/devices', { name, can_edit: canEdit }),
   deleteDevice: (id) => request('DELETE', `/api/devices/${id}`),
   duplicates: (cards) => request('POST', '/api/cards/duplicates', { cards }),
   bulk: (body) => request('POST', '/api/cards/bulk', body),

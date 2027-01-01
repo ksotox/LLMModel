@@ -1257,9 +1257,11 @@ try {
   const devices = page.locator('.devices');
   await devices.getByText('None connected.').waitFor();
   await devices.getByLabel('Name of the program').fill('Unity on my PC');
+  await devices.getByLabel('May edit the map and arenas').check();
   await devices.getByRole('button', { name: 'Make a key' }).click();
   const deviceKey = await devices.getByLabel('Key for Unity on my PC').inputValue();
   await devices.locator('tr', { hasText: 'Unity on my PC' }).getByText('Not yet').waitFor();
+  await devices.locator('tr', { hasText: 'Unity on my PC' }).getByText('may edit the map').waitFor();
   const asProgram = (p) => fetch(base + p, { headers: { authorization: `Bearer ${deviceKey}` } });
   const roster = await (await asProgram('/api/v1/game/roster')).json();
   assert.ok(roster.cards.some((c) => c.name === 'Voltorb' && c.species?.heightM === 0.5), 'it reads this collection');

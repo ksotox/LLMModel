@@ -1,13 +1,12 @@
 // /api/v1/game: what a game needs from this server, for clients that aren't this app's own pages (the
 // planned Unity client). Documented in contracts/openapi.yaml, and every answer is tested against it.
 //
-// It only reads, and it is a promise: the web app's own routes may change with the web app, these may
+// It reads (only /maps changes something: server/mapsApi.js), and it is a promise: the web app's own routes may change with the web app, these may
 // only gain things within version 1. So answers are built field by field here, never passed through from
 // the database (a card's price paid, notes and storage place are nobody else's business).
 //
 // Signing in: the app's cookie, or a device key (server/devices.js), which opens nothing but this.
 
-import { Worker } from 'node:worker_threads';
 import express from 'express';
 import { ENVIRONMENTS } from '../public/js/battle/arenas.js';
 import { arenaObstacles } from '../public/js/battle/arenaPieces.js';
@@ -16,46 +15,41 @@ import { GAME_NAME } from '../public/js/game/name.js';
 import { habitatFor } from '../public/js/sanctuary/zoo.js';
 import { createAssetList } from './gameAssets.js';
 import { pngPicture } from './glbPictures.js';
+import { mapsApiRouter } from './mapsApi.js';
+import { createMapWorker } from './mapWorker.js';
 import { speciesForCardName } from './species.js';
 
 /** Grows by the rules of semver: a new field is a minor version; removing or changing one would be /api/v2. */
-export const CONTRACT_VERSION = '1.2.0';
+export const CONTRACT_VERSION = '1.3.0';
 export const GAME_API = '/api/v1/game';
 
 const error = (status, message) => Object.assign(new Error(message), { status, expose: true });
 const typesOf = (card) => String(card.types ?? '').split(',').map((t) => t.trim()).filter(Boolean);
 const number = (v) => { const n = Number(v); return v != null && v !== '' && Number.isFinite(n) ? n : null; };
 
-/** The Sanctuary's world for a map, built once per saved version (server/worldWorker.js). */
-export function createWorlds({ build = buildInWorker } = {}) {
+/** The Sanctuary's world for a map, built once per saved version. build(map): server/mapWorker.js's world. */
+export function createWorlds({ build }) {
   let last = null; // { key, promise }
-  return (map, roles) => {
+  return (map) => {
     const key = `${map.version}:${map.savedAt}`;
     if (last?.key !== key) {
-      const promise = build(map, roles);
+      const promise = build(map);
       last = { key, promise };
       promise.catch(() => { if (last?.promise === promise) last = null; }); // (a failure is tried again)
     }
     return last.promise;
   };
 }
-function buildInWorker(map, roles) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./worldWorker.js', import.meta.url), { workerData: { map, roles } });
-    worker.once('message', resolve);
-    worker.once('error', reject);
-    worker.once('exit', () => reject(new Error('The world was not built'))); // (after a message, it changes nothing)
-  });
-}
 
 /**
- * kit: { store, maps (createMapStore), nature: { roles, models }, findCard(id, req), pokemonCards(userId),
+ * kit: { store, maps (createMapStore), saver (createMapSaver), nature: { roles, models, triangles }, canEdit(req), findCard(id, req), pokemonCards(userId),
  * cardForBattle(card), modelFile(form, file), pictureFile(card) (its official picture on disk, or null) }
  */
-export function gameApiRouter({ store, maps, nature, findCard, pokemonCards, cardForBattle, modelFile, pictureFile, worlds = createWorlds(), assetList = createAssetList() }) {
+export function gameApiRouter({ store, maps, saver, nature, canEdit, findCard, pokemonCards, cardForBattle, modelFile, pictureFile, desk = createMapWorker({ roles: nature.roles, triangles: nature.triangles }), worlds = createWorlds({ build: desk.world }), assetList = createAssetList() }) {
   const router = express.Router();
+  router.use('/maps', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, mapsApiRouter({ maps, saver, desk, nature, canEdit }));
   router.use((req, res, next) => {
-    if (req.method !== 'GET' && req.method !== 'HEAD') return next(error(405, 'The game API only reads'));
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next(error(405, 'This part of the game API only reads'));
     res.set('Cache-Control', 'private, no-cache'); // (kept, but asked for again: a 304 when nothing changed)
     next();
   });
@@ -74,8 +68,9 @@ export function gameApiRouter({ store, maps, nature, findCard, pokemonCards, car
     res.json({
       contract: CONTRACT_VERSION,
       game: GAME_NAME,
+      canEdit: canEdit(req),
       profile: { name: store.getUser(req.user.id)?.display_name ?? '' },
-      links: { roster: `${GAME_API}/roster`, sanctuary: `${GAME_API}/world/sanctuary`, arenas: `${GAME_API}/arenas`, assets: `${GAME_API}/assets` },
+      links: { roster: `${GAME_API}/roster`, sanctuary: `${GAME_API}/world/sanctuary`, arenas: `${GAME_API}/arenas`, assets: `${GAME_API}/assets`, maps: `${GAME_API}/maps` },
     });
   });
 
@@ -115,7 +110,7 @@ export function gameApiRouter({ store, maps, nature, findCard, pokemonCards, car
   router.get('/models/:form/:file', modelFile);
 
   // ---- the Sanctuary ----
-  const sanctuary = () => worlds(maps.sanctuary(), nature.roles);
+  const sanctuary = () => worlds(maps.sanctuary());
   router.get('/world/sanctuary', async (_req, res) => {
     const { world, sha256, bytes } = await sanctuary();
     const { ground, ...rest } = world;

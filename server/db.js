@@ -160,6 +160,7 @@ const CARD_SELECT = `
  *  1. Baseline: the columns and index that every start used to check for before versioning (each
  *     is added only if missing, so databases from any earlier version end up the same).
  *  2. Printing columns and scan tokens.  3. Keys for connected programs (server/devices.js).
+ *  4. Whether such a key may edit the map (the ones made before it may not).
  */
 export const MIGRATIONS = [
   (db) => {
@@ -181,6 +182,7 @@ export const MIGRATIONS = [
     created_at    TEXT    NOT NULL,
     last_used_at  TEXT
   )`),
+  (db) => addColumn(db, 'device_keys', 'can_edit', 'INTEGER NOT NULL DEFAULT 0'),
 ];
 
 export function openDb(file) {
@@ -647,8 +649,8 @@ class Store {
 
   // ---- keys for connected programs (server/devices.js) ----
 
-  createDevice(userId, name, keyHash) {
-    const id = this.db.prepare('INSERT INTO device_keys (user_id, name, key_hash, created_at) VALUES (?, ?, ?, ?)').run(userId, name, keyHash, now()).lastInsertRowid;
+  createDevice(userId, name, keyHash, canEdit = false) {
+    const id = this.db.prepare('INSERT INTO device_keys (user_id, name, key_hash, can_edit, created_at) VALUES (?, ?, ?, ?, ?)').run(userId, name, keyHash, canEdit ? 1 : 0, now()).lastInsertRowid;
     return this.db.prepare('SELECT * FROM device_keys WHERE id = ?').get(id);
   }
 

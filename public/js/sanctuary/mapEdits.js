@@ -13,7 +13,7 @@
 // never an error). Pure (no three.js): tested in Node, and server/maps.js checks a saved map with the same
 // rules.
 
-import { TRUNK } from './natureLayout.js';
+import { MAX_SLOPE, TRUNK } from './natureLayout.js';
 import { WIDTH as PATH_WIDTH } from './paths.js';
 
 /** Limits for a saved map (the server refuses more). */
@@ -32,6 +32,26 @@ export const KIND_OF_ROLE = {
   rock: 'rocks', stone: 'stones',
 };
 const KINDS = ['trees', 'plants', 'rocks', 'stones'];
+
+/** The palette, in order: a heading and the manifest roles it shows. */
+export const PALETTE = [
+  ['Trees', ['tree']], ['Autumn trees', ['autumn']], ['Lilac trees', ['lilac']], ['Pines', ['pine']],
+  ['Twisted and dead', ['twisted', 'dead']], ['Bushes', ['bush']], ['Ferns, plants, mushrooms', ['fern', 'plant', 'mushroom']],
+  ['Rocks', ['rock']], ['Stepping stones', ['stone']],
+];
+
+/** A friendly name for a pack model: 'CommonTree_3_Autumn' → 'Tree 3 (autumn)'. */
+export function pieceName(model) {
+  const m = /^(CommonTree|Pine|TwistedTree|DeadTree)_(\d)(?:_(\w+))?$/.exec(model);
+  if (m) {
+    if (m[1] === 'TwistedTree' || m[1] === 'DeadTree') return m[1] === 'TwistedTree' ? 'Twisted tree' : 'Dead tree'; // (one of each)
+    return `${m[1] === 'Pine' ? 'Pine' : 'Tree'} ${m[2]}${m[3] ? ` (${m[3].toLowerCase()})` : ''}`;
+  }
+  return {
+    Bush_Common: 'Bush', Bush_Common_Flowers: 'Flowering bush', Fern_1: 'Fern', Plant_1_Big: 'Big plant', Mushroom_Common: 'Mushrooms',
+    Rock_Medium_1: 'Rock 1', Rock_Medium_2: 'Rock 2', RockPath_Round_Wide: 'Stepping stone', Pebble_Round_1: 'Pebble',
+  }[model] ?? model.replace(/_/g, ' ');
+}
 
 /** model → role, for the placeable models of the pack's manifest roles. */
 export function placeable(roles) {
@@ -229,6 +249,35 @@ export function blockLoad(plan, triangles) {
     }
   }
   return out;
+}
+
+/**
+ * Why `piece` ({ model, x, z, scale }) can't go where it is, or null. Both editors ask this (forge.js, and mapDesk.js
+ * for the Unity game). kit: { models, triangles, radius, outside, own(model, x, z, scale) (a rule of the place's),
+ * wet(x, z, r), groundAt(x, z), solid(x, z, r) }, and how full it may get: { load, limit } (triangles by land
+ * block) or { budget, maxPieces, added } (an arena's). `ignore`: the piece itself, when it is being moved.
+ */
+export function pieceProblem({ model, x, z, scale }, kit, ignore = null) {
+  const kind = kindOf(model, kit.models);
+  if (Math.hypot(x, z) > kit.radius) return kit.outside ?? 'Outside the map';
+  const own = kit.own?.(model, x, z, scale);
+  if (own) return own;
+  const trunk = (TRUNK[model] ?? 0) * scale;
+  if (kit.wet?.(x, z, trunk)) return 'Not in the water or on the ski lift';
+  if (kind === 'trees' || kind === 'rocks') {
+    const g = kit.groundAt;
+    if (Math.hypot(g(x + 1, z) - g(x - 1, z), g(x, z + 1) - g(x, z - 1)) / 2 > MAX_SLOPE) return 'Too steep here';
+    if (trunk && !ignore && kit.solid(x, z, trunk)) return 'Too close to a trunk or rock';
+  }
+  const more = kit.triangles[model] ?? 0;
+  if (kit.budget) {
+    if (ignore) return null;
+    if (kit.added.length >= (kit.maxPieces ?? Infinity)) return 'No more pieces fit in a battle';
+    return kit.added.reduce((t, a) => t + (kit.triangles[a.model] ?? 0), more) > kit.budget ? 'Too much detail for a battle (more would slow phones down)' : null;
+  }
+  const k = blockKey(x, z);
+  const extra = ignore && blockKey(ignore.x, ignore.z) === k ? 0 : more;
+  return (kit.load.get(k) ?? 0) + extra > kit.limit ? 'This area is full (more would slow phones down)' : null;
 }
 
 /** The most an edited block may hold: BUDGET_FACTOR × the busiest block of the generated map. */

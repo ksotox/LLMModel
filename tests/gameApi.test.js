@@ -12,7 +12,8 @@ import YAML from 'yaml';
 import { createApp } from '../server/app.js';
 import { CONTRACT_VERSION, createWorlds } from '../server/gameApi.js';
 import { Models3D } from '../server/models3d.js';
-import { natureRoles } from '../server/maps.js';
+import { BRUSHES } from '../public/js/sanctuary/landEdits.js';
+import { natureModels, natureRoles } from '../server/maps.js';
 import { emptyMap } from '../public/js/sanctuary/mapEdits.js';
 import { sanctuaryWorld } from '../public/js/sanctuary/worldPlan.js';
 import { inLakeWater, meshHeight } from '../public/js/sanctuary/terrain.js';
@@ -91,8 +92,16 @@ describe('the game API and its contract', () => {
     fits('Game', body);
     assert.equal(body.contract, CONTRACT_VERSION);
     for (const link of Object.values(body.links)) assert.ok(spec.paths[link], `${link} is in the contract`);
-    for (const p of Object.keys(spec.paths)) {
-      const res = await get(p.replace('{id}', '999999').replace('{form}', 'regular').replace('{file}', 'none.glb'), bearer(key));
+    for (const [p, methods] of Object.entries(spec.paths)) {
+      for (const method of ['post', 'put']) {
+        if (!methods[method]) continue;
+        const res = await send(method.toUpperCase(), p.replace('{version}', '999999').replace('{id}', 'none'), {}); // (nothing to save in it: refused, by a route of its own)
+        const answer = await res.json();
+        assert.ok([400, 404, 409].includes(res.status) && answer.error !== 'Not found', `${method} ${p}: ${res.status}`);
+        fits('Error', answer);
+      }
+      if (!methods.get) continue;
+      const res = await get(p.replace('{id}', '999999').replace('{form}', 'regular').replace('{file}', 'none.glb'), p.startsWith(`${API}/maps`) ? { cookie } : bearer(key));
       if (/\{/.test(p)) { assert.equal(res.status, 404, p); fits('Error', res.body); assert.notEqual(res.body.error, 'Not found', `${p} has a route of its own`); } else assert.equal(res.status, 200, p);
     }
   });
@@ -177,6 +186,66 @@ describe('the game API and its contract', () => {
     assert.deepEqual(one.obstacles.map((o) => o.height === null).sort(), [false, true], 'a rock can be jumped, a trunk can’t');
   });
 
+  test('maps: a key made for it edits the owner’s map and arenas; any other only looks', async () => {
+    const edit = (body, k = editor) => send('POST', `${API}/maps/sanctuary/edit`, body, bearer(k));
+    const { key: editor } = await (await send('POST', '/api/devices', { name: 'Editor', can_edit: true })).json();
+    const kit = (await get(`${API}/maps`, bearer(editor))).body;
+    fits('MapKit', kit);
+    assert.equal(kit.canEdit, true);
+    assert.deepEqual(kit.brushes.map((b) => b.id), BRUSHES);
+    const models = new Set(natureModels().keys());
+    assert.deepEqual(new Set(kit.palette.flatMap((p) => p.pieces.map((x) => x.model))), models, 'every model that may be placed is in the palette');
+    assert.equal((await get(`${API}/maps`, bearer(key))).body.canEdit, false);
+    assert.equal((await get(API, bearer(editor))).body.canEdit, true);
+    assert.equal((await get(`${API}/maps/sanctuary`, bearer(key))).status, 403, 'a key made without it can’t');
+    assert.equal((await edit({ map: {}, edit: {} }, key)).status, 403);
+
+    const world = (await get(`${API}/world/sanctuary`, bearer(editor))).body;
+    const { body: state } = await get(`${API}/maps/sanctuary`, bearer(editor));
+    fits('MapState', state);
+    const no = await (await edit({ map: state.map, edit: { kind: 'place', model: 'Pine_1', x: 0, z: 400, scale: 1, turn: 0 } })).json();
+    fits('MapAnswer', no);
+    assert.deepEqual(no, { problem: 'Outside the map' });
+
+    // A pond, then back again: the changes lead from one world to the other and back.
+    const dug = await (await edit({ map: state.map, edit: { kind: 'water', id: 'new', x: 100, z: 30, radius: 8 } })).json();
+    fits('MapAnswer', dug);
+    assert.equal(dug.changes.waters.length, world.waters.length + 1);
+    assert.equal(Buffer.from(dug.changes.ground.heights, 'base64').length, dug.changes.ground.width * dug.changes.ground.depth * 4);
+    const back = await (await edit({ map: dug.map, to: state.map })).json();
+    assert.deepEqual(back.map, state.map);
+    assert.deepEqual(back.changes.nature.came.trees.map((t) => [t.model, t.x, t.z]), dug.changes.nature.gone.trees.map((t) => [t.model, t.x, t.z]));
+
+    // Saved, it is the world everyone gets; the save it started from being old, a second one is refused.
+    const saved = await send('PUT', `${API}/maps/sanctuary`, { map: dug.map }, bearer(editor));
+    assert.equal(saved.status, 200);
+    const after = await saved.json();
+    fits('MapState', after);
+    assert.equal(after.map.version, state.map.version + 1);
+    assert.deepEqual((await get(`${API}/world/sanctuary`, bearer(key))).body.waters, dug.changes.waters);
+    assert.equal((await send('PUT', `${API}/maps/sanctuary`, { map: dug.map }, bearer(editor))).status, 409);
+    const versions = (await get(`${API}/maps/sanctuary/versions`, bearer(editor))).body;
+    fits('MapVersions', versions);
+    const restored = await (await send('POST', `${API}/maps/sanctuary/restore/${state.map.version}`, null, bearer(editor))).json();
+    assert.deepEqual(restored.map.ponds, state.map.ponds);
+
+    // An arena: made, changed and saved.
+    let arena = { name: 'From the game', base: 'night', version: 0, pieces: [] };
+    const change = async (what) => { const a = await (await send('POST', `${API}/maps/arenas/edit`, { arena, edit: what }, bearer(editor))).json(); fits('ArenaAnswer', a); return a; };
+    assert.match((await change({ kind: 'place', model: 'Pine_1', x: 0, z: 0, scale: 1, turn: 0 })).problem, /battle line/);
+    arena = (await change({ kind: 'place', model: 'Pine_1', x: 9, z: 9, scale: 1, turn: 0 })).arena;
+    const made = await send('POST', `${API}/maps/arenas`, { arena }, bearer(editor));
+    assert.equal(made.status, 201);
+    ({ arena } = await made.json());
+    assert.deepEqual([arena.id, arena.version, arena.pieces.length], ['from-the-game', 1, 1]);
+    arena = (await change({ kind: 'rename', name: 'Renamed' })).arena;
+    const again = await send('PUT', `${API}/maps/arenas/${arena.id}`, { arena }, bearer(editor));
+    fits('ArenaSaved', await again.json());
+    assert.equal((await get(`${API}/arenas/from-the-game`, bearer(key))).body.name, 'Renamed');
+    await send('DELETE', '/api/maps/arenas/from-the-game');
+    for (const d of (await (await send('GET', '/api/devices')).json()).devices) if (d.can_edit) await send('DELETE', `/api/devices/${d.id}`);
+  });
+
   test('assets: each file as it is served, with its licence', async () => {
     const { assets } = (await get(`${API}/assets`, bearer(key))).body;
     fits('AssetList', { assets });
@@ -193,6 +262,7 @@ describe('the game API and its contract', () => {
     for (const p of ['/api/cards', '/api/auth/me', '/api/devices', '/api/maps/sanctuary', '/api/battles/fighters', '/media/official/test.png', '/API/V1/GAME/roster']) {
       assert.equal((await get(p, bearer(key))).status, 401, `${p} needs the browser’s sign-in`);
     }
+    assert.equal((await get(`${API}/maps/arenas/rock-garden`, { cookie }, 'DELETE')).status, 405, 'arenas are deleted in the web app only');
     for (const method of ['POST', 'PUT', 'DELETE']) assert.equal((await get(`${API}/roster`, bearer(key), method)).status, 405);
     for (const bad of [{}, bearer('pdx_wrong'), bearer('x'), { ...bearer('pdx_wrong'), cookie }]) {
       const res = await get(`${API}/roster`, bad);

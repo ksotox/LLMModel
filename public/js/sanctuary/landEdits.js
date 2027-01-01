@@ -131,6 +131,22 @@ export function brush(field, { kind, x, z, radius, amount, target = 0, baseAt })
   return touched;
 }
 
+/** What a brush held for `dt` seconds does (brush()'s amount). `speed`: m/s for raise and lower. */
+export const dabAmount = (kind, speed, dt) => (kind === 'raise' || kind === 'lower' ? speed * dt : Math.min(1, speed * dt * 0.8));
+/** Said where landKeep lets no change show. */
+export const FIXED_GROUND = 'The ground is fixed here: the plaza, habitats, water and ski lift are there';
+
+/** Why a path through these points can't be, or null. kit: { radius, wetAt(x, z), groundAt(x, z), maxClimb }. */
+export function lineProblem(points, { radius, wetAt, groundAt, maxClimb }) {
+  const [x, z] = points.at(-1);
+  if (Math.hypot(x, z) > radius) return 'Outside the map';
+  if (points.length > LAND.points) return `A path has at most ${LAND.points} points: finish it and start another`;
+  const line = drawnLine(points);
+  if (line.some(([a, b]) => wetAt(a, b))) return 'A path can’t cross water';
+  if (steepest(line, groundAt) > maxClimb) return 'Too steep to walk: lower or smooth the ground first, or go round';
+  return null;
+}
+
 /** The trail through the clicked points: a smooth curve (Catmull-Rom), a point about every STEP metres. */
 export function drawnLine(points) {
   const p = points.filter((q, i) => i === 0 || Math.hypot(q[0] - points[i - 1][0], q[1] - points[i - 1][1]) > 0.05);
