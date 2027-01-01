@@ -14,6 +14,9 @@ namespace Anthropomorphic.Game.Creatures
     {
         /// <summary>Its eyes and flames, when it has any.</summary>
         public CreatureLife Life;
+
+        /// <summary>In the Reef everyone swims, whatever its build.</summary>
+        public bool Swims;
         private readonly BodyPlan plan;
         private readonly Model model;
         private readonly Vector3 restPosition, restScale;
@@ -112,7 +115,7 @@ namespace Anthropomorphic.Game.Creatures
             gesture = Mathf.Max(0, gesture - dt);
             phase = (phase + dt * plan.GaitRate(speed) * Math.PI * 2) % (Math.PI * 200);
             double move = Math.Min(1, speed / Math.Max(0.1, plan.RunSpeed));
-            var p = CreaturePose.At(plan.Mode, phase, move, clock, air, effort);
+            var p = CreaturePose.At(Swims ? Gait.Swim : plan.Mode, phase, move, clock, air, effort);
             var body = model.Body;
             if (clips != null)
             {

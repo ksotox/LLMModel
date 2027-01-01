@@ -23,6 +23,12 @@ namespace Anthropomorphic.Game.Creatures
 
         /// <summary>In a battle or ridden: that moves it, not the Sanctuary.</summary>
         public bool Away;
+
+        /// <summary>Who it is in the Reef, for those who live by the water; null for the others. Creature is one of the two.</summary>
+        internal Creature Deep, Ashore;
+
+        /// <summary>In the Reef now.</summary>
+        public bool Under => Deep != null && Creature == Deep;
         internal (double x, double y, double z, double facing) Before;
         internal GameObject Stand;
         internal bool Asked, PictureAsked;
@@ -44,7 +50,7 @@ namespace Anthropomorphic.Game.Creatures
     public sealed class Herd
     {
         /// <summary>3D models at once, as in the web game; the others stand as their cards.</summary>
-        private const int MostModels = 24;
+        private const int MostModels = 24, MostWithReef = 38;
         public const float CardHeight = 1.12f;
         private const float AnimatedWithin = 45;
         private static readonly int Picture = Shader.PropertyToID("_BaseMap");
@@ -55,11 +61,57 @@ namespace Anthropomorphic.Game.Creatures
         private readonly Rng rng = Rng.Unseeded();
         private readonly ParticleSystem hearts;
         private int models;
+        private Rules.World.Reef sea; // while you are in it
+        private Vector3 origin;
 
         public readonly List<Resident> Residents = new List<Resident>();
 
         /// <summary>Those with their 3D model in: these can battle.</summary>
         public IEnumerable<Resident> Ready => Residents.Where(r => r.Model != null);
+
+        /// <summary>Those where you are: in the Reef only the ones swimming there.</summary>
+        public IReadOnlyList<Resident> Present => sea == null ? Residents : swimming;
+
+        private readonly List<Resident> swimming = new List<Resident>();
+
+        /// <summary>You dive: the Water types are in the Reef too, which is drawn at `at`. The others wait where they are.</summary>
+        public void Dive(Rules.World.Reef reef, Vector3 at)
+        {
+            sea = reef;
+            origin = at;
+            swimming.Clear();
+            foreach (var r in Residents)
+            {
+                if (r.Card.Habitat != "shore") continue;
+                if (r.Deep == null)
+                {
+                    var (x, y, z) = reef.Spots[swimming.Count % reef.Spots.Count];
+                    r.Ashore = r.Creature;
+                    r.Deep = new Creature(new Home { X = x, Z = z, Plan = r.Creature.Plan }, swimming.Count) { Y = y, Facing = rng.Next() * Math.PI * 2 };
+                }
+                swimming.Add(r);
+                Move(r, r.Deep);
+            }
+        }
+
+        /// <summary>Back up: they live by the lake again.</summary>
+        public void Surface()
+        {
+            sea = null;
+            foreach (var r in swimming) Move(r, r.Ashore);
+            swimming.Clear();
+        }
+
+        private static void Move(Resident r, Creature to)
+        {
+            r.Creature = to;
+            r.Before = (to.X, to.Y, to.Z, to.Facing);
+            r.Hop = r.Drop = 0;
+            if (r.Animator != null) r.Animator.Swims = r.Under;
+        }
+
+        /// <summary>The models of those in the Reef, while you are there.</summary>
+        public Awaitable BringDeep(Func<(double x, double z)> from, Func<bool> calm) => Bring(MostWithReef, from, calm, null, r => r.Deep != null);
 
         /// <summary>Everyone at home at once, as cards; Bring fetches the models.</summary>
         public Herd(Land land, GameServer server, IReadOnlyList<RosterCard> roster, GameAssets assets, Transform parent)
@@ -107,16 +159,16 @@ namespace Anthropomorphic.Game.Creatures
         /// Brings in the models one at a time, the nearest first, until there are `enough` (or all there is room for). `from`: where the trainer
         /// is. `calm`: whether now is a good moment; reading a model can cost a frame.
         /// </summary>
-        public async Awaitable Bring(int enough, Func<(double x, double z)> from, Func<bool> calm = null, Action<int> progress = null)
+        public async Awaitable Bring(int enough, Func<(double x, double z)> from, Func<bool> calm = null, Action<int> progress = null, Func<Resident, bool> which = null)
         {
-            while (models < Math.Min(enough, MostModels))
+            while (models < enough)
             {
                 while (calm != null && !calm())
                 {
                     await Awaitable.WaitForSecondsAsync(0.25f);
                     if (parent == null) return;
                 }
-                var next = NearestTo(from(), r => !r.Asked);
+                var next = NearestTo(from(), r => !r.Asked && (which == null || which(r)));
                 if (next == null) return;
                 next.Asked = true;
                 try { await Fetch(next); }
@@ -162,7 +214,11 @@ namespace Anthropomorphic.Game.Creatures
             if (form == null || parent == null) return;
             var creature = r.Creature;
             var species = form.Species ?? battle.Species;
-            if (species != null && species.HeightM != r.Card.Species?.HeightM) creature.Become(species);
+            if (species != null && species.HeightM != r.Card.Species?.HeightM)
+            {
+                (r.Ashore ?? creature).Become(species);
+                r.Deep?.Become(species);
+            }
             var model = await Model.Load(server, form.Url, (float)creature.Plan.HeightM, creature.Plan.Long, parent);
             if (model == null) return;
             if (parent == null)
@@ -172,9 +228,10 @@ namespace Anthropomorphic.Game.Creatures
             }
             model.Stand.name = r.Card.Name;
             model.Stand.transform.SetPositionAndRotation(r.Stand.transform.position, Axes.Facing(creature.Facing));
-            if (creature.Plan.Mode == Gait.Swim) creature.Sink = model.Height * 0.65; // a swimmer shows its back and head above the water
+            if (creature.Plan.Mode == Gait.Swim) (r.Ashore ?? creature).Sink = model.Height * 0.65; // a swimmer shows its back and head above the water
             r.Battle = battle;
             r.Animator = new CreatureAnimator(model, creature.Plan);
+            r.Animator.Swims = r.Under;
             r.Animator.Life = new CreatureLife(model, species?.DexId ?? 0, assets);
             r.Model = model;
             UnityEngine.Object.Destroy(r.Stand);
@@ -185,13 +242,15 @@ namespace Anthropomorphic.Game.Creatures
         private Resident NearestTo((double x, double z) at, Func<Resident, bool> which) =>
             Residents.Where(which).OrderBy(r => Maths.Hypot(r.Creature.X - at.x, r.Creature.Z - at.z) - r.Creature.Plan.HeightM * 2).FirstOrDefault();
 
-        public void Step(double dt, double playerX, double playerZ)
+        /// <summary>The trainer's place: in the Reef its own, with `playerY` its height there.</summary>
+        public void Step(double dt, double playerX, double playerZ, double playerY = 0)
         {
-            foreach (var r in Residents)
+            foreach (var r in Present)
             {
                 var c = r.Creature;
                 r.Before = (c.X, c.Y, c.Z, c.Facing);
-                if (!r.Away) Zoo.Step(c, dt, playerX, playerZ, rng, land);
+                if (!r.Away && sea != null) Zoo.Drift(c, dt, (playerX, playerY, playerZ), rng, sea);
+                else if (!r.Away) Zoo.Step(c, dt, playerX, playerZ, rng, land);
                 r.Hop = c.Speed > 0.1 ? (r.Hop + (float)(dt * (5 + c.Speed))) % Mathf.PI : 0;
             }
         }
@@ -199,11 +258,12 @@ namespace Anthropomorphic.Game.Creatures
         /// <summary>`eye`: where the camera is. Cards turn to it, and those far from it stand still.</summary>
         public void Draw(double share, float dt, Vector3 eye)
         {
-            foreach (var r in Residents)
+            foreach (var r in Present)
             {
                 if (r.Away) continue;
                 var c = r.Creature;
                 var at = Axes.Point(Maths.Lerp(r.Before.x, c.X, share), Maths.Lerp(r.Before.y, c.Y, share), Maths.Lerp(r.Before.z, c.Z, share));
+                if (r.Under) at += origin + Vector3.up * (Mathf.Sin((float)c.Bob) * 0.12f);
                 r.Happy = Mathf.Max(0, r.Happy - dt);
                 if (r.Happy > 0) at.y += Mathf.Abs(Mathf.Sin(r.Happy * 10)) * Mathf.Min(0.35f, 0.1f + (float)c.Plan.HeightM * 0.2f);
                 if (r.Model == null)
@@ -231,14 +291,14 @@ namespace Anthropomorphic.Game.Creatures
             foreach (var r in Residents) r.Animator?.Late();
         }
 
-        /// <summary>The one close enough to touch, or null.</summary>
-        public Resident InReach(double x, double z)
+        /// <summary>The one close enough to touch, or null. `y` counts in the Reef only.</summary>
+        public Resident InReach(double x, double z, double y = 0)
         {
-            var nearest = Zoo.Nearest(Residents.Select(r => r.Creature), x, z);
-            return nearest == null ? null : Residents.Find(r => r.Creature == nearest);
+            var nearest = Zoo.Nearest(Present.Select(r => r.Creature), x, z);
+            return nearest == null || sea != null && Math.Abs(nearest.Y + nearest.Plan.HeightM / 2 - y) > 2.5 + nearest.Plan.HeightM / 2 ? null : Residents.Find(r => r.Creature == nearest);
         }
 
-        public Resident NearestReady(double x, double z) => NearestTo((x, z), r => r.Model != null);
+        public Resident NearestReady(double x, double z) => NearestTo((x, z), r => r.Model != null && (sea == null || r.Under));
 
         /// <summary>It likes that: hearts and a happy hop.</summary>
         public void Pet(Resident r)

@@ -20,7 +20,8 @@ import { frameStats } from '../public/js/game/frameStats.js';
 import { checkAt, LENGTH, PARTS } from '../public/js/sanctuary/speedCheck.js';
 import { sanctuaryWaters, sanctuaryWorld, waterLevelAt } from '../public/js/sanctuary/worldPlan.js';
 import { meshHeight } from '../public/js/sanctuary/terrain.js';
-import { createCreature, HABITATS, layoutHabitats, stepCreature } from '../public/js/sanctuary/zoo.js';
+import { blockedBy, makeSchool, REEF, reefHeight, reefLayout, stepSchool } from '../public/js/reef/reefLayout.js';
+import { createCreature, HABITATS, layoutHabitats, stepCreature, stepDrifter } from '../public/js/sanctuary/zoo.js';
 
 const DIR = new URL('../contracts/golden/', import.meta.url);
 /** How far another client may be off: sums of thousands of steps differ in the last digits between languages. */
@@ -304,6 +305,33 @@ function flying() {
   return [{ lifts, seats }];
 }
 
+/** The Reef, to explore (flat 0) and with a battle's flat field; a school of fish; Pokémon drifting about. */
+function reef() {
+  const r = createRng(23);
+  const seabeds = [{ flat: 0, clear: 0 }, { flat: 7.7, clear: 8.2 }].map(({ flat, clear }) => ({
+    flat, clear, heights: Array.from({ length: 50 }, () => { const x = (r() - 0.5) * 130; const z = (r() - 0.5) * 130; return { x, z, y: reefHeight(x, z, { flat }) }; }), layout: reefLayout({ clear }),
+  }));
+  const school = makeSchool({ home: { x: 8, y: 5, z: -10 }, count: 12, seed: 1 });
+  const fish = [];
+  for (let n = 1; n <= 20 * 60; n++) {
+    stepSchool(school, n / 60, 1 / 60, { x: 8 + Math.cos(n / 200) * 9, y: 5, z: -10 + Math.sin(n / 200) * 6 });
+    if (n % 120 === 0) fish.push(school.fish.map(({ x, y, z, vx, vy, vz }) => ({ x, y, z, vx, vy, vz })));
+  }
+  const { obstacles, spots } = seabeds[0].layout;
+  const sizes = [null, { heightM: 0.4, weightKg: 3, shape: 'fish', types: ['water'] }, { heightM: 6.5, weightKg: 235, shape: 'squiggle', types: ['water', 'flying'] }, { heightM: 14.5, weightKg: 398, shape: 'fish', types: ['water'] }];
+  const world = { heightAt: (x, z) => reefHeight(x, z), top: REEF.top, blocked: (x, y, z) => blockedBy(obstacles, x, y, z, 0.6) };
+  const rand = createRng(6);
+  const drifters = sizes.map((species, i) => { const spot = spots[i]; const c = createCreature({ card: { species }, x: spot.x, z: spot.z, home: { x: spot.x, z: spot.z } }, i); c.y = spot.y; return c; });
+  const steps = [];
+  for (let n = 1; n <= 40 * 60; n++) {
+    const player = { x: Math.sin(n / 300) * 14, y: 6 + Math.sin(n / 170) * 4, z: Math.cos(n / 300) * 14 };
+    if (n === 20 * 60) for (const c of drifters) if (c.id % 2 === 0) c.state = 'follow';
+    for (const c of drifters) stepDrifter(c, 1 / 60, player, rand, world);
+    if (n % 120 === 0) steps.push(drifters.map((c) => ({ x: c.x, y: c.y, z: c.z, facing: c.facing, speed: c.speed, bob: c.hop, state: c.state })));
+  }
+  return [{ seabeds, fish, sizes, steps }];
+}
+
 /** The speed check's flight, and what lists of frame times say. */
 function speedCheck() {
   const r = createRng(57);
@@ -326,6 +354,7 @@ export const record = () => copy({
   'trainer.json': { about: 'sanctuary/rig.js: trainerState(player, the state before), gait(state, phase, speed, t) and findRig(bone names).', recordings: trainer() },
   'flying.json': { about: 'sanctuary/liftLine.js: liftLine, seatAt(line, s, up) and chairAt(line, u) over `hill`; sanctuary/seat.js pickSeat(hits, { height }).', recordings: flying() },
   'zoo.json': { about: 'sanctuary/zoo.js: layoutHabitats() and stepCreature() at 60 steps a second on the land zoo() in scripts/golden.mjs describes; every 120 steps.', recordings: zoo() },
+  'reef.json': { about: 'reef/reefLayout.js: reefHeight, reefLayout and stepSchool, and sanctuary/zoo.js stepDrifter, at 60 steps a second as reef() in scripts/golden.mjs does; every 120 steps.', recordings: reef() },
   'speed-check.json': { about: 'sanctuary/speedCheck.js checkAt(t), and game/frameStats.js frameStats(ms): the same flight and sums in both games.', recordings: speedCheck() },
   'skeletons.json': { about: 'creature/bones.js: rigLayout(box, mode, measured) and what ties a point to its bones; sortBones(bones, { flies }).', recordings: skeletons() },
 });

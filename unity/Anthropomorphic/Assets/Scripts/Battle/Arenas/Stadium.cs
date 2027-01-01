@@ -29,6 +29,9 @@ namespace Anthropomorphic.Game.Battle.Arenas
         public Color Sun, Above, Below, Haze;
         public Vector3 TowardsSun;
         public float HazeDensity, Mirrored;
+
+        /// <summary>No sky to see: the haze is all there is behind things. Its haze may change from frame to frame.</summary>
+        public bool UnderWater;
     }
 
     /// <summary>

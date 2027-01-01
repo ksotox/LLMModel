@@ -1460,3 +1460,14 @@ check the real services with `npm run check:live`.
 - The paraglider leans into a turn. In the web game it leans out of it (`paraglider.js`, `rotation.z = -roll`): not changed there.
 - **Arms that hang still** in a Pokémon's own animation now sway and swing (`ArmSwing`, after `armSwing.js`). The last of G6.
 - Checked without Unity: lift, wing and arms ran against a small copy of Unity's objects and were drawn in a browser; hands 0 mm from the brakes.
+
+## Phase 88: the Reef in Unity (G8, second half)
+- **The Reef's layout stands apart from its drawing** (`reef/reefLayout.js`) and is recorded (`reef.json`): seabed, kelp, rocks, a school of fish, drifting Pokémon.
+  The C# rules (`Reef`, `FishSchool`, `Zoo.Drift`) match it.
+- **Dive** in the middle of the lake (E): swim, hold Space at the surface to come back. Your Water types swim there; follow, pet, card, battle as on land.
+- **Look**: light nets and shafts, a surface seen from below (the sky through a round window, mirrored water around it), red lost with distance, haze by depth,
+  kelp that sways, coral that glows, mantas that beat their wings. All shapes are made in code (`ReefShapes`), all sounds too (`ReefSounds`), after Abyssal Garden (MIT).
+- **Battles in the Reef**, always in clear water.
+- **Colours were darkened twice** in the stadiums, the haze, the sun and the attacks: Unity takes colours as they look on a screen, and those were amounts of light.
+- Web game: mantas now swim nose first.
+- Checked without Unity: shapes drawn in a browser, shaders through Microsoft's compiler, sounds measured. Nobody has seen it in Unity yet.

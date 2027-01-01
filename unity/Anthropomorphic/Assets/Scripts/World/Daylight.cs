@@ -70,6 +70,7 @@ namespace Anthropomorphic.Game.World
         {
             high = Mathf.Clamp01((float)(up - 8) / 40);
             RenderSettings.fogDensity = haze * (1 - 0.6f * high);
+            if (place?.UnderWater == true) Water();
             if (dusk == WantedDusk && night == WantedNight) return;
             dusk = Mathf.MoveTowards(dusk, WantedDusk, dt / 3);
             night = Mathf.MoveTowards(night, WantedNight, dt / 4);
@@ -86,7 +87,8 @@ namespace Anthropomorphic.Game.World
             {
                 Shine(place.Sun, place.TowardsSun);
                 RenderSettings.ambientProbe = Between(place.Above, place.Below);
-                Air(place.Haze, place.HazeDensity);
+                if (place.UnderWater) Water();
+                else Air(place.Haze, place.HazeDensity);
                 Mirror(place.Dusk > 0.5f ? assets.Evening.Reflections : assets.Day.Reflections, place.Mirrored);
                 return;
             }
@@ -101,6 +103,13 @@ namespace Anthropomorphic.Game.World
             RenderSettings.ambientProbe = light;
             Air(Color.Lerp(assets.Day.Horizon, assets.Evening.Horizon, dusk) * left * Haze, HazeDensity);
             Mirror(dusk > 0.5f ? assets.Evening.Reflections : assets.Day.Reflections, SkyReflection * Mathf.Lerp(1, 0.12f, night));
+        }
+
+        /// <summary>Under water there is only haze behind things; the sky shader draws just that when the veil is more than whole.</summary>
+        private void Water()
+        {
+            Air(place.Haze, place.HazeDensity);
+            sky.SetVector(Veil, new Vector4(place.Haze.r, place.Haze.g, place.Haze.b, 2));
         }
 
         private void Shine(Color light, Vector3 from)

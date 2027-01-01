@@ -40,6 +40,7 @@ You need Unity Hub with **6000.7.1f1** and a Pokédex that is up to date and ope
 | E at a lift station | Ride the ski lift; Space jumps off into the paraglider |
 | E → Ride | On a flying Pokémon: Space takes off and climbs, Ctrl dives, X lands, W and S faster and slower, E gets off |
 | Under the paraglider | A, D turn; W faster, S slower; Ctrl descend, X land |
+| E in the middle of the lake | Dive to the Reef. There: Space up, Ctrl down, Shift faster; hold Space at the surface to come back up |
 | M | Sound on or off |
 | F3 | Frames a second, and what the graphics card and processor need |
 | F8 | Speed check (below); Esc stops it |
@@ -61,9 +62,10 @@ Both use the day's light: in the web game that is the light theme. The Editor co
 ## What is in this first piece
 
 The real land with your map edits, paths, water, trees, grass and habitats, from `/api/v1/game/world/sanctuary`; the trainer; all your
-Pokémon, 24 of them with their models (the nearest first) and the others as their cards; both kinds of battle, on the plaza and in three stadiums; what the habitats are
+Pokémon, 24 of them with their models (the nearest first) and the others as their cards; both kinds of battle, on the plaza, in three stadiums and in the Reef; what the habitats are
 furnished with (palms, boat, pier, ruins, campfire, glowing mushrooms, fireflies); wind, water, birds and footsteps; day, evening and night.
-Not yet: menus, the editor, flying, the Reef.
+Flying: the ski lift, the paraglider, the sky drop, a Pokémon's back. Under the lake: the Reef, where your Water types swim.
+Not yet: menus, the editor.
 
 ## How it is built
 
@@ -73,12 +75,12 @@ Not yet: menus, the editor, flying, the Reef.
 | `Scripts/Axes.cs` | The only place that turns the contract's right-handed metres into Unity's left-handed ones |
 | `Scripts/Server` | The contract's answers, and asking for them with the key |
 | `Scripts/Check` | The speed check |
-| `Scripts/World`, `Creatures`, `Player`, `Battle`, `UI` | Draw what the rules say. No rules here |
+| `Scripts/World`, `Reef`, `Creatures`, `Player`, `Battle`, `UI` | Draw what the rules say. No rules here |
 | `Shaders` | Ground, water, grass, trees and lettering on URP's own lighting |
 | `Nature` | Quaternius' plants, trees and rocks (CC0), with simpler shapes for far away. Made by `node scripts/unity-nature.mjs` |
 | `Editor` | The set-up on the first opening: makes `Assets/Generated` (not in the repository) from `public/assets/realism` |
 
-Only CC0 and our own files are in the project. The Pokémon and trainers come from your own Pokédex while it runs.
+Only CC0 and our own files are in the project, and for the Reef some code after Abyssal Garden (MIT: `Assets/ThirdPartyNotices.md`). The Pokémon and trainers come from your own Pokédex while it runs.
 
 A file added outside Unity needs an id: `node scripts/unity-metas.mjs` (the tests check).
 
@@ -93,6 +95,7 @@ A file added outside Unity needs an id: `node scripts/unity-metas.mjs` (the test
 | `Zoo` | `public/js/sanctuary/zoo.js` |
 | `SpeedCheck.cs` | `public/js/sanctuary/speedCheck.js`, `public/js/game/frameStats.js` |
 | `Skeletons.cs` | `public/js/creature/bones.js` |
+| `Reef.cs` | `public/js/reef/reefLayout.js` |
 | `HumanPose.cs` | `public/js/sanctuary/rig.js` |
 
 Positions are as in [the contract](../contracts/README.md): metres, y up, right-handed, in `double`. The Unity scene turns them round when it draws.

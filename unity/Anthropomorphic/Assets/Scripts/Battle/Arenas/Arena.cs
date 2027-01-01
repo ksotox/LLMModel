@@ -1,4 +1,5 @@
 using System;
+using Anthropomorphic.Game.Reef;
 using Anthropomorphic.Game.World;
 using Anthropomorphic.Rules.World;
 using UnityEngine;
@@ -17,6 +18,7 @@ namespace Anthropomorphic.Game.Battle.Arenas
         private readonly GameObject root;
         private readonly Material crowd;
         private readonly Action letGo;
+        private readonly ReefView reef;
         private float excited;
 
         /// <summary>Its light, or null in the Sanctuary, which has its own.</summary>
@@ -24,6 +26,8 @@ namespace Anthropomorphic.Game.Battle.Arenas
 
         /// <summary>What feet kick up.</summary>
         public Color Dust { get; private set; }
+
+        public bool UnderWater => reef != null;
 
         /// <summary>How loud its crowd is, 0 to 1.</summary>
         public readonly float Crowd;
@@ -81,6 +85,15 @@ namespace Anthropomorphic.Game.Battle.Arenas
             if (stadium.Halos.Count > 0) Air.Halos(assets, root.transform, stadium.Halos);
         }
 
+        /// <summary>The Reef's, on the sand under water. `eye`: the camera.</summary>
+        public Arena(Transform eye, GameAssets assets, Transform parent)
+        {
+            reef = new ReefView(new Rules.World.Reef(true), true, assets, parent, FarAway, eye);
+            Look = reef.Look;
+            Dust = Stadium.Light(0xcdefff, 0.5f);
+            letGo = reef.Close;
+        }
+
         private static Texture2D Texture(Picture picture)
         {
             var texture = new Texture2D(picture.Wide, picture.High, TextureFormat.RGBA32, true) { name = picture.Name, wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
@@ -99,6 +112,7 @@ namespace Anthropomorphic.Game.Battle.Arenas
         public void Update(float dt)
         {
             excited = Mathf.MoveTowards(excited, 0, dt * 0.35f);
+            reef?.Update(dt, null);
             if (crowd != null) crowd.SetFloat(Cheer, 0.25f + 0.75f * excited);
         }
 

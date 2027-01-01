@@ -14,6 +14,9 @@ namespace Anthropomorphic.Game.Player
         private float pitch = 0.32f, distance = 6.5f, boom = 1, lift, back, down;
         private bool snap = true, turned;
 
+        /// <summary>In the Reef you can look up from below too.</summary>
+        public bool UnderWater { get; set; }
+
         /// <summary>Radians; the camera stands this way from the trainer.</summary>
         public double Yaw { get; set; }
 
@@ -30,7 +33,7 @@ namespace Anthropomorphic.Game.Player
         {
             turned = look.sqrMagnitude > 1e-7f;
             Yaw += look.x;
-            pitch = Mathf.Clamp(pitch + look.y, -0.35f, 1.3f);
+            pitch = Mathf.Clamp(pitch + look.y, UnderWater ? -1.1f : -0.35f, 1.3f);
             distance = Mathf.Clamp(distance - wheel * 0.8f, 3, 14);
         }
 
@@ -72,6 +75,26 @@ namespace Anthropomorphic.Game.Player
             var eye = camera.transform;
             eye.position = snap ? at : Vector3.Lerp(eye.position, at, 1 - Mathf.Exp(-dt * 14));
             eye.LookAt(Axes.Point(x, y + 1.4, z));
+            snap = false;
+        }
+
+        /// <summary>Behind a swimmer in the Reef, never in the sand nor out of the water.</summary>
+        public void Swim(Dive dive, float dt)
+        {
+            var (x, y, z) = dive.Drawn;
+            var sea = dive.Reef.Rules;
+            float reach = distance * 0.92f;
+            double flat = Math.Cos(pitch) * reach;
+            double cx = x + Math.Sin(Yaw) * flat;
+            double cy = y + 0.6 + Math.Sin(pitch) * reach;
+            double cz = z + Math.Cos(Yaw) * flat;
+            float push = (float)(Math.Max(0, sea.HeightAt(cx, cz) + 0.6 - cy) + Math.Min(0, sea.Top - 0.3 - cy));
+            lift = Eased(lift, push, dt, Mathf.Abs(push) > Mathf.Abs(lift) ? 20 : 3);
+            cy = Math.Min(sea.Top - 0.2, Math.Max(sea.HeightAt(cx, cz) + 0.35, cy + lift));
+            var at = dive.Reef.Point(cx, cy, cz);
+            var eye = camera.transform;
+            eye.position = snap ? at : Vector3.Lerp(eye.position, at, 1 - Mathf.Exp(-dt * 12));
+            eye.LookAt(dive.Reef.Point(x, y + 0.4, z));
             snap = false;
         }
 

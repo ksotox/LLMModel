@@ -7,8 +7,8 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DistanceFog.hlsl"
 
-/// `through`: how much light comes through from behind (leaves and grass), in that colour.
-half4 Shade(float4 positionCS, float3 positionWS, half3 normalWS, half3 albedo, half smoothness, half occlusion, half3 through)
+/// `through`: how much light comes through from behind (leaves and grass), in that colour. `glow`: light it gives off.
+half4 Shade(float4 positionCS, float3 positionWS, half3 normalWS, half3 albedo, half smoothness, half occlusion, half3 through, half3 glow)
 {
     InputData input = (InputData)0;
     input.positionWS = positionWS;
@@ -26,6 +26,7 @@ half4 Shade(float4 positionCS, float3 positionWS, half3 normalWS, half3 albedo, 
     surface.alpha = 1;
     surface.smoothness = smoothness;
     surface.occlusion = occlusion;
+    surface.emission = glow;
     surface.normalTS = half3(0, 0, 1);
 
     half4 colour = UniversalFragmentPBR(input, surface, false, true, false, false, true, false, true);
@@ -40,6 +41,11 @@ half4 Shade(float4 positionCS, float3 positionWS, half3 normalWS, half3 albedo, 
     colour.rgb = ClampExposed(input.preExposureMultiplier * BlendDistanceFog(colour.rgb, positionCS));
     colour.a = 1;
     return colour;
+}
+
+half4 Shade(float4 positionCS, float3 positionWS, half3 normalWS, half3 albedo, half smoothness, half occlusion, half3 through)
+{
+    return Shade(positionCS, positionWS, normalWS, albedo, smoothness, occlusion, through, 0);
 }
 
 /// A normal map on a surface without tangents: its directions worked out from how the picture lies on the screen.

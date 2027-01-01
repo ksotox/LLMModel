@@ -48,6 +48,10 @@ namespace Anthropomorphic.Rules
         /// <summary>Metres under the surface a swimmer's feet are; null: a guess from its size (known once its model is).</summary>
         public double? Sink;
         internal (double x, double z)? Target;
+        internal double TargetY;
+
+        /// <summary>In the Reef: where it is in its gentle bobbing (radians).</summary>
+        public double Bob;
 
         public Creature(Home home, int id)
         {
@@ -163,6 +167,76 @@ namespace Anthropomorphic.Rules
             if (goal != null && !grounded) Go(c, dt, goal.Value, pace, land);
             else if (c.State == CreatureState.Follow) c.Facing += Maths.Turn(c.Facing, Math.Atan2(playerX - c.X, playerZ - c.Z)) * Math.Min(1, dt * 6);
             Rise(c, dt, goal != null, land);
+        }
+
+        /// <summary>
+        /// One step in the Reef, where everyone swims: it hangs in the water, drifts to places near its home, up and down too, or follows
+        /// the trainer.
+        /// </summary>
+        public static void Drift(Creature c, double dt, (double x, double y, double z) player, Rng rng, World.Reef reef)
+        {
+            double h = c.Plan.HeightM;
+            double pace = Math.Min(4, Math.Max(0.6, 0.3 * Math.Sqrt(9.81 * h)));
+            (double x, double y, double z)? goal = null;
+            if (c.State == CreatureState.Follow)
+            {
+                double d = Maths.Hypot(player.x - c.X, player.y - c.Y, player.z - c.Z) - c.Plan.Radius;
+                if (d > Keep)
+                {
+                    goal = (player.x, player.y + 0.3, player.z);
+                    pace = d > CatchUp ? Follow * 1.6 : Follow;
+                }
+            }
+            else
+            {
+                c.Timer -= dt;
+                if (c.State == CreatureState.Idle && c.Timer <= 0)
+                {
+                    double a = rng.Next() * Math.PI * 2;
+                    double d = 1 + rng.Next() * Roam;
+                    double x = c.HomeX + Math.Cos(a) * d;
+                    double z = c.HomeZ + Math.Sin(a) * d;
+                    c.Target = (x, z);
+                    c.TargetY = Math.Min(reef.Top - 1, reef.HeightAt(x, z) + 0.8 + rng.Next() * 4);
+                    c.State = CreatureState.Wander;
+                    c.Timer = 9;
+                }
+                else if (c.State == CreatureState.Wander)
+                {
+                    if (c.Target is { } to && Maths.Hypot(to.x - c.X, c.TargetY - c.Y, to.z - c.Z) >= 0.3 && c.Timer > 0) goal = (to.x, c.TargetY, to.z);
+                    else
+                    {
+                        c.State = CreatureState.Idle;
+                        c.Timer = 1.5 + rng.Next() * 4;
+                    }
+                }
+            }
+            c.Speed = 0;
+            if (goal is { } there) SwimTo(c, dt, there, pace, reef);
+            // Under the surface (a big one keeps lower) and over the seabed.
+            c.Y = Math.Max(reef.HeightAt(c.X, c.Z) + 0.5, Math.Min(reef.Top - 0.6 - h * 0.6, c.Y));
+            c.Bob = (c.Bob + dt * 1.6) % (Math.PI * 2);
+        }
+
+        private static void SwimTo(Creature c, double dt, (double x, double y, double z) goal, double pace, World.Reef reef)
+        {
+            double dx = goal.x - c.X;
+            double dy = goal.y - c.Y;
+            double dz = goal.z - c.Z;
+            double d = Maths.Hypot(dx, dy, dz);
+            if (d == 0) d = 1;
+            double step = Math.Min(d, pace * dt);
+            double x = c.X + dx / d * step;
+            double y = c.Y + dy / d * step;
+            double z = c.Z + dz / d * step;
+            if (reef.Blocked(x, y, z, 0.6))
+            {
+                if (c.State == CreatureState.Wander) { c.State = CreatureState.Idle; c.Timer = 1; }
+                return;
+            }
+            (c.X, c.Y, c.Z) = (x, y, z);
+            c.Speed = step / dt;
+            if (Maths.Hypot(dx, dz) > 0.05) c.Facing += Maths.Turn(c.Facing, Math.Atan2(dx, dz)) * Math.Min(1, dt * 6);
         }
 
         private static (double x, double z)? Wander(Creature c, double dt, Rng rng)

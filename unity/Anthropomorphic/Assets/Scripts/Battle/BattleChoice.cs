@@ -14,6 +14,7 @@ namespace Anthropomorphic.Game.Battle
             ("meadow", "Plaza", "The plaza in the middle of the Sanctuary."),
             ("night", "Night Stadium", "A packed stadium at night, under a ring of floodlights."),
             ("floating", "Floating Stadium", "A platform on a pillar over a deep pit. In real time, don't get pushed off."),
+            ("reef", "The Reef", "Under the sea: kelp forests, light shafts, a sunken ship and manta rays. Always clear water."),
             ("league", "League Stadium", "A stone coliseum. In real time the field closes in."),
         };
         public static readonly (string id, string name, string about)[] Weathers =
@@ -37,6 +38,9 @@ namespace Anthropomorphic.Game.Battle
         };
 
         public string Arena = "meadow", Sky = Weather.Clear, Style = "realtime", Level = "normal", Against = "computer";
+
+        /// <summary>The weather it is fought in: there is none under the sea.</summary>
+        public string Falls => Arena == "reef" ? Weather.Clear : Sky;
 
         public bool RealTime => Style == "realtime";
 

@@ -21,7 +21,7 @@ namespace Anthropomorphic.Game
     /// Runs the game: connects to the Pokédex, builds the Sanctuary, then each frame steps the rules 60 times a second and draws
     /// what they say. Everything else is a plain class this one puts together.
     /// </summary>
-    public sealed class SanctuaryGame : MonoBehaviour
+    public sealed partial class SanctuaryGame : MonoBehaviour
     {
         private const double StepSeconds = 1.0 / 60;
         private const int MostSteps = 3; // after a hitch: catch up this much and let the rest go
@@ -47,19 +47,6 @@ namespace Anthropomorphic.Game
         private Sounds sounds;
         private Daylight daylight;
         private Resident near;
-        private IBattleView battle;
-        private BattleStage stage;
-        private BattleSounds battleSounds;
-        private BattlePanel panel;
-        private BattleMenu menu;
-        private Numbers numbers;
-        private TrainerView rivalTrainer;
-        private (string id, Arena arena) field;
-        private WeatherView weather;
-        private (Resident yours, Resident theirs) fighters;
-        private bool told; // how the battle ended
-        private readonly BattleKeys battleKeys = new BattleKeys();
-        private BattleChoice choice;
         private SpeedFlight flight;
         private TimeOfDay before; // the speed check
         private string said;
@@ -127,6 +114,9 @@ namespace Anthropomorphic.Game
             props = null;
             field = default;
             rivalTrainer = null;
+            dive = null;
+            reef = null;
+            reefSounds = null;
             ready = false;
             hud.AskForServer(address, key, why);
         }
@@ -160,7 +150,7 @@ namespace Anthropomorphic.Game
             hud.Playing();
             ready = true;
             input.Playing = true;
-            Meanwhile(herd.Bring(AllModels, Trainer, () => battle == null && flight == null && walk.Mover.Moving < 6 && !walk.InTheAir));
+            Meanwhile(herd.Bring(AllModels, Trainer, () => battle == null && flight == null && dive == null && walk.Mover.Moving < 6 && !walk.InTheAir));
             Meanwhile(herd.BringPictures(Trainer));
             Meanwhile(BringRival(server, trainers.LastOrDefault(t => t != trainer) ?? trainer));
         }
@@ -209,7 +199,7 @@ namespace Anthropomorphic.Game
                 Say(Sounds.On ? "Sound on" : "Sound off", 2);
             }
             bool free = !hud.MenuOpen && battle == null && flight == null; // (as it was before this frame's keys: one press does one thing)
-            if (input.TimePressed && flight == null)
+            if (input.TimePressed && flight == null && dive == null)
             {
                 daylight.Next();
                 Say(daylight.Now.ToString(), 2);
@@ -218,14 +208,15 @@ namespace Anthropomorphic.Game
             if (hud.MenuOpen) Menu();
             else if (!input.Playing && (battle == null || choice.RealTime) && UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame == true) input.Playing = true;
 
-            if (free && input.CheckPressed && OnFoot()) StartCheck();
+            if (free && input.CheckPressed && dive != null) Say("The speed check flies over the Sanctuary: surface first (hold Space)", 4);
+            else if (free && input.CheckPressed && OnFoot()) StartCheck();
             if (input.EscapePressed && flight != null) EndCheck(false);
             if (battle == null && flight == null) orbit.Turn(input.Look, input.Wheel);
             if (free && input.Playing && flight == null)
             {
                 if (input.ActPressed) Act();
                 else if (input.DropPressed) SkyDrop();
-                else if (input.BattlePressed && OnFoot()) AskBattle(herd.NearestReady(walk.Mover.X, walk.Mover.Z));
+                else if (input.BattlePressed && OnFoot()) AskBattle(herd.NearestReady(Me.X, Me.Z));
                 else if (input.Number is { } n) Travel(n);
             }
             if (input.ComputerPressed && battle is RealtimeView live) live.ComputerPlaysBoth = !live.ComputerPlaysBoth;
@@ -239,6 +230,7 @@ namespace Anthropomorphic.Game
             if (battle?.Result is { } result && !told) Finished(result);
             else if (told && battle != null && !hud.MenuOpen) EndBattle(); // (Esc on what came of it)
             if (flight?.Done == true) EndCheck(true);
+            if (battle == null && dive?.Surfaced == true) GoUp();
             Tell();
         }
 
@@ -255,12 +247,13 @@ namespace Anthropomorphic.Game
             else if (walk.Mover.Mode == MoveMode.Lift) input.Jump();
             else if (walk.Mover.Mode == MoveMode.Paraglide && !walk.High) walk.LetGo();
             else if (near != null) OpenWheel(near);
+            else if (OverTheReef) Meanwhile(GoDown());
             else if (walk.Chair is { } up) walk.TakeLift(up);
         }
 
         private void SkyDrop()
         {
-            if (walk.Mover.Mode == MoveMode.Lift || walk.Mover.Mode == MoveMode.Skydive) return;
+            if (dive != null || walk.Mover.Mode == MoveMode.Lift || walk.Mover.Mode == MoveMode.Skydive) return;
             walk.SkyDrop();
             orbit.Snap(); // (no long swoop up)
             Say("Sky drop!  W glide forward · Ctrl head down · Space opens the wing", 6);
@@ -277,7 +270,7 @@ namespace Anthropomorphic.Game
         {
             if (!ready) return;
             herd.Late();
-            if (battle == null) walk.Sit();
+            if (battle == null && dive == null) walk.Sit();
         }
 
         /// <summary>The rules' steps this frame owes.</summary>
@@ -292,8 +285,9 @@ namespace Anthropomorphic.Game
                     if (!hud.MenuOpen || told) battle.Step(battleKeys, StepSeconds); // (a menu stops the battle; after it, its winner goes on)
                     battleKeys.Used();
                 }
+                else if (dive != null) dive.Step(input.Swim(orbit.Yaw), StepSeconds);
                 else walk.Step(flight != null ? new MoveInput() : input.Walk(orbit.Yaw), StepSeconds);
-                herd.Step(StepSeconds, walk.Mover.X, walk.Mover.Z);
+                herd.Step(StepSeconds, Me.X, Me.Z, Me.Y);
                 input.Used();
             }
         }
@@ -301,12 +295,15 @@ namespace Anthropomorphic.Game
         private void Draw(float dt)
         {
             double share = owed / StepSeconds;
-            bool elsewhere = field.arena?.Look != null && battle != null; // (in a stadium, far from the Sanctuary)
-            if (battle == null) walk.Draw(share, dt); // (in a battle the trainer stands behind their Pokémon)
+            bool elsewhere = battle != null ? field.arena.Look != null : dive != null; // (in a stadium or the Reef, far from the Sanctuary)
+            if (battle == null && dive != null) dive.Draw(share, dt);
+            else if (battle == null) walk.Draw(share, dt); // (in a battle the trainer stands behind their Pokémon)
             herd.Draw(share, dt, view.transform.position);
             if (battle != null) battle.Draw(share, hud.MenuOpen && !told ? 0 : dt);
             else if (flight != null) flight.Fly(dt);
+            else if (dive != null) orbit.Swim(dive, dt);
             else orbit.Follow(walk, dt);
+            if (battle == null) dive?.Reef.Update(dt, dive.Drawn);
 
             int count = 0;
             walkers[count++] = Walker(walk.View.Root.position, 0.45f);
@@ -318,14 +315,15 @@ namespace Anthropomorphic.Game
             Shader.SetGlobalVectorArray(Walkers, walkers);
             Shader.SetGlobalFloat(WalkerCount, count);
             if (!elsewhere) grass.Draw(view);
-            daylight.Update(dt, battle == null && flight == null ? walk.Drawn.y : 0);
+            daylight.Update(dt, battle == null && flight == null && dive == null ? walk.Drawn.y : 0);
             if (!elsewhere) props.Update(view.transform.position, daylight.Dark);
             weather?.Update(view.transform);
-            near = battle == null && flight == null && !walk.Carried ? herd.InReach(walk.Mover.X, walk.Mover.Z) : null;
-            names.Draw(herd.Residents, walk.View.Root.position, view, battle == null && flight == null);
+            near = battle == null && flight == null && !walk.Carried ? herd.InReach(Me.X, Me.Z, Me.Y) : null;
+            names.Draw(herd.Present, walk.View.Root.position, view, battle == null && flight == null);
             numbers.Draw(view, dt);
             sounds.Update(walk.Mover, daylight.Dark, elsewhere, dt);
             battleSounds.Update(battle != null ? field.arena.Crowd : 0, dt);
+            reefSounds?.Update(battle != null ? field.arena.UnderWater : dive != null, battle == null && dive != null ? dive.Mover.Moving : 0, battle == null && dive != null ? dive.Reef.Depth : 0.8f, dt);
         }
 
         private static Vector4 Walker(Vector3 at, float radius) => new Vector4(at.x, at.y, at.z, radius + 0.25f);
@@ -342,7 +340,7 @@ namespace Anthropomorphic.Game
             input.Playing = false; // (the mouse points now)
             bool follows = r.Creature.State == CreatureState.Follow;
             var what = new List<(string, Action)> { (follows ? "Stay" : "Follow me", () => herd.Follow(r)), ("Pet", () => herd.Pet(r)), ("Card", () => ShowCard(r)), ("Battle", () => AskBattle(r)) };
-            if (r.Carries) what.Add(("Ride", () => Ride(r)));
+            if (r.Carries && dive == null) what.Add(("Ride", () => Ride(r)));
             hud.Ask(r.Card.Name, what.ToArray());
         }
 
@@ -361,94 +359,13 @@ namespace Anthropomorphic.Game
         private void Travel(int which)
         {
             if (which >= land.World.Habitats.Length) return;
+            if (dive != null) GoUp();
             var habitat = land.World.Habitats[which];
             var (x, z) = land.World.Arrival(habitat);
             walk.Travel(x, z, Math.Atan2(x, z));
             orbit.Yaw = Math.Atan2(-x, -z);
             orbit.Snap();
             Say($"→ {habitat.Name}", 1.6f);
-        }
-
-        /// <summary>Against whom, where and how.</summary>
-        private void AskBattle(Resident yours, Resident last = null)
-        {
-            if (yours?.Model == null)
-            {
-                Say("Only a Pokémon whose 3D model is in can battle", 3);
-                return;
-            }
-            var others = herd.Ready.Where(r => r != yours).ToList();
-            if (others.Count == 0)
-            {
-                Say("A battle takes two Pokémon with a 3D model", 3);
-                return;
-            }
-            input.Playing = false;
-            int before = last == null ? -1 : others.IndexOf(last);
-            menu.Open(yours.Card.Name, others.ConvertAll(r => r.Card.Name), before < 0 ? (int?)null : before, choice, which =>
-                Meanwhile(StartBattle(yours, others[which ?? UnityEngine.Random.Range(0, others.Count)])));
-        }
-
-        private async Awaitable StartBattle(Resident yours, Resident theirs)
-        {
-            choice.Save();
-            input.Playing = false;
-            if (field.arena?.Look == null || field.id != choice.Arena) // (a stadium is kept until another place is chosen)
-            {
-                field.arena?.Close();
-                field = default;
-                if (Stadium.Exists(choice.Arena))
-                {
-                    hud.Loading("Opening the stadium…");
-                    await Awaitable.NextFrameAsync(destroyCancellationToken);
-                    await Awaitable.NextFrameAsync(destroyCancellationToken); // (so it is on the screen)
-                }
-                double radius = Rules.RealTime.ArenaRules.Of(choice.Arena).Radius;
-                var stadium = Stadium.Of(choice.Arena, (float)radius);
-                field = (choice.Arena, stadium == null ? new Arena(land, daylight.Dark) : new Arena(stadium, assets, transform));
-                hud.Playing();
-            }
-            told = false;
-            daylight.In(field.arena.Look, WeatherLook.Of(choice.Sky));
-            weather = new WeatherView(choice.Sky, assets, transform);
-            stage = new BattleStage(field.arena, assets, view, yours, theirs, Rules.RealTime.ArenaRules.Of(choice.Arena).Radius + 1.2, battleSounds, transform);
-            stage.Pop += numbers.Pop;
-            stage.Add(0, walk.View);
-            if (rivalTrainer != null) stage.Add(1, rivalTrainer);
-            fighters = (yours, theirs);
-            battle = choice.RealTime ? new RealtimeView(stage, yours, theirs, choice) : (IBattleView)new TurnView(stage, yours, theirs, choice);
-            input.Playing = choice.RealTime;
-        }
-
-        private void Finished(string result)
-        {
-            told = true;
-            input.Playing = false;
-            var (yours, theirs) = fighters;
-            menu.Ask(result,
-                ("Same battle again", () => { EndBattle(); Meanwhile(StartBattle(yours, theirs)); }),
-                ("Choose another battle", () => { EndBattle(); AskBattle(yours, theirs); }),
-                ("Back to the Sanctuary", EndBattle));
-        }
-
-        private void Pause()
-        {
-            input.Playing = false;
-            menu.Ask("The battle waits for you.", ("Go on", () => { }), ("Leave the battle", EndBattle));
-        }
-
-        private void EndBattle()
-        {
-            stage.Close();
-            stage = null;
-            battle = null;
-            weather.Close();
-            weather = null;
-            panel.Write(null);
-            daylight.In(null, WeatherLook.None);
-            rivalTrainer?.Root.gameObject.SetActive(false);
-            input.Playing = true;
-            orbit.Snap();
         }
 
         /// <summary>F8: the same flight as in the three.js game, with nothing written over it.</summary>
@@ -486,7 +403,7 @@ namespace Anthropomorphic.Game
         {
             saidFor -= Time.unscaledDeltaTime;
             panel.Write(told ? null : battle?.Board);
-            hud.Stamina(battle != null ? 100 : walk.Mover.Stamina);
+            hud.Stamina(battle != null ? 100 : Me.Stamina);
             hud.Hint(saidFor > 0 ? said
                 : hud.MenuOpen ? null
                 : battle != null && !choice.RealTime ? null
@@ -494,6 +411,8 @@ namespace Anthropomorphic.Game
                 : battle != null ? "WASD move · Space jump · Shift dodge · 1–4 moves · Esc pause"
                 : walk.Carried ? InTheAir()
                 : near != null ? $"E  {near.Card.Name}"
+                : dive != null ? InTheReef()
+                : OverTheReef ? "E  Dive to the Reef"
                 : walk.Chair is { } up ? $"E  Ride the lift {(up ? "up" : "down")}"
                 : $"WASD walk · Shift run · Space jump · 1–{Math.Min(8, land.World.Habitats.Length)} travel · G sky drop · T time of day{(herd.Ready.Skip(1).Any() ? " · B battle" : "")} · M sound · F3 speed · F8 speed check");
         }
