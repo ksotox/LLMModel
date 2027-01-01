@@ -3,7 +3,7 @@
 
 import { Worker } from 'node:worker_threads';
 
-/** kit: { roles, triangles } of the nature manifest (plain objects). Returns { world(map), edit({ map, edit | to }), lists(map), close() }. */
+/** kit: { roles, triangles } of the nature manifest (plain objects). Returns { world(map), edit({ map, edit | to, check? }), lists(map), close() }. */
 export function createMapWorker(kit, { idleMs = 5 * 60 * 1000 } = {}) {
   let worker = null;
   let idle = null;

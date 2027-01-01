@@ -17,10 +17,10 @@ const jobs = {
     const bytes = bytesOf(heights);
     return { world, bytes, sha256: crypto.createHash('sha256').update(bytes).digest('hex') };
   },
-  /** One edit of a map, or going to another (`to`: undo): { problem } or { map, piece, target, lists, changes }. */
-  edit({ map, edit, to }) {
+  /** One edit of a map, or going to another (`to`: undo): { problem } or { map, piece, target, lists, changes }. `check`: only whether it can be. */
+  edit({ map, edit, to, check }) {
     const { doc, problem, piece = null, target = null } = to ? { doc: to } : desk.edit(map, edit);
-    if (problem) return { problem };
+    if (problem || check) return { problem };
     const changes = desk.changes(map, doc);
     if (changes.ground) changes.ground.heights = bytesOf(changes.ground.heights);
     return { map: doc, piece, target, lists: desk.lists(doc), changes };

@@ -12,7 +12,7 @@ import { aiIntent, createRealtime, idle, moveSpecs, step } from '../public/js/ba
 import { measure, rigLayout, sortBones } from '../public/js/creature/bones.js';
 import { BATTLE_SIZES, battleBody, battleScale, bodyPlan, creaturePose, displayHeight, gaitRate, SANCTUARY_SIZES, sizedSpecies } from '../public/js/creature/body.js';
 import { createPlayer, createSwimmer, startSkyDrop, stepFlyer, stepPlayer, stepSwimmer } from '../public/js/sanctuary/player.js';
-import { emptyMap } from '../public/js/sanctuary/mapEdits.js';
+import { createHistory, emptyMap, groundHit, KIND_OF_ROLE, kindOf, pickAlongRay, placeable, sinkFor } from '../public/js/sanctuary/mapEdits.js';
 import { findRig, gait, trainerState } from '../public/js/sanctuary/rig.js';
 import { pickSeat } from '../public/js/sanctuary/seat.js';
 import { chairAt, liftLine, seatAt } from '../public/js/sanctuary/liftLine.js';
@@ -343,6 +343,35 @@ function speedCheck() {
   }];
 }
 
+/** What the map editor points at: pieces and hilly ground under rays from a camera; how deep each kind of piece stands. */
+function pointing() {
+  const r = createRng(77);
+  const hills = (x, z) => 2 * Math.sin(x / 9) + 1.5 * Math.cos(z / 7);
+  const spot = (model) => { const x = r() * 60 - 30; const z = r() * 60 - 30; return { model, x, y: hills(x, z), z, scale: 0.4 + r() * 2, turn: 0 }; };
+  const some = (n, model) => Array.from({ length: n }, () => spot(model));
+  const plan = { trees: some(40, 'Pine_1'), plants: some(40, 'Fern_1'), rocks: some(25, 'Rock_Medium_1'), stones: some(15, 'Pebble_Round_1') };
+  const all = Object.values(plan).flat();
+  const rays = Array.from({ length: 60 }, (_, i) => {
+    const o = { x: r() * 80 - 40, y: 6 + r() * 14, z: r() * 80 - 40 };
+    const at = all[Math.floor(r() * all.length)];
+    const d = i % 3 ? { x: at.x - o.x, y: at.y + 0.3 - o.y, z: at.z - o.z } : { x: r() - 0.5, y: -r() * 0.6, z: r() - 0.5 };
+    const hit = groundHit(o, d, hills, { max: 200 });
+    const picked = pickAlongRay(plan, o, d, { max: 200 });
+    return { o, d, ground: hit, piece: picked && { kind: picked.kind, index: plan[picked.kind].indexOf(picked.item) } };
+  });
+  const models = { tree: ['CommonTree_1', 'CommonTree_3_Autumn'], pine: ['Pine_2'], twisted: ['TwistedTree_1'], dead: ['DeadTree_2'], bush: ['Bush_Common', 'Bush_Common_Flowers'], fern: ['Fern_1'], plant: ['Plant_1_Big'], mushroom: ['Mushroom_Common'], rock: ['Rock_Medium_1'], stone: ['RockPath_Round_Wide', 'Pebble_Round_1'] };
+  if (Object.keys(models).some((role) => !KIND_OF_ROLE[role])) throw new Error('A role of the nature pack is gone');
+  const roles = placeable(models);
+  const sinks = [...roles.keys()].map((model) => { const kind = kindOf(model, roles); return { model, kind, scale: 1.5, sink: sinkFor(kind, model, 1.5) }; });
+  // Undo and redo: what is shown after each step, and whether it differs from the last save.
+  const history = createHistory('start');
+  const steps = ['a', 'b', 'undo', 'redo', 'undo', 'undo', 'undo', 'c', 'redo', 'save', 'undo', 'redo', 'd'].map((step) => {
+    if (step === 'undo') history.undo(); else if (step === 'redo') history.redo(); else if (step === 'save') history.markSaved(); else history.do(step);
+    return { step, current: history.current, canUndo: history.canUndo, canRedo: history.canRedo, dirty: history.dirty };
+  });
+  return [{ plan, rays, sinks, history: steps }];
+}
+
 /** Every recording: { 'name.json': data }. */
 export const record = () => copy({
   'rng.json': { about: 'createRng(seed): the first values. Unsigned 32-bit arithmetic.', recordings: rngRecording() },
@@ -356,6 +385,7 @@ export const record = () => copy({
   'zoo.json': { about: 'sanctuary/zoo.js: layoutHabitats() and stepCreature() at 60 steps a second on the land zoo() in scripts/golden.mjs describes; every 120 steps.', recordings: zoo() },
   'reef.json': { about: 'reef/reefLayout.js: reefHeight, reefLayout and stepSchool, and sanctuary/zoo.js stepDrifter, at 60 steps a second as reef() in scripts/golden.mjs does; every 120 steps.', recordings: reef() },
   'speed-check.json': { about: 'sanctuary/speedCheck.js checkAt(t), and game/frameStats.js frameStats(ms): the same flight and sums in both games.', recordings: speedCheck() },
+  'map-editing.json': { about: 'sanctuary/mapEdits.js: groundHit and pickAlongRay over the `hills` of pointing() in scripts/golden.mjs, sinkFor, and createHistory.', recordings: pointing() },
   'skeletons.json': { about: 'creature/bones.js: rigLayout(box, mode, measured) and what ties a point to its bones; sortBones(bones, { flies }).', recordings: skeletons() },
 });
 

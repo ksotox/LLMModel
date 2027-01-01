@@ -326,7 +326,7 @@ function devicesPanel(user) {
         load();
       } catch (err) { toast(err.message, 'error'); }
     },
-  }, field('Name of the program', name), user.is_owner ? h('label.checkbox', mayEdit, ' May edit the map and arenas') : null, h('button.btn', { type: 'submit' }, 'Make a key'));
+  }, field('Name of the program', name), user.is_owner ? h('label.check', mayEdit, ' May edit the map and arenas') : null, h('button.btn', { type: 'submit' }, 'Make a key'));
   load().catch((err) => clear(list, h('p.small.danger-text', err.message)));
   return h('section.panel.devices', h('h2', 'Connected programs'),
     h('p.muted', 'For developers: a key lets another program, such as a game you are building, read your Pokémon, the Sanctuary’s map and the arenas. It can’t see prices, notes or photos, and it can’t change anything, unless you let it edit the map.'),

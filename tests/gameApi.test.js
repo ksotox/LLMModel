@@ -207,6 +207,9 @@ describe('the game API and its contract', () => {
     fits('MapAnswer', no);
     assert.deepEqual(no, { problem: 'Outside the map' });
 
+    const pine = { kind: 'place', model: 'Pine_1', x: 30, z: -45, scale: 1, turn: 0 };
+    assert.deepEqual(await (await edit({ map: state.map, edit: pine, check: true })).json(), { problem: null }, 'asked only whether it can be');
+
     // A pond, then back again: the changes lead from one world to the other and back.
     const dug = await (await edit({ map: state.map, edit: { kind: 'water', id: 'new', x: 100, z: 30, radius: 8 } })).json();
     fits('MapAnswer', dug);

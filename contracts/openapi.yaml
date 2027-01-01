@@ -153,6 +153,7 @@ paths:
                 map: { $ref: '#/components/schemas/SanctuaryMap' }
                 edit: { $ref: '#/components/schemas/MapEdit' }
                 to: { $ref: '#/components/schemas/SanctuaryMap' }
+                check: { type: boolean, description: 'Only say whether it can be (quick: for showing it under the mouse)' }
       responses:
         '200': { description: 'Done, or the problem', content: { application/json: { schema: { $ref: '#/components/schemas/MapAnswer' } } } }
         '400': { $ref: '#/components/responses/Error' }

@@ -50,12 +50,13 @@ export function mapsApiRouter({ maps, saver, desk, nature, canEdit }) {
     const map = sent(req.body?.map);
     const to = req.body?.to ? sent(req.body.to) : null;
     if (!to && !req.body?.edit) throw error(400, 'Say what to change');
-    const answer = await desk.edit({ map, edit: req.body.edit, to });
+    const check = req.body.check === true;
+    const answer = await desk.edit({ map, edit: req.body.edit, to, check });
     let problem = answer.problem ?? null;
-    if (!problem) {
+    if (!problem && !check) {
       try { validSanctuaryMap(answer.map, nature.models); } catch (err) { if (err.status !== 400) throw err; problem = err.message; } // (too many pieces…)
     }
-    if (problem) return res.json({ problem });
+    if (problem || check) return res.json({ problem });
     const { ground } = answer.changes;
     return res.json({
       problem: null, map: answer.map, piece: answer.piece, target: answer.target, ...answer.lists,
