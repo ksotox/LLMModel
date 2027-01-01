@@ -29,19 +29,35 @@ You need Unity Hub with **6000.7.1f1** and a Pokédex that is up to date and ope
 |---|---|
 | W A S D, mouse | Walk, look round (click takes the mouse, Esc gives it back) |
 | Shift, Space | Run (in a battle: dodge), jump |
-| B | Battle with a Pokémon near you |
-| 1–4 or click | Attack |
+| E | What to do with the Pokémon beside you: follow me, pet, card, battle (mouse, WASD or 1–4; E or Esc closes) |
+| 1–8 | Travel to a habitat |
+| B | Battle, with the Pokémon nearest you |
+| 1–4 or click | In a battle: attack |
 | C | The computer plays both sides |
+| M | Sound on or off |
 | F3 | Frames a second, and what the graphics card and processor need |
+| F8 | Speed check (below); Esc stops it |
 
 If something is wrong: **Window → General → Console** shows it in red. **Anthropómorphic → Set up again** (the menu at the top) makes
 the project's own pictures and materials anew.
 
+## The speed check (F8), and the game as a program
+
+F8 flies the camera past the same seven places in this game and in the three.js one, for about a minute, with nothing written over the
+picture. It times every frame and saves a page with the numbers and a picture of each place, so the two can be laid side by side:
+
+- here: `Pictures\Anthropomorphic\speed-check-unity.html` (`…-unity-editor.html` when played in the Editor);
+- in the three.js Sanctuary: F8 too; the page `speed-check-web.html` is downloaded.
+
+The Editor costs speed, so measure the built game: **Anthropómorphic → Build the game and play it** (the menu at the top). It is made in
+`Builds/` inside the project and asks for the key once more. Use the same window size in both games.
+
 ## What is in this first piece
 
-The real land with your map edits, paths, water, trees, grass and habitats, from `/api/v1/game/world/sanctuary`; the trainer; 8 of your
-Pokémon with their models; one real-time battle. Not yet: the boat, real ruins and palms (simple stand-ins), sounds, menus, other
-weather, the editor, flying, the Reef.
+The real land with your map edits, paths, water, trees, grass and habitats, from `/api/v1/game/world/sanctuary`; the trainer; all your
+Pokémon, 24 of them with their models (the nearest first) and the others as their cards; one real-time battle; what the habitats are
+furnished with (palms, boat, pier, ruins, campfire, glowing mushrooms, fireflies); wind, water, birds and footsteps. Not yet: evening
+light, menus, the editor, flying, the Reef.
 
 ## How it is built
 
@@ -50,6 +66,7 @@ weather, the editor, flying, the Reef.
 | `Scripts/SanctuaryGame.cs` | Runs everything: loads, then 60 steps a second of the rules, drawn in between |
 | `Scripts/Axes.cs` | The only place that turns the contract's right-handed metres into Unity's left-handed ones |
 | `Scripts/Server` | The contract's answers, and asking for them with the key |
+| `Scripts/Check` | The speed check |
 | `Scripts/World`, `Creatures`, `Player`, `Battle`, `UI` | Draw what the rules say. No rules here |
 | `Shaders` | Ground, water, grass, trees and lettering on URP's own lighting |
 | `Nature` | Quaternius' plants, trees and rocks (CC0), with simpler shapes for far away. Made by `node scripts/unity-nature.mjs` |
@@ -68,6 +85,7 @@ A file added outside Unity needs an id: `node scripts/unity-metas.mjs` (the test
 | `Movement.MoverRules` (on foot, in the air, under water) | `public/js/sanctuary/player.js` |
 | `BodyPlan`, `BodyInBattle`, `CreaturePose` | `public/js/creature/body.js` |
 | `Zoo` | `public/js/sanctuary/zoo.js` |
+| `SpeedCheck.cs` | `public/js/sanctuary/speedCheck.js`, `public/js/game/frameStats.js` |
 | `Skeletons.cs` | `public/js/creature/bones.js` |
 | `HumanPose.cs` | `public/js/sanctuary/rig.js` |
 

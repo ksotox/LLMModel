@@ -1,0 +1,144 @@
+using System;
+
+namespace Anthropomorphic.Game.World
+{
+    /// <summary>
+    /// Makes the Sanctuary's sounds from numbers, so there are no sound files: wind, water, a fire, birdsong, footsteps. The same recipe as the
+    /// web game's meadow (public/js/ambience.js). Plain sums, no Unity: samples from -1 to 1.
+    /// </summary>
+    public static class SoundMaker
+    {
+        /// <summary>Soft noise that repeats without a seam, through a band around `hertz`. Two channels, in turns.</summary>
+        public static float[] Rushing(int rate, double seconds, double hertz, double width, int seed)
+        {
+            int n = (int)(rate * seconds);
+            int seam = rate / 2;
+            var sound = new float[n * 2];
+            for (int channel = 0; channel < 2; channel++)
+            {
+                var random = new Random(seed + channel);
+                var band = Band.Around(hertz, width, rate);
+                double brown = 0;
+                for (int i = -rate / 10; i < n + seam; i++)
+                {
+                    brown = (brown + 0.02 * (random.NextDouble() * 2 - 1)) / 1.02;
+                    double v = band.Next(brown * 3.5);
+                    if (i < 0) continue; // (the filter settles)
+                    if (i < n) sound[i * 2 + channel] = (float)v;
+                    else
+                    {
+                        // The end runs on into the start, one fading into the other.
+                        double k = (i - n) / (double)seam;
+                        int at = (i - n) * 2 + channel;
+                        sound[at] = (float)(sound[at] * Math.Sqrt(k) + v * Math.Sqrt(1 - k));
+                    }
+                }
+            }
+            return Loudest(sound, 0.8f);
+        }
+
+        /// <summary>A fire: a low rush, and crackles. Repeats without a seam; one channel.</summary>
+        public static float[] Fire(int rate, double seconds, int seed)
+        {
+            var both = Rushing(rate, seconds, 260, 0.6, seed);
+            int n = both.Length / 2;
+            var sound = new float[n];
+            for (int i = 0; i < n; i++) sound[i] = both[i * 2] * 0.35f;
+            var random = new Random(seed);
+            for (int k = (int)(seconds * 9); k > 0; k--)
+            {
+                int at = random.Next(n);
+                int length = (int)(rate * (0.002 + 0.012 * random.NextDouble() * random.NextDouble()));
+                double loud = 0.15 + 0.6 * Math.Pow(random.NextDouble(), 3);
+                for (int i = 0; i < length * 4; i++) sound[(at + i) % n] += (float)(loud * (random.NextDouble() * 2 - 1) * Math.Exp(-i / (double)length));
+            }
+            return Loudest(sound, 0.8f);
+        }
+
+        /// <summary>A bird's phrase: two to five quick notes that slide, each coming back once or twice from the woods.</summary>
+        public static float[] Bird(int rate, int seed)
+        {
+            var random = new Random(seed);
+            double Between(double a, double b) => a + (b - a) * random.NextDouble();
+            var sound = new float[(int)(rate * 2.2)];
+            double middle = Between(2200, 3600);
+            double start = 0.02;
+            for (int note = 2 + random.Next(4); note > 0; note--)
+            {
+                double from = middle * Between(0.8, 1.25);
+                double to = from * Between(0.7, 1.4);
+                double length = Between(0.06, 0.16);
+                double trill = random.NextDouble() < 0.3 ? Between(25, 45) : 0;
+                double phase = 0;
+                int n = (int)(length * rate);
+                for (int i = 0; i < n; i++)
+                {
+                    double t = i / (double)n;
+                    phase += from * Math.Pow(to / from, t) * (1 + 0.04 * Math.Sin(t * length * trill * Math.PI * 2)) / rate * Math.PI * 2;
+                    double v = (Math.Sin(phase) + 0.12 * Math.Sin(phase * 2)) * Math.Sin(Math.PI * Math.Pow(t, 0.6));
+                    int at = (int)(start * rate) + i;
+                    sound[at] += (float)v;
+                    Echo(sound, at + (int)(rate * 0.19), v * 0.16);
+                    Echo(sound, at + (int)(rate * 0.43), v * 0.07);
+                }
+                start += Between(0.08, 0.2);
+            }
+            return Loudest(sound, 0.8f);
+        }
+
+        private static void Echo(float[] sound, int at, double v)
+        {
+            if (at < sound.Length) sound[at] += (float)v;
+        }
+
+        /// <summary>A foot put down: on grass and earth a soft rustle; `wet`, a small splash.</summary>
+        public static float[] Step(int rate, bool wet, int seed)
+        {
+            var random = new Random(seed);
+            var sound = new float[(int)(rate * (wet ? 0.32 : 0.2))];
+            var low = Band.Around(wet ? 700 : 190, 0.8, rate);
+            var high = Band.Around(wet ? 2400 : 2900, 0.7, rate);
+            double longer = 0.85 + random.NextDouble() * 0.3;
+            for (int i = 0; i < sound.Length; i++)
+            {
+                double t = i / (double)rate / longer;
+                double noise = random.NextDouble() * 2 - 1;
+                double heel = Math.Exp(-t * (wet ? 22 : 55)) * Math.Min(1, t * 400);
+                double toe = Math.Exp(-Math.Pow((t - (wet ? 0.07 : 0.055)) / (wet ? 0.07 : 0.03), 2));
+                sound[i] = (float)((low.Next(noise) * 1.6 * heel + high.Next(noise) * (wet ? 0.9 : 0.5) * (heel * 0.4 + toe)) * Math.Min(1, (sound.Length - i) / (rate * 0.02)));
+            }
+            return Loudest(sound, 0.8f);
+        }
+
+        private static float[] Loudest(float[] sound, float peak)
+        {
+            float most = 1e-6f;
+            foreach (float v in sound) most = Math.Max(most, Math.Abs(v));
+            for (int i = 0; i < sound.Length; i++) sound[i] *= peak / most;
+            return sound;
+        }
+
+        /// <summary>Lets through what is near one pitch (the usual two-pole filter, as browsers do it).</summary>
+        private sealed class Band
+        {
+            private double b, a1, a2, x1, x2, y1, y2;
+
+            public static Band Around(double hertz, double q, int rate)
+            {
+                double w = Math.PI * 2 * hertz / rate;
+                double alpha = Math.Sin(w) / (2 * q);
+                return new Band { b = alpha / (1 + alpha), a1 = -2 * Math.Cos(w) / (1 + alpha), a2 = (1 - alpha) / (1 + alpha) };
+            }
+
+            public double Next(double x)
+            {
+                double y = b * (x - x2) - a1 * y1 - a2 * y2;
+                x2 = x1;
+                x1 = x;
+                y2 = y1;
+                y1 = y;
+                return y;
+            }
+        }
+    }
+}

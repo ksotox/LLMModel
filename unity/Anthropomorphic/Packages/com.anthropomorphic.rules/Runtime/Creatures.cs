@@ -61,11 +61,12 @@ namespace Anthropomorphic.Rules
         /// <summary>How far its body reaches from its centre, on the ground.</summary>
         public readonly double Radius;
 
-        public BodyPlan(Species species, DrawnSizes sizes, double unknownHeight = 0.8)
+        /// <param name="mode">How it gets about, when that is already settled (else from its build).</param>
+        public BodyPlan(Species species, DrawnSizes sizes, double unknownHeight = 0.8, Gait? mode = null)
         {
             HeightM = species != null && species.HeightM > 0 ? sizes.Height(species.HeightM) : unknownHeight;
             WeightKg = species != null && species.WeightKg > 0 ? species.WeightKg : 30 * Math.Pow(HeightM, 3);
-            Mode = GaitOf(species);
+            Mode = mode ?? GaitOf(species);
             Long = species?.Shape == "squiggle" || species?.Shape == "fish";
             // Legs: about half the height of a biped, a little more of a four-legged one.
             double leg = HeightM * (Mode == Gait.Quad ? 0.55 : 0.45);
@@ -79,7 +80,7 @@ namespace Anthropomorphic.Rules
                 case Gait.Hop: WalkSpeed = 0.35 * pace; RunSpeed = WalkSpeed * 2.4; break;
                 default: WalkSpeed = Math.Sqrt(G * leg * 0.25); RunSpeed = Math.Sqrt(G * leg * 2.5); break; // Froude 0.25 and 2.5
             }
-            Perches = Mode == Gait.Fly && species.Shape != "squiggle";
+            Perches = Mode == Gait.Fly && species?.Shape != "squiggle";
             HoverHeight = Mode == Gait.Hover ? Maths.Clamp(HeightM * 0.35, 0.15, 3) : 0;
             Cruise = Mode == Gait.Fly ? Maths.Clamp(1.6 + HeightM * 1.2, 2, 30) : 0;
             Radius = HeightM * (Long ? 0.32 : Mode == Gait.Quad ? 0.4 : Mode == Gait.Fly ? 0.45 : 0.3);

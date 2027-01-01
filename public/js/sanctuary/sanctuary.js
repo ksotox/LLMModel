@@ -19,7 +19,8 @@ import { createFrameMeter, createGpuTimer } from '../battle/frameMeter.js';
 import { gateway } from '../game/gateway.js';
 import { actionFor, GRASS_DENSITY, held, keyLabel, loadSettings, mouseTurn, VIEW_DISTANCE } from '../game/settings.js';
 import { lockMouse } from '../game/mouse.js';
-import { isPaused, isTesting, startPlaying } from '../game/session.js';
+import { frameStats } from '../game/frameStats.js';
+import { isPaused, isTesting, setTesting, startPlaying } from '../game/session.js';
 import { createSettingsMenu } from '../game/settingsMenu.js';
 import { createAmbience } from '../ambience.js';
 import { createForge } from './forge.js';
@@ -28,6 +29,7 @@ import { trainerState } from './rig.js';
 import { buildTrainer } from './trainer.js';
 import { createPlayer, PARA, startSkyDrop, stepFlyer, stepPlayer } from './player.js';
 import { pickSeat, strongestBone } from './seat.js';
+import { checkAt, checkReport, PARTS } from './speedCheck.js';
 import { createCreature, HABITATS, layoutHabitats, nearest, settleCreatures, stepCreature } from './zoo.js';
 import { LIFT } from './terrain.js';
 import { bodyPlan, sizedSpecies } from '../creature/body.js';
@@ -428,8 +430,9 @@ function start3d(root, cards, world3d) {
   };
   topBar.prepend(forge.button);
   forge.load().catch((err) => console.warn('Sanctuary map edits unavailable (the generated map shows):', err?.message ?? err)).finally(() => { fromReef = false; });
-  const paused = () => ui.isOpen() || !cardModal.hidden || menu.isOpen() || forge.active;
+  const paused = () => ui.isOpen() || !cardModal.hidden || menu.isOpen() || forge.active || check !== null;
   // (The Windows game pauses it, and keeps its loading screen up until the Pokémon in sight are here too.)
+  let check = null; // the speed check running (F8)
   let inSight = null; // (the nearest four when it's first asked)
   const nearestFour = () => [...creatures].sort((a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z)).slice(0, 4);
   const playing = startPlaying({
@@ -591,10 +594,60 @@ function start3d(root, cards, world3d) {
     if (atDive && !near && !paused()) { location.hash = '#/sanctuary/reef'; return; }
     if (near && !paused()) ui.openRadial(near);
   };
+  // F8: the speed check (speedCheck.js), the same flight as in the Unity game. It ends with a report to
+  // keep; Esc stops it. The resolution and the effects hold still meanwhile, so it measures one thing.
+  const startCheck = () => {
+    if (paused() || mount || ride) return;
+    check = { t: 0, parts: PARTS.map((p) => ({ ...p, ms: [], picture: null })) };
+    setTesting(true);
+    el.classList.add('checking');
+    toast('Speed check: about a minute · Esc stops it');
+  };
+  const endCheck = (finished) => {
+    const { parts } = check;
+    check = null;
+    setTesting(false);
+    el.classList.remove('checking');
+    snapCamera = true;
+    if (!finished) { toast('Speed check stopped'); return; }
+    const info = renderer.getContext().getExtension('WEBGL_debug_renderer_info');
+    const about = {
+      game: 'Anthropómorphic (three.js)',
+      screen: `${renderer.domElement.width} × ${renderer.domElement.height}`,
+      level: `graphics ${world.quality}, ${creatures.length} Pokémon`,
+      card: info ? renderer.getContext().getParameter(info.UNMASKED_RENDERER_WEBGL) : 'graphics card unknown',
+    };
+    const url = URL.createObjectURL(new Blob([checkReport(about, parts.map((p) => ({ ...p, stats: frameStats(p.ms) })))], { type: 'text/html' }));
+    h('a', { href: url, download: 'speed-check-web.html' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('Speed check done: speed-check-web.html is in your downloads');
+  };
+  /** Where the camera is for this frame of the check. */
+  const flyCheck = (frameMs) => {
+    const at = checkAt(check.t);
+    const part = check.parts[at.part];
+    if (at.measuring && check.measured) part.ms.push(frameMs); // (the first frame's time belongs to what came before)
+    check.measured = at.measuring;
+    check.at = at;
+    const up = (x, z) => Math.max(groundHeight(x, z), world.waterAt(x, z) ?? -Infinity);
+    camera.position.set(at.from[0], up(at.from[0], at.from[1]) + at.from[2], at.from[1]);
+    camera.lookAt(at.to[0], up(at.to[0], at.to[1]) + at.to[2], at.to[1]);
+  };
+  /** After the frame is drawn: a picture as a part ends (read at once: the browser clears it afterwards). */
+  const checkDrawn = (dt) => {
+    check.t += dt;
+    const next = checkAt(check.t);
+    if (next?.part === check.at.part) return;
+    check.parts[check.at.part].picture = renderer.domElement.toDataURL('image/jpeg', 0.9);
+    check.measured = false;
+    if (!next) endCheck(true);
+  };
   const onKey = (e) => {
     if (e.target?.closest?.('input, select, textarea')) return;
     if (forge.active) { if (e.type === 'keyup') keys.delete(e.code); return; } // (the editor has its own keys)
     if (e.type === 'keydown') {
+      if (e.code === 'F8' && !e.repeat) { e.preventDefault(); startCheck(); return; }
+      if (e.code === 'Escape' && check) { endCheck(false); return; }
       if (e.code === 'Escape') { ui.closeRadial(); cardModal.hidden = true; return; }
       if (paused()) return;
       const action = actionFor(e.code, settings.bindings);
@@ -955,6 +1008,7 @@ function start3d(root, cards, world3d) {
     if (snapCamera) { camera.position.copy(v); snapCamera = false; } // (a sky drop: no long swoop up)
     else camera.position.lerp(v, ease(dt, 14)); // the same glide at any frame rate
     camera.lookAt(P.x, P.y + 1.4 + rideTop, P.z);
+    if (check) flyCheck(frameMs);
 
     // The creatures, their models (the nearest few) and their nameplates.
     const W = el.clientWidth;
@@ -1078,6 +1132,7 @@ function start3d(root, cards, world3d) {
     renderer.info.reset(); // (counted over the whole frame: shadows, the passes and the picture)
     world.render();
     if (meter.timingGpu) gpuTimer.end();
+    if (check) checkDrawn(frameMs / 1000);
     cpuMs = performance.now() - cpuStart;
     playing.drawn();
   });
@@ -1086,6 +1141,7 @@ function start3d(root, cards, world3d) {
     if (!alive) return;
     alive = false;
     leave = null;
+    if (check) setTesting(false);
     playing.end();
     renderer.setAnimationLoop(null);
     clearTimeout(loadTimer);
@@ -1114,5 +1170,5 @@ function start3d(root, cards, world3d) {
   };
   window.addEventListener('hashchange', leave);
   // For the walkthrough test: where things are.
-  el.sanctuary = { forge: forge.test, openForge: () => forge.open(), get naturePlan() { return world.naturePlan; }, get natureShown() { return world.natureShown; }, player, creatures, plan, look, travel, camera, drawn: renderer.info.render, get trainerModel() { return trainer.hasModel; }, effects: world.effects, lift: { line: lift.line, stops: liftStops, start: startLift, get ride() { return ride; } }, riding: { start: startRide, end: endRide, get mount() { return mount; } } };
+  el.sanctuary = { forge: forge.test, openForge: () => forge.open(), get naturePlan() { return world.naturePlan; }, get natureShown() { return world.natureShown; }, player, creatures, plan, look, travel, camera, drawn: renderer.info.render, get trainerModel() { return trainer.hasModel; }, get check() { return check; }, effects: world.effects, lift: { line: lift.line, stops: liftStops, start: startLift, get ride() { return ride; } }, riding: { start: startRide, end: endRide, get mount() { return mount; } } };
 }

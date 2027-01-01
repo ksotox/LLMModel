@@ -180,6 +180,115 @@
     background-color: rgba(0, 0, 0, 0.65);
 }
 
+.names {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+}
+
+.plate {
+    position: absolute;
+    left: 0;
+    top: 0;
+    padding: 2px 10px;
+    border-radius: 9px;
+    font-size: 16px;
+    color: rgb(255, 255, 255);
+    background-color: rgba(12, 16, 28, 0.55);
+}
+
+.plate.following {
+    color: rgb(40, 28, 4);
+    background-color: rgba(255, 204, 92, 0.9);
+}
+
+.wheel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.ring {
+    width: 420px;
+    height: 340px;
+    align-items: center;
+    justify-content: center;
+}
+
+.who {
+    padding: 8px 18px;
+    border-radius: 18px;
+    font-size: 21px;
+    -unity-font-style: bold;
+    background-color: rgba(12, 16, 28, 0.72);
+}
+
+.choice {
+    position: absolute;
+    width: 150px;
+    height: 64px;
+    margin: 0;
+    border-width: 0;
+    border-radius: 32px;
+    font-size: 19px;
+    color: rgb(248, 244, 232);
+    background-color: rgba(28, 34, 54, 0.92);
+    transition-duration: 0.1s;
+}
+
+.choice:hover {
+    color: rgb(24, 20, 10);
+    background-color: rgb(255, 204, 92);
+    scale: 1.06 1.06;
+}
+
+.choice-0 {
+    left: 135px;
+    top: 10px;
+}
+
+.choice-1 {
+    right: 0;
+    top: 138px;
+}
+
+.choice-2 {
+    left: 135px;
+    bottom: 10px;
+}
+
+.choice-3 {
+    left: 0;
+    top: 138px;
+}
+
+.about {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(8, 10, 18, 0.5);
+}
+
+.about-card {
+    width: 460px;
+    align-items: stretch;
+}
+
+.picture {
+    height: 530px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
 .hidden {
     display: none;
 }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Anthropómorphic game API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     What a game client that isn't this app's own web page needs from the Pokédex server: your Pokémon,
     their battle data, the Sanctuary's world, the battle arenas and the app's own assets. Read-only.
@@ -47,7 +47,9 @@ paths:
     get:
       operationId: getCardPicture
       summary: The card's official picture, when the server has it
-      parameters: [{ $ref: '#/components/parameters/CardId' }]
+      parameters:
+        - { $ref: '#/components/parameters/CardId' }
+        - { name: pictures, in: query, schema: { type: string, enum: [png] }, description: 'png: a WebP picture is turned into PNG (since 1.2.0)' }
       responses:
         '200': { description: The picture, content: { image/*: { schema: { type: string, contentMediaType: image/* } } } }
         '401': { $ref: '#/components/responses/Error' }

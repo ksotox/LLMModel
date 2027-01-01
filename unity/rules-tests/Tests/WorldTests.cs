@@ -32,6 +32,29 @@ public class WorldTests
         }
     }
 
+    [Fact]
+    public void The_nearest_creature_is_measured_to_its_body()
+    {
+        Creature At(double x, double metres) => new Creature(new Home { X = x, Plan = new BodyPlan(new Species { HeightM = metres }, DrawnSizes.Sanctuary) }, 0);
+        var big = At(5, 14.5);
+        var small = At(-3, 0.4);
+        Assert.Same(small, Zoo.Nearest(new[] { big, small }, 0, 0));
+        Assert.Same(big, Zoo.Nearest(new[] { small, big }, 2, 0));
+        Assert.Null(Zoo.Nearest(new[] { big, small }, 0, 40));
+    }
+
+    [Fact]
+    public void Another_form_keeps_its_home()
+    {
+        var fish = new Creature(new Home { Plan = new BodyPlan(new Species { HeightM = 1, Shape = "fish" }, DrawnSizes.Sanctuary) }, 0);
+        fish.Become(new Species { HeightM = 20, Shape = "quadruped" });
+        Assert.Equal(Gait.Swim, fish.Plan.Mode);
+        Assert.True(fish.Plan.HeightM > 4);
+        var dog = new Creature(new Home { Plan = new BodyPlan(new Species { HeightM = 1, Shape = "quadruped" }, DrawnSizes.Sanctuary) }, 0);
+        dog.Become(new Species { HeightM = 2, Shape = "fish" });
+        Assert.Equal(Gait.Walk, dog.Plan.Mode);
+    }
+
     /// <summary>The land of zoo() in scripts/golden.mjs.</summary>
     private sealed class RoundLake : ICreatureLand
     {

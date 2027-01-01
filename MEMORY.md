@@ -67,8 +67,8 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
   left in `.previous` goes to `<app>.rescued-data-*`.
 - Cross-site mutating `/api` requests are refused (Origin/Sec-Fetch-Site check, `server/app.js`).
 
-## Current state (2026-12-31)
-- `main` has PRs #1–#65, #67–#74. **Plan: `docs/ROADMAP.md`** (next: G5 Unity check). Why: `docs/adr/`.
+## Current state (2027-01-01)
+- `main` has PRs #1–#65, #67–#75. **Plan: `docs/ROADMAP.md`** (next: G6; F8: speed check). Why: `docs/adr/`.
 - **The 3D game moves to Unity 6.7** (`unity/README.md`, ADR 0007): C# rules follow the JS; `scripts/unity-metas.mjs`.
 - **Every update to the owner: % done (step, overall) and time left** (yours, theirs).
 - **Anthropómorphic**, the Windows game (`docs/WINDOWS_GAME.md`): `apps/windows` shows `/game.html` (`game/shell.js`). A new
@@ -110,6 +110,6 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 - No password reset (delete `users`/`sessions` rows).
 
 ## Conventions
-- Plain, friendly UI text. Small pure helpers; comments say *why*.
+- Plain, friendly UI text. Small pure helpers; comments: why.
 - Tests with every change; e2e and screenshots when the UI changes.
 - After a change: this file, `docs/HISTORY.md`, and `docs/SOURCES.md` if a source changed.

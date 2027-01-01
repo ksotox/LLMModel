@@ -1426,3 +1426,18 @@ check the real services with `npm run check:live`.
 - Third opening: **it runs** (the owner's screenshot, 2027-01-01). What it showed, measured in the picture: everything in shade nearly black, and the ruins
   brown-black. Unity's ACES curve is harsher than three.js's, so the look uses Neutral with a little more sky light; ruins get pale stone made from the
   cliff picture; wood is lighter; signs' names are bold and fill the board. Set-up version 2: projects make these again by themselves.
+
+## Phase 86: the speed check, and the habitats' furniture in Unity (G5, start of G6)
+- **F8 in both games** flies the same 58 seconds past seven places and saves a page: frames a second, 1% low, slowest frame, a picture of each place. The
+  path, the sums and the page are rules (`sanctuary/speedCheck.js`, `game/frameStats.js`; `SpeedCheck.cs`) with a recording, so both measure alike.
+  PresentMon isn't needed: one key instead of a tool to install.
+- A menu entry builds the Unity game and starts it: the Editor slows a game down. 24 unused materials keep the Pokémon models' shaders in the built game.
+- **Real furniture** instead of stand-ins: palms, rowing boat, pier, ruined pillars and walls, stone ring, logs, campfire with flames and its own flickering
+  light, glowing mushrooms, fireflies, plank signs, the plaza's ring of stones, pollen in the air. Built from blocks, lathe shapes and bent sheets
+  (`ShapeBuilder`, `Furniture`), with the same random draws as the web game, so the same pillars stand.
+- Checked without Unity: the shape code ran against a small copy of Unity's vector classes; every triangle faces outwards, and the shapes were drawn in a
+  browser. Not seen yet: how they, the fire and the fireflies look in Unity. Set-up version 3.
+- **All your Pokémon live there**: as their card at first, then the nearest 24 get their 3D model, 6 before you start and the rest while you play (not while you
+  run or jump). Names within 14 m. E opens a wheel (follow me, pet, card, battle); 1–8 travel to a habitat, as in the web game.
+- **Sounds without sound files** (`SoundMaker`): wind, lake, campfire, birdsong from the trees round you, footsteps on grass and in water. M: on or off.
+- Contract 1.2.0: a card's picture with `?pictures=png`, as Unity can't read WebP.

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Anthropomorphic.Game.Server;
+using Anthropomorphic.Game.World;
 using Anthropomorphic.Rules;
 using Anthropomorphic.Rules.World;
 using UnityEngine;
@@ -12,62 +13,170 @@ namespace Anthropomorphic.Game.Creatures
     public sealed class Resident
     {
         public RosterCard Card;
-        public BattleCard Battle;
         public Creature Creature;
+
+        /// <summary>These three are null until its 3D model is in. Until then, and when it has none, it stands as its card.</summary>
+        public BattleCard Battle;
         public Model Model;
         public CreatureAnimator Animator;
+        public Texture2D Picture;
 
         /// <summary>In a battle: the battle moves it, not the Sanctuary.</summary>
         public bool Away;
         internal (double x, double y, double z, double facing) Before;
+        internal GameObject Stand;
+        internal bool Asked, PictureAsked;
+        internal float Hop, Happy;
+
+        public float Height => Model?.Height ?? Herd.CardHeight;
+
+        /// <summary>Where it is drawn.</summary>
+        public Vector3 At => (Model != null ? Model.Stand : Stand).transform.position;
     }
 
     /// <summary>Your Pokémon living around the Sanctuary.</summary>
     public sealed class Herd
     {
+        /// <summary>3D models at once, as in the web game; the others stand as their cards.</summary>
+        private const int MostModels = 24;
+        public const float CardHeight = 1.12f;
+        private const float AnimatedWithin = 45;
+        private static readonly int Picture = Shader.PropertyToID("_BaseMap");
         private readonly Land land;
+        private readonly GameServer server;
+        private readonly GameAssets assets;
+        private readonly Transform parent;
         private readonly Rng rng = Rng.Unseeded();
+        private readonly ParticleSystem hearts;
+        private int models;
 
         public readonly List<Resident> Residents = new List<Resident>();
 
-        public Herd(Land land) => this.land = land;
+        /// <summary>Those with their 3D model in: these can battle.</summary>
+        public IEnumerable<Resident> Ready => Residents.Where(r => r.Model != null);
 
-        /// <summary>
-        /// Brings in up to `most` different Pokémon that have a 3D model, from as many habitats as it can. `progress`: how many are in.
-        /// </summary>
-        public async Awaitable Load(GameServer server, IReadOnlyList<RosterCard> roster, int most, Transform parent, Action<int> progress)
+        /// <summary>Everyone at home at once, as cards; Bring fetches the models.</summary>
+        public Herd(Land land, GameServer server, IReadOnlyList<RosterCard> roster, GameAssets assets, Transform parent)
         {
-            var chosen = new List<(RosterCard card, BattleCard battle)>();
-            foreach (var card in ByTurns(roster))
-            {
-                if (chosen.Count == most) break;
-                if (card.Species == null) continue;
-                var battle = await server.Get<BattleCard>(card.Battle);
-                if (battle.Models.Best != null) chosen.Add((card, battle));
-            }
-            var homes = Zoo.Homes(chosen.Select(c => (c.card.Name, c.card.Types, c.card.Species)).ToList(), land.World.Habitats,
+            this.land = land;
+            this.server = server;
+            this.assets = assets;
+            this.parent = new GameObject("Pokémon").transform;
+            this.parent.SetParent(parent, false);
+            hearts = Air.Hearts(assets, this.parent);
+            var mesh = CardShape();
+            var homes = Zoo.Homes(roster.Select(c => (c.Name, c.Types, c.Species)).ToList(), land.World.Habitats,
                 (x, z) => land.WaterAt(x, z) != null || land.Solid(x, z, 0.9), (x, z) => land.WaterAt(x, z) != null);
             foreach (var home in homes)
             {
-                var (card, battle) = chosen[home.Index];
-                Model model = null;
-                try { model = await Model.Load(server, battle.Models.Best.Url, (float)home.Plan.HeightM, home.Plan.Long, parent); }
-                catch (ServerException e) { Debug.LogWarning($"{card.Name} stays away: {e.Message}"); }
-                if (model == null) continue;
-                model.Stand.name = card.Name;
-                var creature = new Creature(home, card.Id) { Y = land.HeightAt(home.X, home.Z) };
-                if (home.Plan.Mode == Gait.Swim) creature.Sink = model.Height * 0.65; // a swimmer shows its back and head above the water
-                Residents.Add(new Resident { Card = card, Battle = battle, Creature = creature, Model = model, Animator = new CreatureAnimator(model, home.Plan) });
-                progress(Residents.Count);
+                var card = roster[home.Index];
+                var stand = new GameObject(card.Name);
+                stand.transform.SetParent(this.parent, false);
+                stand.AddComponent<MeshFilter>().sharedMesh = mesh;
+                stand.AddComponent<MeshRenderer>().sharedMaterial = assets.Card;
+                var creature = new Creature(home, Residents.Count) { Y = land.HeightAt(home.X, home.Z), Facing = rng.Next() * Math.PI * 2 };
+                Residents.Add(new Resident { Card = card, Creature = creature, Stand = stand });
             }
             Step(0.001, 1e6, 1e6);
-            Draw(1, 0);
+            Draw(1, 0, Vector3.zero);
         }
 
-        /// <summary>One card of each Pokémon, taking the habitats in turn.</summary>
-        private static IEnumerable<RosterCard> ByTurns(IEnumerable<RosterCard> roster) =>
-            roster.GroupBy(c => c.Name.ToLowerInvariant()).Select(g => g.First())
-                .GroupBy(c => c.Habitat).SelectMany(g => g.Select((card, turn) => (card, turn))).OrderBy(p => p.turn).Select(p => p.card);
+        /// <summary>A card standing upright, seen from -z.</summary>
+        private static Mesh CardShape()
+        {
+            const float side = 0.36f, low = CardHeight - 1;
+            var mesh = new Mesh
+            {
+                name = "Card",
+                vertices = new[] { new Vector3(-side, low, 0), new Vector3(-side, CardHeight, 0), new Vector3(side, CardHeight, 0), new Vector3(side, low, 0) },
+                normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back },
+                uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right },
+                triangles = new[] { 0, 1, 2, 0, 2, 3 },
+            };
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>
+        /// Brings in the models one at a time, the nearest first, until there are `enough` (or all there is room for). `from`: where the trainer
+        /// is. `calm`: whether now is a good moment; reading a model can cost a frame.
+        /// </summary>
+        public async Awaitable Bring(int enough, Func<(double x, double z)> from, Func<bool> calm = null, Action<int> progress = null)
+        {
+            while (models < Math.Min(enough, MostModels))
+            {
+                while (calm != null && !calm())
+                {
+                    await Awaitable.WaitForSecondsAsync(0.25f);
+                    if (parent == null) return;
+                }
+                var next = NearestTo(from(), r => !r.Asked);
+                if (next == null) return;
+                next.Asked = true;
+                try { await Fetch(next); }
+                catch (ServerException e) { Debug.LogWarning($"{next.Card.Name} stays a card: {e.Message}"); }
+                if (parent == null) return;
+                progress?.Invoke(models);
+                await Awaitable.NextFrameAsync();
+                if (parent == null) return;
+            }
+        }
+
+        /// <summary>The pictures of those who stand as their card, the nearest first.</summary>
+        public async Awaitable BringPictures(Func<(double x, double z)> from)
+        {
+            while (NearestTo(from(), r => r.Model == null && !r.PictureAsked) is { } next)
+            {
+                await GetPicture(next);
+                if (parent == null) return;
+                await Awaitable.WaitForSecondsAsync(0.05f);
+                if (parent == null) return;
+            }
+        }
+
+        public async Awaitable GetPicture(Resident r)
+        {
+            if (r.PictureAsked) return;
+            r.PictureAsked = true;
+            if (string.IsNullOrEmpty(r.Card.Picture)) return;
+            byte[] file;
+            try { file = await server.GetBytes(r.Card.Picture + "?pictures=png"); }
+            catch (ServerException) { return; } // (it keeps its plain card)
+            if (parent == null) return;
+            var picture = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = r.Card.Name, anisoLevel = 8, wrapMode = TextureWrapMode.Clamp };
+            if (!picture.LoadImage(file, true)) return;
+            r.Picture = picture;
+            if (r.Stand != null) r.Stand.GetComponent<MeshRenderer>().material.SetTexture(Picture, picture);
+        }
+
+        private async Awaitable Fetch(Resident r)
+        {
+            var battle = await server.Get<BattleCard>(r.Card.Battle);
+            var form = battle.Models.Best;
+            if (form == null || parent == null) return;
+            var creature = r.Creature;
+            var species = form.Species ?? battle.Species;
+            if (species != null && species.HeightM != r.Card.Species?.HeightM) creature.Become(species);
+            var model = await Model.Load(server, form.Url, (float)creature.Plan.HeightM, creature.Plan.Long, parent);
+            if (model == null) return;
+            if (parent == null)
+            {
+                UnityEngine.Object.Destroy(model.Stand);
+                return;
+            }
+            model.Stand.name = r.Card.Name;
+            model.Stand.transform.SetPositionAndRotation(r.Stand.transform.position, Axes.Facing(creature.Facing));
+            if (creature.Plan.Mode == Gait.Swim) creature.Sink = model.Height * 0.65; // a swimmer shows its back and head above the water
+            r.Battle = battle;
+            r.Animator = new CreatureAnimator(model, creature.Plan);
+            r.Model = model;
+            UnityEngine.Object.Destroy(r.Stand);
+            r.Stand = null;
+            models++;
+        }
+
+        private Resident NearestTo((double x, double z) at, Func<Resident, bool> which) =>
+            Residents.Where(which).OrderBy(r => Maths.Hypot(r.Creature.X - at.x, r.Creature.Z - at.z) - r.Creature.Plan.HeightM * 2).FirstOrDefault();
 
         public void Step(double dt, double playerX, double playerZ)
         {
@@ -76,22 +185,52 @@ namespace Anthropomorphic.Game.Creatures
                 var c = r.Creature;
                 r.Before = (c.X, c.Y, c.Z, c.Facing);
                 if (!r.Away) Zoo.Step(c, dt, playerX, playerZ, rng, land);
+                r.Hop = c.Speed > 0.1 ? (r.Hop + (float)(dt * (5 + c.Speed))) % Mathf.PI : 0;
             }
         }
 
-        public void Draw(double share, float dt)
+        /// <summary>`eye`: where the camera is. Cards turn to it, and those far from it stand still.</summary>
+        public void Draw(double share, float dt, Vector3 eye)
         {
             foreach (var r in Residents)
             {
                 if (r.Away) continue;
                 var c = r.Creature;
-                r.Model.Stand.transform.SetPositionAndRotation(
-                    Axes.Point(Maths.Lerp(r.Before.x, c.X, share), Maths.Lerp(r.Before.y, c.Y, share), Maths.Lerp(r.Before.z, c.Z, share)),
-                    Quaternion.Slerp(Axes.Facing(r.Before.facing), Axes.Facing(c.Facing), (float)share));
-                if (dt > 0) r.Animator.Update(dt, c.Speed, c.Air || c.Plan.Mode == Gait.Hover);
+                var at = Axes.Point(Maths.Lerp(r.Before.x, c.X, share), Maths.Lerp(r.Before.y, c.Y, share), Maths.Lerp(r.Before.z, c.Z, share));
+                r.Happy = Mathf.Max(0, r.Happy - dt);
+                if (r.Happy > 0) at.y += Mathf.Abs(Mathf.Sin(r.Happy * 10)) * Mathf.Min(0.35f, 0.1f + (float)c.Plan.HeightM * 0.2f);
+                if (r.Model == null)
+                {
+                    at.y += Mathf.Sin(r.Hop) * 0.22f;
+                    // (Seen from its front the card's picture reads the right way round.)
+                    r.Stand.transform.SetPositionAndRotation(at, Quaternion.LookRotation(new Vector3(at.x - eye.x, 0, at.z - eye.z + 1e-4f)));
+                    continue;
+                }
+                r.Model.Stand.transform.SetPositionAndRotation(at, Quaternion.Slerp(Axes.Facing(r.Before.facing), Axes.Facing(c.Facing), (float)share));
+                if (dt > 0 && (at - eye).sqrMagnitude < AnimatedWithin * AnimatedWithin + r.Height * r.Height * 100) r.Animator.Update(dt, c.Speed, c.Air || c.Plan.Mode == Gait.Hover);
             }
         }
 
-        public Resident Nearest(double x, double z) => Residents.OrderBy(r => Maths.Hypot(r.Creature.X - x, r.Creature.Z - z)).FirstOrDefault();
+        /// <summary>The one close enough to touch, or null.</summary>
+        public Resident InReach(double x, double z)
+        {
+            var nearest = Zoo.Nearest(Residents.Select(r => r.Creature), x, z);
+            return nearest == null ? null : Residents.Find(r => r.Creature == nearest);
+        }
+
+        public Resident NearestReady(double x, double z) => NearestTo((x, z), r => r.Model != null);
+
+        /// <summary>It likes that: hearts and a happy hop.</summary>
+        public void Pet(Resident r)
+        {
+            r.Happy = 0.6f;
+            Air.Beat(hearts, r.At + Vector3.up * (r.Height + 0.15f), Mathf.Min(0.6f, 0.15f + (float)r.Creature.Plan.Radius * 0.5f));
+        }
+
+        public void Follow(Resident r)
+        {
+            r.Creature.State = r.Creature.State == CreatureState.Follow ? CreatureState.Idle : CreatureState.Follow;
+            r.Creature.Timer = 1;
+        }
     }
 }

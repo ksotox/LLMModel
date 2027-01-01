@@ -14,6 +14,8 @@ import { BATTLE_SIZES, battleBody, battleScale, bodyPlan, creaturePose, displayH
 import { createPlayer, createSwimmer, startSkyDrop, stepFlyer, stepPlayer, stepSwimmer } from '../public/js/sanctuary/player.js';
 import { emptyMap } from '../public/js/sanctuary/mapEdits.js';
 import { findRig, gait, trainerState } from '../public/js/sanctuary/rig.js';
+import { frameStats } from '../public/js/game/frameStats.js';
+import { checkAt, LENGTH, PARTS } from '../public/js/sanctuary/speedCheck.js';
 import { sanctuaryWaters, sanctuaryWorld, waterLevelAt } from '../public/js/sanctuary/worldPlan.js';
 import { meshHeight } from '../public/js/sanctuary/terrain.js';
 import { createCreature, HABITATS, layoutHabitats, stepCreature } from '../public/js/sanctuary/zoo.js';
@@ -267,6 +269,17 @@ function trainer() {
   return [{ rigs: names.map((bones) => ({ bones, rig: findRig(bones) })), states, poses }];
 }
 
+/** The speed check's flight, and what lists of frame times say. */
+function speedCheck() {
+  const r = createRng(57);
+  const lists = [1, 7, 260, 1000].map((n) => Array.from({ length: n }, () => 3 + r() * 5 + (r() < 0.02 ? 30 * r() : 0)));
+  return [{
+    parts: PARTS, length: LENGTH,
+    moments: Array.from({ length: 120 }, (_, i) => { const t = i * 0.507 + 0.01; return { t, at: checkAt(t) }; }),
+    stats: lists.map((ms) => ({ ms, stats: frameStats(ms) })),
+  }];
+}
+
 /** Every recording: { 'name.json': data }. */
 export const record = () => copy({
   'rng.json': { about: 'createRng(seed): the first values. Unsigned 32-bit arithmetic.', recordings: rngRecording() },
@@ -277,6 +290,7 @@ export const record = () => copy({
   'poses.json': { about: 'creature/body.js creaturePose({ mode }, at.phase, at): the angles of a creature\'s limbs at a moment.', recordings: poses() },
   'trainer.json': { about: 'sanctuary/rig.js: trainerState(player, the state before), gait(state, phase, speed, t) and findRig(bone names).', recordings: trainer() },
   'zoo.json': { about: 'sanctuary/zoo.js: layoutHabitats() and stepCreature() at 60 steps a second on the land zoo() in scripts/golden.mjs describes; every 120 steps.', recordings: zoo() },
+  'speed-check.json': { about: 'sanctuary/speedCheck.js checkAt(t), and game/frameStats.js frameStats(ms): the same flight and sums in both games.', recordings: speedCheck() },
   'skeletons.json': { about: 'creature/bones.js: rigLayout(box, mode, measured) and what ties a point to its bones; sortBones(bones, { flies }).', recordings: skeletons() },
 });
 
