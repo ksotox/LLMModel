@@ -1275,18 +1275,18 @@ try {
   assert.equal((await asProgram('/api/v1/game/roster')).status, 401, 'its key stopped working');
 
   step('connecting a game: it asks, the same code shows in the browser, and its key is given once');
-  const ask = async (p, body) => (await fetch(`${base}/api/v1/game/connect${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
-  const asked = await ask('', { name: 'The Unity game' });
-  await page.goto(`${base}/#/connect/${asked.code}`);
+  const askToConnect = async (p, body) => (await fetch(`${base}/api/v1/game/connect${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+  const pairing = await askToConnect('', { name: 'The Unity game' });
+  await page.goto(`${base}/#/connect/${pairing.code}`);
   await page.getByRole('heading', { name: 'Connect The Unity game?' }).waitFor();
-  await page.getByText(asked.code, { exact: true }).waitFor();
-  assert.equal((await ask('/answer', { secret: asked.secret })).state, 'waiting');
+  await page.getByText(pairing.code, { exact: true }).waitFor();
+  assert.equal((await askToConnect('/answer', { secret: pairing.secret })).state, 'waiting');
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await page.getByText('Go back to').waitFor();
-  const given = await ask('/answer', { secret: asked.secret });
+  const given = await askToConnect('/answer', { secret: pairing.secret });
   assert.equal(given.state, 'ready');
   assert.equal((await fetch(`${base}/api/v1/game/roster`, { headers: { authorization: `Bearer ${given.key}` } })).status, 200);
-  assert.equal((await ask('/answer', { secret: asked.secret })).state, 'gone', 'only once');
+  assert.equal((await askToConnect('/answer', { secret: pairing.secret })).state, 'gone', 'only once');
 
   step('scanner tests (owner): mark the cards in your own photo, save it for the benchmark, delete it');
   await page.goto(`${base}/#/profile`);
