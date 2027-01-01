@@ -1437,3 +1437,7 @@ check the real services with `npm run check:live`.
   (`ShapeBuilder`, `Furniture`), with the same random draws as the web game, so the same pillars stand.
 - Checked without Unity: the shape code ran against a small copy of Unity's vector classes; every triangle faces outwards, and the shapes were drawn in a
   browser. Not seen yet: how they, the fire and the fireflies look in Unity. Set-up version 3.
+- **All your Pokémon live there**: as their card at first, then the nearest 24 get their 3D model, 6 before you start and the rest while you play (not while you
+  run or jump). Names within 14 m. E opens a wheel (follow me, pet, card, battle); 1–8 travel to a habitat, as in the web game.
+- **Sounds without sound files** (`SoundMaker`): wind, lake, campfire, birdsong from the trees round you, footsteps on grass and in water. M: on or off.
+- Contract 1.2.0: a card's picture with `?pictures=png`, as Unity can't read WebP.

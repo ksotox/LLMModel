@@ -30,7 +30,7 @@ namespace Anthropomorphic.Editor
                 return;
             }
             bool holes = assetPath.StartsWith("Assets/Nature/Lea") || assetPath.EndsWith("Flowers.png") || assetPath.EndsWith("frond.png");
-            picture.alphaIsTransparency = holes || assetPath.EndsWith("dot.png");
+            picture.alphaIsTransparency = holes || assetPath.EndsWith("dot.png") || assetPath.EndsWith("heart.png");
             // (Without this a tree's crown grows thin in the distance: small copies of a leaf lose its edges.)
             picture.mipMapsPreserveCoverage = holes;
             picture.alphaTestReferenceValue = 0.45f;

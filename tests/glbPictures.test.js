@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions';
 import sharp from 'sharp';
-import { pngModel, withPngPictures } from '../server/glbPictures.js';
+import { pngModel, pngPicture, withPngPictures } from '../server/glbPictures.js';
 
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
@@ -61,4 +61,14 @@ test('the converted model is kept beside the original, and made again when that 
   fs.utimesSync(file, new Date(made + 5000), new Date(made + 5000));
   assert.equal(await pngModel(file), file, 'the new one has no WebP');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a card picture: WebP becomes PNG, others are used as they are', async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'picture-'));
+  const red = sharp({ create: { width: 6, height: 8, channels: 3, background: '#c02020' } });
+  for (const format of ['webp', 'jpeg']) await red.clone()[format]().toFile(path.join(folder, format));
+  const made = await sharp(await pngPicture(path.join(folder, 'webp'))).metadata();
+  assert.deepEqual([made.format, made.width, made.height], ['png', 6, 8]);
+  assert.equal(await pngPicture(path.join(folder, 'jpeg')), null);
+  fs.rmSync(folder, { recursive: true });
 });

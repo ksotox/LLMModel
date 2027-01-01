@@ -69,6 +69,35 @@ namespace Anthropomorphic.Game.World
             Begin(flies);
         }
 
+        /// <summary>Hearts that rise over a happy Pokémon; Beat sets some off.</summary>
+        public static ParticleSystem Hearts(GameAssets assets, Transform parent)
+        {
+            var hearts = Particles("Hearts", assets, parent, Vector3.zero, 60);
+            hearts.GetComponent<ParticleSystemRenderer>().sharedMaterial = assets.Hearts;
+            Rate(hearts, 0);
+            var size = hearts.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1, new AnimationCurve(new Keyframe(0, 0.2f), new Keyframe(0.15f, 1.15f), new Keyframe(0.3f, 1), new Keyframe(1, 0.7f)));
+            Fade(hearts, Color.white, Color.white, 1);
+            Begin(hearts);
+            return hearts;
+        }
+
+        public static void Beat(ParticleSystem hearts, Vector3 at, float wide)
+        {
+            var colours = new[] { new Color(0.98f, 0.44f, 0.52f), new Color(0.96f, 0.45f, 0.71f), new Color(0.99f, 0.64f, 0.69f) };
+            var how = new ParticleSystem.EmitParams();
+            for (int i = 0; i < 7; i++)
+            {
+                how.position = at + new Vector3(Random.Range(-wide, wide), Random.Range(-0.1f, 0.2f), Random.Range(-wide, wide));
+                how.velocity = new Vector3(Random.Range(-0.15f, 0.15f), Random.Range(0.5f, 0.9f), Random.Range(-0.15f, 0.15f));
+                how.startColor = colours[i % colours.Length];
+                how.startSize = Random.Range(0.14f, 0.26f);
+                how.startLifetime = Random.Range(1f, 1.6f);
+                hearts.Emit(how, 1);
+            }
+        }
+
         /// <summary>Pollen and seeds in the air; move it along with whoever looks.</summary>
         public static Transform Pollen(GameAssets assets, Transform parent)
         {

@@ -39,17 +39,38 @@ namespace Anthropomorphic.Game.Player
 
         public bool EscapePressed { get; private set; }
 
+        /// <summary>M: sound on or off.</summary>
+        public bool SoundPressed { get; private set; }
+
+        /// <summary>E: what to do with the Pokémon beside you.</summary>
+        public bool ActPressed { get; private set; }
+
+        /// <summary>1 to 8 (here from 0): travel to a habitat.</summary>
+        public int? Number { get; private set; }
+
+        /// <summary>A way on the wheel, by keys: up, right, down, left; or its number.</summary>
+        public int? Way { get; private set; }
+
         public void Read()
         {
             var keys = Keyboard.current;
             var mouse = Mouse.current;
             Look = Vector2.zero;
             Wheel = 0;
-            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = false;
+            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = ActPressed = SoundPressed = false;
+            Number = Way = null;
             if (keys == null) return;
             ReadoutPressed = keys.f3Key.wasPressedThisFrame;
             CheckPressed = keys.f8Key.wasPressedThisFrame;
             EscapePressed = keys.escapeKey.wasPressedThisFrame;
+            SoundPressed = keys.mKey.wasPressedThisFrame;
+            ActPressed = keys.eKey.wasPressedThisFrame;
+            for (int i = 0; i < 8; i++) if (keys[Key.Digit1 + i].wasPressedThisFrame) Number = i;
+            Way = keys.wKey.wasPressedThisFrame || keys.upArrowKey.wasPressedThisFrame ? 0
+                : keys.dKey.wasPressedThisFrame || keys.rightArrowKey.wasPressedThisFrame ? 1
+                : keys.sKey.wasPressedThisFrame || keys.downArrowKey.wasPressedThisFrame ? 2
+                : keys.aKey.wasPressedThisFrame || keys.leftArrowKey.wasPressedThisFrame ? 3
+                : Number < 4 ? Number : null;
             if (EscapePressed) Playing = false;
             if (!Playing) return;
             if (mouse != null)
@@ -63,8 +84,7 @@ namespace Anthropomorphic.Game.Player
             ComputerPressed = keys.cKey.wasPressedThisFrame;
             jump |= keys.spaceKey.wasPressedThisFrame;
             dodge |= keys.leftShiftKey.wasPressedThisFrame;
-            var numbers = new[] { keys.digit1Key, keys.digit2Key, keys.digit3Key, keys.digit4Key };
-            for (int i = 0; i < numbers.Length; i++) if (numbers[i].wasPressedThisFrame) move = i;
+            if (Number < 4) move = Number;
         }
 
         /// <summary>Which way the keys point, in the contract's axes, looking along `yaw`.</summary>

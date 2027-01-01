@@ -15,10 +15,16 @@ namespace Anthropomorphic.Game.Server
     {
         public int Id;
         public string Name = "", Habitat = "", Battle = "";
+
+        /// <summary>Where its official picture is; null when the server has none.</summary>
+        public string Picture;
+        public CardSet Set = new CardSet();
         public string[] Types = Array.Empty<string>();
         public int Copies;
         public Species Species;
     }
+
+    public sealed class CardSet { public string Code, Name, Number; }
 
     public sealed class BattleCard { public CardBattle Battle = new CardBattle(); public Species Species; public ModelList Models = new ModelList(); }
 

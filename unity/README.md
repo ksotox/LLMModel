@@ -29,9 +29,12 @@ You need Unity Hub with **6000.7.1f1** and a Pokédex that is up to date and ope
 |---|---|
 | W A S D, mouse | Walk, look round (click takes the mouse, Esc gives it back) |
 | Shift, Space | Run (in a battle: dodge), jump |
-| B | Battle with a Pokémon near you |
-| 1–4 or click | Attack |
+| E | What to do with the Pokémon beside you: follow me, pet, card, battle (mouse, WASD or 1–4; E or Esc closes) |
+| 1–8 | Travel to a habitat |
+| B | Battle, with the Pokémon nearest you |
+| 1–4 or click | In a battle: attack |
 | C | The computer plays both sides |
+| M | Sound on or off |
 | F3 | Frames a second, and what the graphics card and processor need |
 | F8 | Speed check (below); Esc stops it |
 
@@ -51,9 +54,10 @@ The Editor costs speed, so measure the built game: **Anthropómorphic → Build 
 
 ## What is in this first piece
 
-The real land with your map edits, paths, water, trees, grass and habitats, from `/api/v1/game/world/sanctuary`; the trainer; 8 of your
-Pokémon with their models; one real-time battle; what the habitats are furnished with (palms, boat, pier, ruins, campfire, glowing
-mushrooms, fireflies). Not yet: sounds, menus, other weather, the editor, flying, the Reef.
+The real land with your map edits, paths, water, trees, grass and habitats, from `/api/v1/game/world/sanctuary`; the trainer; all your
+Pokémon, 24 of them with their models (the nearest first) and the others as their cards; one real-time battle; what the habitats are
+furnished with (palms, boat, pier, ruins, campfire, glowing mushrooms, fireflies); wind, water, birds and footsteps. Not yet: evening
+light, menus, the editor, flying, the Reef.
 
 ## How it is built
 

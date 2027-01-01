@@ -88,6 +88,7 @@ namespace Anthropomorphic.Editor
             File.WriteAllBytes($"{Pictures}/dot.png", SoftDot(64));
             File.WriteAllBytes($"{Pictures}/ripples_Normal.png", Ripples(256));
             File.WriteAllBytes($"{Pictures}/frond.png", Frond(512, 192));
+            File.WriteAllBytes($"{Pictures}/heart.png", Heart(128));
             File.WriteAllBytes($"{Pictures}/stone.jpg", PaleStone(File.ReadAllBytes($"{from}/rock/color.jpg")));
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             // (On the first opening Unity may have read these before it knew ImportRules.)
@@ -122,6 +123,23 @@ namespace Anthropomorphic.Editor
                     float d = new Vector2(x + 0.5f - size / 2f, y + 0.5f - size / 2f).magnitude / (size / 2f);
                     float a = Mathf.Pow(Mathf.Clamp01(1 - d), 2);
                     picture.SetPixel(x, y, new Color(1, 1, 1, a));
+                }
+            byte[] file = picture.EncodeToPNG();
+            UnityEngine.Object.DestroyImmediate(picture);
+            return file;
+        }
+
+        private static byte[] Heart(int size)
+        {
+            var picture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            for (int py = 0; py < size; py++)
+                for (int px = 0; px < size; px++)
+                {
+                    float x = ((px + 0.5f) / size * 2 - 1) * 1.3f;
+                    float y = ((py + 0.5f) / size * 2 - 1) * 1.3f + 0.12f;
+                    float a = x * x + y * y - 1;
+                    float edge = a * a * a - x * x * y * y * y; // less than nothing inside a heart
+                    picture.SetPixel(px, py, new Color(1, 1, 1, Mathf.Clamp01(0.5f - edge * 12)));
                 }
             byte[] file = picture.EncodeToPNG();
             UnityEngine.Object.DestroyImmediate(picture);
@@ -245,7 +263,11 @@ namespace Anthropomorphic.Editor
             assets.Glow = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             assets.Glow.SetColor("_BaseColor", new Color(4, 1.5f, 0.45f));
             assets.Glow = SaveMaterial(assets.Glow, "Glow");
-            assets.Sparks = SaveMaterial(SparkMaterial(), "Sparks");
+            assets.Sparks = SaveMaterial(SparkMaterial("dot", BlendMode.One, 3), "Sparks");
+            assets.Hearts = SaveMaterial(SparkMaterial("heart", BlendMode.OneMinusSrcAlpha, 1.3f), "Hearts");
+            assets.Card = Plain("Card", Color.white, Color.black);
+            assets.Card.SetFloat("_Cull", 0);
+            EditorUtility.SetDirty(assets.Card);
             NatureMaker.Make(assets, Made);
             assets.SkyLight = sky.Light;
             assets.ModelLooks = ModelLooks();
@@ -312,17 +334,18 @@ namespace Anthropomorphic.Editor
             return material;
         }
 
-        private static Material SparkMaterial()
+        /// <summary>For small things in the air: `over` One adds their light to what is behind, OneMinusSrcAlpha covers it.</summary>
+        private static Material SparkMaterial(string picture, BlendMode over, float brightness)
         {
             var material = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit")) { renderQueue = (int)RenderQueue.Transparent };
-            material.SetTexture("_BaseMap", PictureAt($"{Pictures}/dot.png"));
-            material.SetColor("_BaseColor", new Color(3, 3, 3));
+            material.SetTexture("_BaseMap", PictureAt($"{Pictures}/{picture}.png"));
+            material.SetColor("_BaseColor", new Color(brightness, brightness, brightness));
             material.SetFloat("_Surface", 1);
-            material.SetFloat("_Blend", 2); // additive
+            material.SetFloat("_Blend", over == BlendMode.One ? 2 : 0);
             material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-            material.SetFloat("_DstBlend", (float)BlendMode.One);
+            material.SetFloat("_DstBlend", (float)over);
             material.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
-            material.SetFloat("_DstBlendAlpha", (float)BlendMode.One);
+            material.SetFloat("_DstBlendAlpha", (float)over);
             material.SetFloat("_ZWrite", 0);
             material.SetOverrideTag("RenderType", "Transparent");
             material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");

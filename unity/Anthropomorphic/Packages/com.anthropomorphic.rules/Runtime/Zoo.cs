@@ -36,7 +36,7 @@ namespace Anthropomorphic.Rules
     /// <summary>A Pokémon living in the Sanctuary.</summary>
     public sealed class Creature
     {
-        public readonly BodyPlan Plan;
+        public BodyPlan Plan { get; private set; }
         public readonly double HomeX, HomeZ;
         public double X, Y, Z, Facing, Speed, Timer;
 
@@ -57,12 +57,38 @@ namespace Anthropomorphic.Rules
             Alt = Plan.Mode == Gait.Hover ? Plan.HoverHeight : 0;
             Timer = 1 + id % 5 * 0.7;
         }
+
+        /// <summary>
+        /// Its model turns out to be another form, of another size (a Gigantamax). It keeps to the home it has: what lives on land
+        /// doesn't become a swimmer, nor the other way round.
+        /// </summary>
+        public void Become(Species species)
+        {
+            var plan = new BodyPlan(species, DrawnSizes.Sanctuary, 1);
+            bool swims = Plan.Mode == Gait.Swim;
+            Plan = plan.Mode == Gait.Swim == swims ? plan : new BodyPlan(species, DrawnSizes.Sanctuary, 1, swims ? Gait.Swim : Gait.Walk);
+        }
     }
 
     /// <summary>Where each of your Pokémon lives, and how it behaves (the reference: public/js/sanctuary/zoo.js, which explains it).</summary>
     public static class Zoo
     {
         private const double Follow = 4.6, Roam = 6, Keep = 2.4, CatchUp = 14, Climb = 2.5;
+
+        /// <summary>The creature nearest (x, z) within `reach` metres of its body (a Wailord can be reached from its side), or null.</summary>
+        public static Creature Nearest(IEnumerable<Creature> creatures, double x, double z, double reach = 3.2)
+        {
+            Creature best = null;
+            double nearest = double.PositiveInfinity;
+            foreach (var c in creatures)
+            {
+                double d = Maths.Hypot(c.X - x, c.Z - z) - c.Plan.Radius;
+                if (d > reach || d >= nearest) continue;
+                best = c;
+                nearest = d;
+            }
+            return best;
+        }
 
         /// <summary>The habitat of a card's first type, or the last one (the meadow).</summary>
         public static Habitat HabitatFor(IReadOnlyList<Habitat> habitats, IReadOnlyList<string> types)

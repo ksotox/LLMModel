@@ -18,6 +18,16 @@ namespace Anthropomorphic.Rules.World
         public Prop[] Props = Array.Empty<Prop>();
         public LedgeInfo Ledge;
         public NaturePlan Nature = new NaturePlan();
+
+        /// <summary>Where you arrive when you travel to a habitat: in front of its sign, on the plaza's side.</summary>
+        public (double x, double z) Arrival(Habitat habitat)
+        {
+            var sign = Array.Find(Props, p => p.Kind == "sign" && p.Habitat == habitat.Id);
+            if (sign == null) return (0, 4);
+            double d = Maths.Hypot(sign.X, sign.Z);
+            if (d == 0) d = 1;
+            return (sign.X - sign.X / d * 2.5, sign.Z - sign.Z / d * 2.5);
+        }
     }
 
     public sealed class GroundInfo { public double Size, Min, Max; public int Points; public HeightsFile Heights; }

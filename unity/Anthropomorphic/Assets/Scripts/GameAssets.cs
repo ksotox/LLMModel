@@ -17,7 +17,7 @@ namespace Anthropomorphic.Game
             public Material[] Materials;
         }
 
-        public Material Ground, Water, Grass, Stone, RedRock, Basalt, Bark, Planks, Paint, PalmTrunk, Frond, Stem, Cap, Glow, Sparks, Lettering;
+        public Material Ground, Water, Grass, Stone, RedRock, Basalt, Bark, Planks, Paint, PalmTrunk, Frond, Stem, Cap, Glow, Sparks, Hearts, Card, Lettering;
         public ComputeShader GrassGrowth;
 
         /// <summary>Not drawn with: they keep the models' shaders in a built game.</summary>

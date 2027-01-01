@@ -15,10 +15,11 @@ import { ARENA_RULES } from '../public/js/battle/realtime.js';
 import { GAME_NAME } from '../public/js/game/name.js';
 import { habitatFor } from '../public/js/sanctuary/zoo.js';
 import { createAssetList } from './gameAssets.js';
+import { pngPicture } from './glbPictures.js';
 import { speciesForCardName } from './species.js';
 
 /** Grows by the rules of semver: a new field is a minor version; removing or changing one would be /api/v2. */
-export const CONTRACT_VERSION = '1.1.0';
+export const CONTRACT_VERSION = '1.2.0';
 export const GAME_API = '/api/v1/game';
 
 const error = (status, message) => Object.assign(new Error(message), { status, expose: true });
@@ -103,10 +104,12 @@ export function gameApiRouter({ store, maps, nature, findCard, pokemonCards, car
     });
   });
 
-  router.get('/cards/:id/picture', (req, res) => {
+  router.get('/cards/:id/picture', async (req, res) => {
     const file = pictureFile(findCard(req.params.id, req));
     if (!file) throw error(404, 'No picture of this card on the server yet');
-    res.sendFile(file, { cacheControl: false });
+    const converted = req.query.pictures === 'png' ? await pngPicture(file) : null;
+    if (converted) res.type('png').send(converted);
+    else res.sendFile(file, { cacheControl: false });
   });
 
   router.get('/models/:form/:file', modelFile);
