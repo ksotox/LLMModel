@@ -1170,5 +1170,5 @@ function start3d(root, cards, world3d) {
   };
   window.addEventListener('hashchange', leave);
   // For the walkthrough test: where things are.
-  el.sanctuary = { forge: forge.test, openForge: () => forge.open(), get naturePlan() { return world.naturePlan; }, get natureShown() { return world.natureShown; }, player, creatures, plan, look, travel, camera, drawn: renderer.info.render, get trainerModel() { return trainer.hasModel; }, get check() { return check; }, effects: world.effects, lift: { line: lift.line, stops: liftStops, start: startLift, get ride() { return ride; } }, riding: { start: startRide, end: endRide, get mount() { return mount; } } };
+  el.sanctuary = { forge: forge.test, openForge: () => forge.open(), get naturePlan() { return world.naturePlan; }, get natureShown() { return world.natureShown; }, get photoGround() { return world.photoGround; }, player, creatures, plan, look, travel, camera, drawn: renderer.info.render, get trainerModel() { return trainer.hasModel; }, get check() { return check; }, effects: world.effects, lift: { line: lift.line, stops: liftStops, start: startLift, get ride() { return ride; } }, riding: { start: startRide, end: endRide, get mount() { return mount; } } };
 }

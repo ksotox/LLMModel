@@ -35,6 +35,26 @@ import { addGroundLayers, hdScenery } from './hdScenery.js';
 import { viewCone } from './viewCone.js';
 export { preferredQuality, saveQuality } from './quality.js';
 
+/**
+ * The materials of the big surfaces (everything under `roots`): cheap Lambert ones on Basic, their own
+ * full ones otherwise. The full one is kept on the mesh, so it comes back however often this switches
+ * (the photo ground, hdScenery.js, only shows on the full materials).
+ */
+export function swapSurfaces(roots, basic) {
+  for (const root of roots) {
+    root.traverse((mesh) => {
+      if (!mesh.isMesh || (!mesh.userData.full && mesh.material?.type !== 'MeshStandardMaterial')) return;
+      const full = (mesh.userData.full ??= mesh.material);
+      mesh.userData.cheap ??= new THREE.MeshLambertMaterial({
+        map: full.map, vertexColors: full.vertexColors, color: full.color, transparent: full.transparent,
+        depthWrite: full.depthWrite, side: full.side, flatShading: full.flatShading, alphaTest: full.alphaTest, // (keeps leaf cut-outs)
+      });
+      if (full.onBeforeCompile && full.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) mesh.userData.cheap.onBeforeCompile = full.onBeforeCompile;
+      mesh.material = basic ? mesh.userData.cheap : full;
+    });
+  }
+}
+
 // ---- small deterministic noise for textures and terrain ----
 
 /**
@@ -1555,19 +1575,7 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     sun.shadow.radius = high ? 4 : 2;
     sun.shadow.map?.dispose();
     sun.shadow.map = null;
-    // Basic: cheaper materials on the big surfaces.
-    for (const root of bigSurfaces) {
-      root.traverse((mesh) => {
-        if (!mesh.isMesh || mesh.material?.type !== (mesh.userData.full ? mesh.userData.full.type : 'MeshStandardMaterial')) return;
-        const full = (mesh.userData.full ??= mesh.material);
-        mesh.userData.cheap ??= new THREE.MeshLambertMaterial({
-          map: full.map, vertexColors: full.vertexColors, color: full.color, transparent: full.transparent,
-          depthWrite: full.depthWrite, side: full.side, flatShading: full.flatShading, alphaTest: full.alphaTest, // (keeps leaf cut-outs)
-        });
-        if (full.onBeforeCompile && full.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) mesh.userData.cheap.onBeforeCompile = full.onBeforeCompile;
-        mesh.material = basic ? mesh.userData.cheap : full;
-      });
-    }
+    swapSurfaces(bigSurfaces, basic); // Basic: cheaper materials on the big surfaces
     scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); // shadows / lighting changes recompile
     showNature();
     if (!grass) return; // a stadium: no meadow to thin out
@@ -1610,6 +1618,8 @@ export function buildWorld({ scene, renderer, camera, dark = false, mode = 'batt
     natureSolid: (x, z, pad = 0) => Boolean(nature?.group.visible && nature.solid(x, z, pad)),
     /** Whether the stylized nature is showing (High or Standard, files loaded). */
     get natureShown() { return Boolean(nature?.group.visible); },
+    /** Whether the photo ground is drawn now (High or Standard, loaded, and on the mesh itself). */
+    get photoGround() { return Boolean(ground?.material.userData.hdOn); },
     /** The scenery of this graphics level has loaded (or can't be had). */
     get ready() { return !hd.busy && (!nature || arenaNature || current === 'basic' || natureReady || natureFailed); },
     /** The ground's height as its mesh draws it (for setting things on it). */

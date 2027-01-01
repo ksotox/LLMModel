@@ -1366,6 +1366,18 @@ check the real services with `npm run check:live`.
 - Tests: `tests/architecture.test.js` (the layers, following imports), `tests/gateway.test.js` (against the real server),
   `tests/terrain.test.js` (recorded heights).
 
+## Phase 79b: the photo ground after switching up from Basic
+- Reported: in the Sanctuary, picking Standard (or High) after Basic left the ground dark, saturated green; starting on
+  Standard showed the photo ground.
+- Cause: `setQuality` only put a big surface's full material back if the mesh already wore one of that type. Once on Basic's
+  Lambert material it never did, so the ground, rocks and procedural trees stayed on the cheap materials; the photo textures had
+  loaded, onto materials nothing wore. Not the shader guard, and not `hdScenery.js`'s loading. The same in the battle arenas.
+- Fixed in `swapSurfaces` (`battle/world.js`). Also: going down to Basic kept the sky light Basic is meant to go without
+  (`hdScenery.js`), so it looked slightly different from starting there.
+- Compared in the software renderer: every switch now gives the same ground colour as starting on that level.
+- Tests: `tests/graphicsSwitch.test.js`; the walkthrough checks the photo ground (`sanctuary.photoGround`) after switching up.
+  Screenshots 47, 49 and 50 taken again.
+
 ## Phase 80: the Windows game's own window (G1)
 - `apps/windows` (Electron, its own `package.json`): finds the Pokédex on this PC (or its `remoteUrl`, or makes a collection
   of its own), uses the server that's running or starts it, and shows the new `/game.html`. How: `docs/WINDOWS_GAME.md`.
