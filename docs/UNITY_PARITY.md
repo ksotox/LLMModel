@@ -27,13 +27,16 @@ it could be played without Unity, it was. It does not mean that it looks right.
 | Connecting to the Pokédex without copying a key | Built | |
 | Installing it on your own PC, and removing it | Built: **Anthropómorphic → Install the game on this PC** | |
 | The speed check (F8) | Built, in both games | |
+| Lowering the sharpness by itself while the graphics card can't keep up | Built, in the built game only | |
+| Checking everything by itself: a page with a picture of each part, its speed and its errors | Built, in the Unity game only | |
+
+The quickest way to fill the last column: **Anthropómorphic → Check everything** in Unity, then look through the page it makes.
 
 ## Not in the Unity game
 
 | What | Why |
 |---|---|
-| Lowering the sharpness by itself while you play | The picture is set once, then stays as it is. Worth adding if F8 shows slow places |
-| In the map editor: a grid to snap to, arrows and a ring to drag | Pieces are dragged along the ground and turned with R |
+| In the map editor: arrows and a ring to drag | Pieces are dragged along the ground (on a grid if you like) and turned with R |
 | Deleting an arena | In the web app, where it is asked twice |
 | Touch controls, the list for computers without 3D | The Unity game is for a PC with a graphics card. Phones keep the web app's Sanctuary |
 | The plain trainer's three colours | The web game's stand-in figure; Unity has the trainer models |

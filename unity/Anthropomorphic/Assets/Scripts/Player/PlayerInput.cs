@@ -16,6 +16,25 @@ namespace Anthropomorphic.Game.Player
         private float speed = 1;
         private bool flipUp, jump;
 
+        /// <summary>Hands that aren't the player's: what the game steers with while it checks itself.</summary>
+        public sealed class Hands
+        {
+            public double Forward, Right;
+            public bool Run, Jumps, Dives, Lands;
+
+            public void Rest()
+            {
+                Forward = Right = 0;
+                Run = Jumps = Dives = Lands = false;
+            }
+        }
+
+        /// <summary>While it is there, it steers, and the player's keys do nothing but Esc.</summary>
+        public Hands Robot { get; set; }
+
+        /// <summary>Esc was pressed just now, whatever else is going on.</summary>
+        public static bool EscapeNow => Keyboard.current?.escapeKey.wasPressedThisFrame == true;
+
         /// <summary>Which keys do what, by what KeyMap calls them.</summary>
         public KeyMap Keys { get; private set; }
 
@@ -169,6 +188,7 @@ namespace Anthropomorphic.Game.Player
         /// <summary>The keys themselves, for what is steered.</summary>
         private (double forward, double right) Steer()
         {
+            if (Robot != null) return (Robot.Forward, Robot.Right);
             if (!Playing) return (0, 0);
             double Way(string more, string less) => (Held(more) ? 1 : 0) - (Held(less) ? 1 : 0);
             var stick = Gamepad.current?.leftStick.ReadValue() ?? Vector2.zero;
@@ -181,6 +201,7 @@ namespace Anthropomorphic.Game.Player
             var (forward, right) = Steer();
             double length = Math.Max(1, Math.Sqrt(forward * forward + right * right));
             var (x, z) = ((-Math.Sin(yaw) * forward + Math.Cos(yaw) * right) / length, (-Math.Cos(yaw) * forward - Math.Sin(yaw) * right) / length);
+            if (Robot != null) return new MoveInput { X = x, Z = z, Forward = forward, Right = right, Jump = jump, JumpHeld = Robot.Jumps, Sprint = Robot.Run, Land = Robot.Lands, Down = Robot.Dives };
             var pad = Playing ? Gamepad.current : null;
             return new MoveInput
             {
@@ -195,9 +216,9 @@ namespace Anthropomorphic.Game.Player
         public MoveInput Swim(double yaw)
         {
             var input = Walk(yaw);
-            bool sinks = Playing && Gamepad.current?.buttonEast.isPressed == true;
+            bool sinks = Robot == null && Playing && Gamepad.current?.buttonEast.isPressed == true;
             input.Up = (input.JumpHeld ? 1 : 0) - (input.Down || sinks ? 1 : 0);
-            input.Fast = Playing && (Held("run") || Gamepad.current?.rightTrigger.isPressed == true);
+            input.Fast = Robot != null ? Robot.Run : Playing && (Held("run") || Gamepad.current?.rightTrigger.isPressed == true);
             return input;
         }
 

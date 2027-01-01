@@ -27,6 +27,9 @@ namespace Anthropomorphic.Game.UI
 
         public bool Shown { get; private set; }
 
+        /// <summary>"Check everything" was pressed.</summary>
+        public event Action Check;
+
         /// <summary>A key is being chosen: the next one pressed is for that.</summary>
         public bool Waiting => waiting != null;
 
@@ -79,6 +82,7 @@ namespace Anthropomorphic.Game.UI
             panel.Row();
             foreach (var p in GameSettings.Pictures) Option(p.Name, settings.Picture == p.Id, () => settings.Choose(p.Id));
             panel.Slider("Sharpness", 0.5f, 1, settings.Scale, v => $"{v * 100:0}%", v => Look(() => settings.Scale = Mathf.Round(v * 20) / 20));
+            Options("Less sharp by itself when the PC can't keep up", new[] { "Off", "On" }, settings.Steady ? 1 : 0, i => settings.Steady = i == 1, false);
             panel.Slider("Grass", 0, 1, settings.Grass, v => v < 0.03f ? "None" : $"{v * 100:0}%", v => Look(() => settings.Grass = v < 0.03f ? 0 : Mathf.Round(v * 20) / 20));
             Options("Shadows", new[] { "None", "Near", "Far" }, settings.Shadows, i => settings.Shadows = i);
             Options("Detail of far things", new[] { "Low", "Middle", "High" }, settings.Detail, i => settings.Detail = i);
@@ -118,6 +122,11 @@ namespace Anthropomorphic.Game.UI
             panel.Heading("Keys");
             panel.Row();
             panel.Button("Change the keys…", () => Page(true));
+
+            panel.Heading("Does everything work?");
+            panel.Text("The game plays through all it has by itself, in five to eight minutes, and saves a page with pictures and errors. Esc stops it.");
+            panel.Row();
+            panel.Button("Check everything", () => Check?.Invoke());
         }
 
         private void Keys()

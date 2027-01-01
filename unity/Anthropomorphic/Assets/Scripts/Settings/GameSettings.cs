@@ -25,6 +25,9 @@ namespace Anthropomorphic.Game.Settings
         public int Shadows = 2, Detail = 2, Edges = 4;
         public bool Glow = true;
 
+        /// <summary>A little less sharp by itself while the graphics card can't keep up (AutoSharpness).</summary>
+        public bool Steady = true;
+
         /// <summary>Frames in step with the screen; else at most this many a second (0: as many as there are).</summary>
         public bool InStep = true;
         public int MostFrames;

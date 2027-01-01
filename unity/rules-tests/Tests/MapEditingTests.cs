@@ -103,4 +103,12 @@ public class MapEditingTests
         Assert.Equal(1, land.WaterAt(3, -3));
         Assert.Throws<ArgumentException>(() => land.Apply(new WorldChanges { Ground = new GroundPatch { I = 4, J = 0, Width = 2, Depth = 1, Heights = heights } }));
     }
+
+    [Fact]
+    public void Pieces_snap_to_a_grid_or_stay_where_they_are()
+    {
+        Assert.Equal(12.5, Pointing.OnGrid(12.34, 0.5));
+        Assert.Equal(-4, Pointing.OnGrid(-4.9, 2));
+        Assert.Equal(3.21, Pointing.OnGrid(3.21, 0));
+    }
 }

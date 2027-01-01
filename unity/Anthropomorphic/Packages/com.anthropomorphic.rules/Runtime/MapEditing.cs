@@ -28,6 +28,9 @@ namespace Anthropomorphic.Rules.World
     /// <summary>What is under the mouse, and how pieces stand (the reference: public/js/sanctuary/mapEdits.js).</summary>
     public static class Pointing
     {
+        /// <summary>The nearest multiple of `step`; 0: as it is.</summary>
+        public static double OnGrid(double v, double step) => step > 0 ? Math.Floor(v / step + 0.5) * step : v;
+
         /// <summary>Where a ray first meets the ground (the contract's axes), or null within `max` metres.</summary>
         public static (double x, double z, double distance)? Ground((double x, double y, double z) from, (double x, double y, double z) way, Func<double, double, double> heightAt, double max = 600, double step = 1)
         {
