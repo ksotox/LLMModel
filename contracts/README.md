@@ -21,7 +21,7 @@ can use them without reading the code. Why: [`docs/adr/0006`](../docs/adr/0006-a
    curl -H "Authorization: Bearer pdx_…" http://127.0.0.1:3000/api/v1/game/roster
    ```
 
-A key reads one profile's Pokémon, the Sanctuary's map, the arenas and the asset list. It changes nothing unless its owner ticked
+A key reads one profile's Pokémon, the Sanctuary's map, the arenas, the trainers and the asset list. It changes nothing unless its owner ticked
 **May edit the map and arenas** when making it (the owner's profile only), and never sees prices, notes, storage places or photos. **Disconnect** ends it at once; so does changing the password.
 Files under `/assets/` need no key.
 

@@ -17,7 +17,7 @@ import { identifyCard } from './identify.js';
 import { lookupCodes, MAX_LINES as MAX_CODE_LINES } from './codeLookup.js';
 import { gzipStatic } from './gzipStatic.js';
 import { createGradingRouter, initializeGradingTable, sweepGradingOrphans } from './grading/router.js';
-import { createTrainersRouter } from './trainers.js';
+import { createTrainersRouter, ownTrainers } from './trainers.js';
 import { SET_CODES } from './setCodes.js';
 import { allSets, setChecklist, userSets } from './sets.js';
 import { battleData, isPokemonCard, rawCard } from './battle.js';
@@ -1469,6 +1469,7 @@ export function createApp({
   app.use(GAME_API, gameApiRouter({
     store, findCard, pokemonCards, cardForBattle, modelFile, pictureFile: (card) => imageOnDisk(card.official_image_path),
     maps: createMapStore({ dataDir }), saver: createMapSaver({ dataDir }),
+    ownTrainers: (userId) => ownTrainers({ dataDir, userId }),
     nature: { roles: natureRoles(), models: natureModels(), triangles: Object.fromEntries(natureTriangles()) },
     canEdit: (req) => isOwner(req) && (!req.device || req.device.canEdit),
   }));

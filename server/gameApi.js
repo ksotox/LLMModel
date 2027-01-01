@@ -14,10 +14,11 @@ import { ARENA_RULES } from '../public/js/battle/realtime.js';
 import { GAME_NAME } from '../public/js/game/name.js';
 import { habitatFor } from '../public/js/sanctuary/zoo.js';
 import { createAssetList } from './gameAssets.js';
-import { pngPicture } from './glbPictures.js';
+import { pngModel, pngPicture } from './glbPictures.js';
 import { mapsApiRouter } from './mapsApi.js';
 import { createMapWorker } from './mapWorker.js';
 import { speciesForCardName } from './species.js';
+import { builtinTrainers } from './trainers.js';
 
 /** Grows by the rules of semver: a new field is a minor version; removing or changing one would be /api/v2. */
 export const CONTRACT_VERSION = '1.4.0';
@@ -43,9 +44,9 @@ export function createWorlds({ build }) {
 
 /**
  * kit: { store, maps (createMapStore), saver (createMapSaver), nature: { roles, models, triangles }, canEdit(req), findCard(id, req), pokemonCards(userId),
- * cardForBattle(card), modelFile(form, file), pictureFile(card) (its official picture on disk, or null) }
+ * cardForBattle(card), modelFile(form, file), pictureFile(card) (its official picture on disk, or null), ownTrainers(userId) (server/trainers.js) }
  */
-export function gameApiRouter({ store, maps, saver, nature, canEdit, findCard, pokemonCards, cardForBattle, modelFile, pictureFile, desk = createMapWorker({ roles: nature.roles, triangles: nature.triangles }), worlds = createWorlds({ build: desk.world }), assetList = createAssetList() }) {
+export function gameApiRouter({ store, maps, saver, nature, canEdit, findCard, pokemonCards, cardForBattle, modelFile, pictureFile, ownTrainers, desk = createMapWorker({ roles: nature.roles, triangles: nature.triangles }), worlds = createWorlds({ build: desk.world }), assetList = createAssetList() }) {
   const router = express.Router();
   router.use('/maps', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, mapsApiRouter({ maps, saver, desk, nature, canEdit }));
   router.use((req, res, next) => {
@@ -70,7 +71,7 @@ export function gameApiRouter({ store, maps, saver, nature, canEdit, findCard, p
       game: GAME_NAME,
       canEdit: canEdit(req),
       profile: { name: store.getUser(req.user.id)?.display_name ?? '' },
-      links: { roster: `${GAME_API}/roster`, sanctuary: `${GAME_API}/world/sanctuary`, arenas: `${GAME_API}/arenas`, assets: `${GAME_API}/assets`, maps: `${GAME_API}/maps` },
+      links: { roster: `${GAME_API}/roster`, sanctuary: `${GAME_API}/world/sanctuary`, arenas: `${GAME_API}/arenas`, assets: `${GAME_API}/assets`, trainers: `${GAME_API}/trainers`, maps: `${GAME_API}/maps` },
     });
   });
 
@@ -142,6 +143,22 @@ export function gameApiRouter({ store, maps, saver, nature, canEdit, findCard, p
       // (JSON has no infinity: null is "as high as anyone can jump".)
       obstacles: arenaObstacles(arena.added, nature.models, arena.base).map((o) => ({ x: o.x, z: o.z, radius: o.r, height: Number.isFinite(o.h) ? o.h : null })),
     });
+  });
+
+  // ---- the trainers you can walk around as: the app's, and the ones this profile added ----
+  router.get('/trainers', (req, res) => {
+    const about = (t, url) => ({ id: t.id, name: t.name, url, licence: t.licence || null, credit: [t.title, t.author].filter(Boolean).join(' by ') || null });
+    res.json({
+      trainers: [
+        ...builtinTrainers().map((t) => about(t, `/assets/trainers/${t.file}`)),
+        ...ownTrainers(req.user.id).list.map((t) => about(t, `${GAME_API}/trainers/${t.id}/model`)),
+      ],
+    });
+  });
+  router.get('/trainers/:id/model', async (req, res) => {
+    const file = ownTrainers(req.user.id).file(req.params.id);
+    if (!file) throw error(404, 'No trainer with that name');
+    res.type('model/gltf-binary').sendFile(req.query.pictures === 'png' ? await pngModel(file) : file, { cacheControl: false });
   });
 
   router.get('/assets', async (_req, res) => { res.json({ assets: await assetList() }); });

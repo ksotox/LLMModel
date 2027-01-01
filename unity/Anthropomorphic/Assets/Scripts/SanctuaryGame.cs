@@ -54,7 +54,9 @@ namespace Anthropomorphic.Game
         private string said;
         private float saidFor;
         private double owed;
-        private bool ready;
+        private bool ready, dressing, starting; // (starting: a battle's place is being made)
+        private string worn; // the trainer you are
+        private int stop = -1; // the habitat you went to last
 
         /// <summary>For the project's set-up, which makes the scene.</summary>
         public void Wire(GameAssets with, Camera through, UIDocument on)
@@ -146,9 +148,10 @@ namespace Anthropomorphic.Game
             grass = new GrassField(assets);
 
             hud.Loading("Getting your trainer ready…");
-            var list = await server.Get<AssetList>(GameServer.Api + "/assets");
-            var trainers = list.Assets.Where(a => a.Kind == "trainer").ToArray();
-            var trainer = trainers.FirstOrDefault(a => a.Url.Contains("iris")) ?? trainers.FirstOrDefault();
+            var trainers = (await server.Get<TrainerList>(GameServer.Api + "/trainers")).Trainers;
+            settingsMenu.Trainers = trainers;
+            var trainer = trainers.FirstOrDefault(t => t.Id == settings.Trainer) ?? trainers.FirstOrDefault(); // (theirs may be gone, or another Pokédex's)
+            settings.Trainer = worn = trainer?.Id ?? "";
             walk = new Walk(land, await TrainerView.Load(server, trainer, assets, transform), assets, transform);
             orbit = new OrbitCamera(view, land) { Yaw = land.World.Start.Facing + Math.PI };
 
@@ -171,8 +174,29 @@ namespace Anthropomorphic.Game
             Meanwhile(BringRival(trainers.LastOrDefault(t => t != trainer) ?? trainer));
         }
 
+        /// <summary>Changes into the trainer that was chosen, once you are on land.</summary>
+        private async Awaitable Dress()
+        {
+            dressing = true;
+            try
+            {
+                string id = settings.Trainer;
+                var other = await TrainerView.Load(server, Array.Find(settingsMenu.Trainers, t => t.Id == id), assets, transform);
+                if (this == null) return;
+                if (!ready || !OnLand) Destroy(other.Root.gameObject); // (a battle or a dive began meanwhile: again after it)
+                else
+                {
+                    walk.Become(other);
+                    worn = id;
+                }
+            }
+            finally { dressing = false; }
+        }
+
+        private bool OnLand => battle == null && dive == null && flight == null && editor == null && !starting;
+
         /// <summary>The other side's trainer, out of sight until a battle.</summary>
-        private async Awaitable BringRival(AssetInfo trainer)
+        private async Awaitable BringRival(TrainerInfo trainer)
         {
             var came = await TrainerView.Load(server, trainer, assets, transform);
             if (this == null) return;
@@ -234,6 +258,7 @@ namespace Anthropomorphic.Game
             if (free && input.EscapePressed) Pause();
             else if (free && input.CheckPressed && dive != null) Say($"The speed check flies over the Sanctuary: surface first (hold {K("jump")})", 4);
             else if (free && input.CheckPressed && OnFoot()) StartCheck();
+            if (!dressing && OnLand && worn != settings.Trainer) Meanwhile(Dress());
             if (input.EscapePressed && flight != null) EndCheck(false);
             if (atTitle) orbit.Turn(new Vector2(dt * 0.05f, 0), 0); // (slowly round)
             else if (battle == null && flight == null && editor == null) orbit.Turn(input.Look, input.Wheel);
@@ -244,6 +269,7 @@ namespace Anthropomorphic.Game
                 else if (input.EditPressed && OnFoot()) AskEdit();
                 else if (input.BattlePressed && OnFoot()) AskBattle(herd.NearestReady(Me.X, Me.Z));
                 else if (input.Number is { } n) Travel(n);
+                else if (input.NextPressed) Travel((stop + 1) % land.World.Habitats.Length);
             }
             if (input.ComputerPressed && battle is RealtimeView live) live.ComputerPlaysBoth = !live.ComputerPlaysBoth;
             if (battle != null && !hud.MenuOpen)
@@ -362,8 +388,12 @@ namespace Anthropomorphic.Game
         /// <summary>The wheel, a card or a menu is open: keys pick, E or Esc closes.</summary>
         private void Menu()
         {
-            if (atTitle || settingsMenu.Waiting) return;
-            if (input.EscapePressed || input.ActPressed) hud.Close();
+            if (settingsMenu.Waiting) return;
+            if (atTitle)
+            {
+                if (input.YesPressed) hud.Close(); // (a gamepad's A: into the Sanctuary)
+            }
+            else if (input.EscapePressed || input.ActPressed || input.BackPressed) hud.Close();
             else if (input.Way is { } way) hud.Choose(way);
         }
 
@@ -392,6 +422,7 @@ namespace Anthropomorphic.Game
         {
             if (which >= land.World.Habitats.Length) return;
             if (dive != null) GoUp();
+            stop = which;
             var habitat = land.World.Habitats[which];
             var (x, z) = land.World.Arrival(habitat);
             walk.Travel(x, z, Math.Atan2(x, z));

@@ -47,9 +47,9 @@ namespace Anthropomorphic.Game.Server
 
     public sealed class ModelForm { public string Form = "", Name = "", Url = ""; public Species Species; }
 
-    public sealed class AssetList { public AssetInfo[] Assets = Array.Empty<AssetInfo>(); }
+    public sealed class TrainerList { public TrainerInfo[] Trainers = Array.Empty<TrainerInfo>(); }
 
-    public sealed class AssetInfo { public string Id = "", Kind = "", Url = "", Credit = ""; }
+    public sealed class TrainerInfo { public string Id = "", Name = "", Url = ""; }
 
     public sealed class ArenaList { public ArenaInfo[] Custom = Array.Empty<ArenaInfo>(); }
 

@@ -67,7 +67,9 @@ namespace Anthropomorphic.Game
                 input.Playing = true;
                 return;
             }
-            await OpenField(choice.Base);
+            starting = true;
+            try { await OpenField(choice.Base); }
+            finally { starting = false; }
             pieces?.Close();
             pieces = own == null ? null : new ArenaPieces(field.arena, assets, transform, nature);
             pieces?.Show(own.Pieces);

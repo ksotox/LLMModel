@@ -260,6 +260,26 @@ describe('the game API and its contract', () => {
     assert.deepEqual([file.body.length, crypto.createHash('sha256').update(file.body).digest('hex')], [nature.bytes, nature.sha256]);
   });
 
+  test('trainers: the app’s and the profile’s own, whose model a key may fetch; another profile’s are not there', async () => {
+    const json = Buffer.from('{"asset":{"version":"2.0"}} ');
+    const head = Buffer.alloc(20);
+    head.write('glTF');
+    [2, 20 + json.length, json.length, 0x4e4f534a].forEach((v, i) => head.writeUInt32LE(v, 4 + i * 4));
+    const glb = Buffer.concat([head, json]);
+    const form = new FormData();
+    form.append('model', new Blob([glb]), 'Zoey.glb');
+    const { id } = await (await fetch(`${base}/api/trainers`, { method: 'POST', headers: { cookie }, body: form })).json();
+    const { body } = await get(`${API}/trainers`, bearer(key));
+    fits('TrainerList', body);
+    assert.deepEqual(body.trainers.map((t) => t.name), ['Ash', 'Iris', 'May', 'Zoey']);
+    for (const t of body.trainers) assert.equal((await get(t.url, bearer(key))).status, 200, t.name);
+    assert.deepEqual((await get(body.trainers[3].url, bearer(key))).body, glb);
+    assert.equal((await get(body.trainers[3].url)).status, 401);
+    assert.equal((await get(`${API}/trainers/..%2F${id}/model`, bearer(key))).status, 404);
+    await fetch(`${base}/api/trainers/${id}`, { method: 'DELETE', headers: { cookie } });
+    assert.equal((await get(body.trainers[3].url, bearer(key))).status, 404);
+  });
+
   test('a key opens the game API for its own profile, to read, and nothing else', async () => {
     assert.match(key, /^pdx_[\w-]{43}$/);
     for (const p of ['/api/cards', '/api/auth/me', '/api/devices', '/api/maps/sanctuary', '/api/battles/fighters', '/media/official/test.png', '/API/V1/GAME/roster']) {

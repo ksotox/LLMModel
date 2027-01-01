@@ -1274,6 +1274,20 @@ try {
   assert.equal(await devices.locator('.device-key').count(), 0, 'the key is no longer shown');
   assert.equal((await asProgram('/api/v1/game/roster')).status, 401, 'its key stopped working');
 
+  step('connecting a game: it asks, the same code shows in the browser, and its key is given once');
+  const ask = async (p, body) => (await fetch(`${base}/api/v1/game/connect${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+  const asked = await ask('', { name: 'The Unity game' });
+  await page.goto(`${base}/#/connect/${asked.code}`);
+  await page.getByRole('heading', { name: 'Connect The Unity game?' }).waitFor();
+  await page.getByText(asked.code, { exact: true }).waitFor();
+  assert.equal((await ask('/answer', { secret: asked.secret })).state, 'waiting');
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.getByText('Go back to').waitFor();
+  const given = await ask('/answer', { secret: asked.secret });
+  assert.equal(given.state, 'ready');
+  assert.equal((await fetch(`${base}/api/v1/game/roster`, { headers: { authorization: `Bearer ${given.key}` } })).status, 200);
+  assert.equal((await ask('/answer', { secret: asked.secret })).state, 'gone', 'only once');
+
   step('scanner tests (owner): mark the cards in your own photo, save it for the benchmark, delete it');
   await page.goto(`${base}/#/profile`);
   await page.getByRole('link', { name: 'Open scanner tests' }).click();

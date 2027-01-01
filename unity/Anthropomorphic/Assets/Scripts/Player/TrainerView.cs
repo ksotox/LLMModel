@@ -52,7 +52,7 @@ namespace Anthropomorphic.Game.Player
             }
         }
 
-        public static async Awaitable<TrainerView> Load(GameServer server, AssetInfo trainer, GameAssets assets, Transform parent)
+        public static async Awaitable<TrainerView> Load(GameServer server, TrainerInfo trainer, GameAssets assets, Transform parent)
         {
             if (trainer != null)
             {

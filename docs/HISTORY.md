@@ -1486,3 +1486,14 @@ check the real services with `npm run check:live`.
 - **The cover map was painted wrong** in Unity: paths hardly showed, and grass grew on the plaza.
 - Checked without Unity: the editor's own code was played against a real server (place, drag, brush, path, pond, lake, save, restore, arenas), and after each save
   the land it showed was the same as a fresh one. The browser walkthrough caught two mistakes in the web app on the way.
+
+## Phase 91: menus, settings and connecting without a key (G10)
+- **No key to copy:** the Unity game asks the Pokédex, which opens in the browser with the same code as the game shows; **Connect** there is all.
+  (`server/pairing.js`, contract 1.4.0: the secret stays with the game, a code lasts 10 minutes, the key is given once.) Typing in a key still works.
+- **Title, pause (Esc) and settings:** picture (High, Balanced, Fast or your own mix), frames, window, mouse, view, sound, names, **your own keys**, and **your
+  trainer** (Ash, Iris, May or a model you added: `/api/v1/game/trainers`). Losing the window pauses. In the first seconds of play a slow PC gets an easier picture.
+- **Gamepad** on foot, in the air and under water, as in the web game.
+- **Installing:** Anthropómorphic → Install the game on this PC builds it and gives it shortcuts and a place under Installed apps. It has the game's icon.
+- **[What each game has](UNITY_PARITY.md)**, with what the Unity one doesn't and what is still to decide. Nothing was published.
+- Checked without Unity: the settings were played by a script (every choice, keys, broken saves, a slow and a fast PC), the connecting page in a real browser
+  against a real server, the installer by the Windows checks.

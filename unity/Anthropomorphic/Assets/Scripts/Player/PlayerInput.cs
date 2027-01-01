@@ -7,10 +7,11 @@ using UnityEngine.InputSystem;
 
 namespace Anthropomorphic.Game.Player
 {
-    /// <summary>The keyboard and the mouse, read once a frame. Presses wait until the rules have taken a step that saw them.</summary>
+    /// <summary>The keyboard, the mouse and a gamepad, read once a frame. Presses wait until the rules have taken a step that saw them.</summary>
     public sealed class PlayerInput
     {
         private const float LookSideways = 0.0025f, LookUp = 0.002f; // radians a mouse count, as in the current game
+        private const float StickSideways = 2.6f, StickUp = 1.6f; // radians a second
         private readonly Dictionary<string, Key[]> keysOf = new Dictionary<string, Key[]>();
         private float speed = 1;
         private bool flipUp, jump;
@@ -101,6 +102,13 @@ namespace Anthropomorphic.Game.Player
         /// <summary>G: the sky drop.</summary>
         public bool DropPressed { get; private set; }
 
+        /// <summary>On a gamepad: on to the next habitat (Select), no (B), yes (A).</summary>
+        public bool NextPressed { get; private set; }
+
+        public bool BackPressed { get; private set; }
+
+        public bool YesPressed { get; private set; }
+
         /// <summary>1 to 8 (here from 0): travel to a habitat.</summary>
         public int? Number { get; private set; }
 
@@ -114,7 +122,7 @@ namespace Anthropomorphic.Game.Player
             var mouse = Mouse.current;
             Look = Vector2.zero;
             Wheel = 0;
-            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = ActPressed = SoundPressed = TimePressed = DropPressed = EditPressed = WindowPressed = false;
+            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = ActPressed = SoundPressed = TimePressed = DropPressed = EditPressed = WindowPressed = NextPressed = BackPressed = YesPressed = false;
             Number = Way = null;
             if (keys == null || nothing) return;
             ReadoutPressed = Pressed("speed");
@@ -127,6 +135,15 @@ namespace Anthropomorphic.Game.Player
             ActPressed = Pressed("act");
             for (int i = 0; i < 8; i++) if (keys[Key.Digit1 + i].wasPressedThisFrame) Number = i;
             Way = Pressed("forward") ? 0 : Pressed("right") ? 1 : Pressed("back") ? 2 : Pressed("left") ? 3 : Number < 5 ? Number : null;
+            var pad = Gamepad.current;
+            if (pad != null)
+            {
+                EscapePressed |= pad.startButton.wasPressedThisFrame;
+                ActPressed |= pad.buttonWest.wasPressedThisFrame;
+                BackPressed = pad.buttonEast.wasPressedThisFrame;
+                YesPressed = pad.buttonSouth.wasPressedThisFrame;
+                Way ??= pad.dpad.up.wasPressedThisFrame ? 0 : pad.dpad.right.wasPressedThisFrame ? 1 : pad.dpad.down.wasPressedThisFrame ? 2 : pad.dpad.left.wasPressedThisFrame ? 3 : pad.buttonNorth.wasPressedThisFrame ? 4 : (int?)null;
+            }
             if (EscapePressed) Playing = false;
             if (!Playing) return;
             if (mouse != null)
@@ -135,9 +152,17 @@ namespace Anthropomorphic.Game.Player
                 Look = new Vector2(-moved.x * LookSideways, -moved.y * (flipUp ? -LookUp : LookUp));
                 Wheel = Mathf.Clamp(mouse.scroll.ReadValue().y, -1, 1);
             }
+            if (pad != null)
+            {
+                var stick = pad.rightStick.ReadValue() * (speed * Time.unscaledDeltaTime);
+                Look += new Vector2(-stick.x * StickSideways, stick.y * (flipUp ? StickUp : -StickUp));
+                NextPressed = pad.selectButton.wasPressedThisFrame;
+                DropPressed = pad.buttonNorth.wasPressedThisFrame;
+                jump |= YesPressed;
+            }
             BattlePressed = Pressed("battle");
             ComputerPressed = keys.cKey.wasPressedThisFrame;
-            DropPressed = Pressed("drop");
+            DropPressed |= Pressed("drop");
             jump |= Pressed("jump");
         }
 
@@ -146,7 +171,8 @@ namespace Anthropomorphic.Game.Player
         {
             if (!Playing) return (0, 0);
             double Way(string more, string less) => (Held(more) ? 1 : 0) - (Held(less) ? 1 : 0);
-            return (Way("forward", "back"), Way("right", "left"));
+            var stick = Gamepad.current?.leftStick.ReadValue() ?? Vector2.zero;
+            return (Math.Clamp(Way("forward", "back") + stick.y, -1, 1), Math.Clamp(Way("right", "left") + stick.x, -1, 1));
         }
 
         /// <summary>What the keys ask for, in the contract's axes, looking along `yaw`.</summary>
@@ -155,19 +181,23 @@ namespace Anthropomorphic.Game.Player
             var (forward, right) = Steer();
             double length = Math.Max(1, Math.Sqrt(forward * forward + right * right));
             var (x, z) = ((-Math.Sin(yaw) * forward + Math.Cos(yaw) * right) / length, (-Math.Cos(yaw) * forward - Math.Sin(yaw) * right) / length);
+            var pad = Playing ? Gamepad.current : null;
             return new MoveInput
             {
-                X = x, Z = z, Forward = forward, Right = right, Jump = jump, JumpHeld = Playing && Held("jump"),
-                Sprint = Playing && Held("run"), Land = Playing && Held("land"), Down = Playing && Held("down"),
+                X = x, Z = z, Forward = forward, Right = right, Jump = jump, JumpHeld = Playing && Held("jump") || pad?.buttonSouth.isPressed == true,
+                Sprint = Playing && Held("run") || pad?.buttonEast.isPressed == true || pad?.rightTrigger.isPressed == true,
+                Land = Playing && Held("land") || pad?.leftShoulder.isPressed == true || pad?.dpad.down.isPressed == true,
+                Down = Playing && Held("down") || pad?.leftTrigger.isPressed == true,
             };
         }
 
-        /// <summary>The same under water: Space up, Ctrl down, Shift faster.</summary>
+        /// <summary>The same under water: Space up, Ctrl down, Shift faster; on a gamepad A, B and RT.</summary>
         public MoveInput Swim(double yaw)
         {
             var input = Walk(yaw);
-            input.Up = (input.JumpHeld ? 1 : 0) - (input.Down ? 1 : 0);
-            input.Fast = input.Sprint;
+            bool sinks = Playing && Gamepad.current?.buttonEast.isPressed == true;
+            input.Up = (input.JumpHeld ? 1 : 0) - (input.Down || sinks ? 1 : 0);
+            input.Fast = Playing && (Held("run") || Gamepad.current?.rightTrigger.isPressed == true);
             return input;
         }
 

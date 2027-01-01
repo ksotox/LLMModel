@@ -122,6 +122,24 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Arena' } } } }
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /api/v1/game/trainers:
+    get:
+      operationId: getTrainers
+      summary: The trainers to walk around as - the app's, then the ones this profile added (since 1.4.0)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TrainerList' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/game/trainers/{id}/model:
+    get:
+      operationId: getTrainerModel
+      summary: A trainer this profile added (binary glTF, since 1.4.0)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: pictures, in: query, schema: { type: string, enum: [png] }, description: 'png: WebP pictures in the model are turned into PNG' }
+      responses:
+        '200': { description: The model, content: { model/gltf-binary: { schema: { type: string, contentMediaType: model/gltf-binary } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
   /api/v1/game/assets:
     get:
       operationId: getAssets
@@ -274,6 +292,7 @@ components:
             sanctuary: { $ref: '#/components/schemas/Url' }
             arenas: { $ref: '#/components/schemas/Url' }
             assets: { $ref: '#/components/schemas/Url' }
+            trainers: { $ref: '#/components/schemas/Url' }
             maps: { $ref: '#/components/schemas/Url' }
     Url: { type: string, pattern: '^/', description: On this server }
     Sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
@@ -548,6 +567,21 @@ components:
             type: object
             required: [x, z, radius, height]
             properties: { x: { type: number }, z: { type: number }, radius: { type: number }, height: { type: [number, 'null'], description: 'A jump clears it when lower; null: nothing does' } }
+    TrainerList:
+      type: object
+      required: [trainers]
+      properties:
+        trainers:
+          type: array
+          items:
+            type: object
+            required: [id, name, url, licence, credit]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              url: { $ref: '#/components/schemas/Url' }
+              licence: { type: [string, 'null'] }
+              credit: { type: [string, 'null'] }
     AssetList:
       type: object
       required: [assets]

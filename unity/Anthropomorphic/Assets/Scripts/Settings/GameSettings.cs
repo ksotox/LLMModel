@@ -37,6 +37,9 @@ namespace Anthropomorphic.Game.Settings
         public bool FlipUp, Names = true, Readout;
         public string Keys = "";
 
+        /// <summary>Who you walk around as: a trainer's id.</summary>
+        public string Trainer = "builtin-iris";
+
         [NonSerialized] public KeyMap Map = new KeyMap();
 
         /// <summary>Which of Pictures this is, or null when it is the player's own mix.</summary>

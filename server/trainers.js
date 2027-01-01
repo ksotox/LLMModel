@@ -49,6 +49,20 @@ export function readGlbInfo(buf) {
   };
 }
 
+/** The models a profile added: where they are, and what was written down about each. */
+export function ownTrainers({ dataDir, userId }) {
+  const dir = path.join(dataDir, 'trainers', String(userId));
+  const list = !fs.existsSync(dir) ? [] : fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => {
+    try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; }
+  }).filter(Boolean).sort((a, b) => a.added.localeCompare(b.added));
+  /** A model's file, or null. */
+  const file = (id) => {
+    const at = path.join(dir, `${id}.glb`);
+    return ID.test(id) && fs.existsSync(at) ? at : null;
+  };
+  return { list, file };
+}
+
 /** The /api/trainers router. `dataDir`: the app's data folder. */
 export function createTrainersRouter({ dataDir }) {
   const root = path.join(dataDir, 'trainers');
@@ -57,15 +71,9 @@ export function createTrainersRouter({ dataDir }) {
   const router = express.Router();
   const fail = (status, message) => Object.assign(new Error(message), { status, expose: true });
 
-  const list = (req) => {
-    const dir = dirOf(req);
-    if (!fs.existsSync(dir)) return [];
-    return fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => {
-      try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; }
-    }).filter(Boolean).sort((a, b) => a.added.localeCompare(b.added));
-  };
+  const own = (req) => ownTrainers({ dataDir, userId: req.user.id });
 
-  router.get('/', (req, res) => res.json({ trainers: [...builtinTrainers(), ...list(req)] }));
+  router.get('/', (req, res) => res.json({ trainers: [...builtinTrainers(), ...own(req).list] }));
 
   router.post('/', upload.single('model'), (req, res) => {
     const file = req.file;
@@ -87,9 +95,8 @@ export function createTrainersRouter({ dataDir }) {
       res.set('Cache-Control', 'public, max-age=86400');
       return res.type('model/gltf-binary').sendFile(fileURLToPath(new URL(builtin.file, BUILTIN_DIR)));
     }
-    if (!ID.test(req.params.id)) throw fail(404, 'No such model');
-    const file = path.join(dirOf(req), `${req.params.id}.glb`);
-    if (!fs.existsSync(file)) throw fail(404, 'No such model');
+    const file = own(req).file(req.params.id);
+    if (!file) throw fail(404, 'No such model');
     res.set('Cache-Control', 'private, max-age=86400');
     res.type('model/gltf-binary').sendFile(file);
   });
@@ -97,7 +104,7 @@ export function createTrainersRouter({ dataDir }) {
   router.delete('/:id', (req, res) => {
     if (builtinTrainers().some((t) => t.id === req.params.id)) throw fail(400, 'The trainers that come with the app can’t be removed');
     if (!ID.test(req.params.id)) throw fail(404, 'No such model');
-    for (const ext of ['.glb', '.json']) fs.rmSync(path.join(dirOf(req), `${req.params.id}${ext}`), { force: true });
+    for (const file of [`${req.params.id}.glb`, `${req.params.id}.json`, `png/${req.params.id}.glb`]) fs.rmSync(path.join(dirOf(req), file), { force: true }); // (png: glbPictures.js)
     res.status(204).end();
   });
 

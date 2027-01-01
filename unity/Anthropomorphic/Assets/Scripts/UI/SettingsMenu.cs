@@ -1,4 +1,5 @@
 using System;
+using Anthropomorphic.Game.Server;
 using Anthropomorphic.Game.Settings;
 using Anthropomorphic.Rules.Controls;
 using UnityEngine;
@@ -13,6 +14,9 @@ namespace Anthropomorphic.Game.UI
         private readonly Action changed;
         private (string action, int slot)? waiting;
         private bool keys; // the page with the keys
+
+        /// <summary>Who you can walk around as.</summary>
+        public TrainerInfo[] Trainers = Array.Empty<TrainerInfo>();
 
         public SettingsMenu(SidePanel panel, GameSettings settings, Action changed)
         {
@@ -92,8 +96,15 @@ namespace Anthropomorphic.Game.UI
                 PictureQuality.Fill(settings.Window);
             }, false);
 
+            if (Trainers.Length > 0)
+            {
+                panel.Heading("Your trainer");
+                panel.Row();
+                foreach (var t in Trainers) panel.Button(t.Name, () => Set(() => settings.Trainer = t.Id), t.Id == settings.Trainer);
+            }
+
             panel.Heading("Looking round");
-            panel.Slider("Mouse speed", 0.2f, 3, settings.MouseSpeed, v => $"{v * 100:0}%", v => Tell(() => settings.MouseSpeed = v));
+            panel.Slider("Speed of looking", 0.2f, 3, settings.MouseSpeed, v => $"{v * 100:0}%", v => Tell(() => settings.MouseSpeed = v));
             panel.Slider("Width of the view", 45, 80, settings.View, v => $"{v:0}°", v => Tell(() => settings.View = Mathf.Round(v)));
             Options("Mouse up looks", new[] { "Up", "Down" }, settings.FlipUp ? 1 : 0, i => settings.FlipUp = i == 1, false);
 
