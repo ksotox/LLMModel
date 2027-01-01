@@ -37,6 +37,7 @@ namespace Anthropomorphic.Game
         private Land land;
         private GroundView ground;
         private GrassField grass;
+        private PropsView props;
         private Walk walk;
         private OrbitCamera orbit;
         private Herd herd;
@@ -99,6 +100,7 @@ namespace Anthropomorphic.Game
             grass?.Dispose();
             ground = null;
             grass = null;
+            props = null;
             ready = false;
             hud.AskForServer(address, key, why);
         }
@@ -111,7 +113,7 @@ namespace Anthropomorphic.Game
             ground = new GroundView(land, assets, transform);
             await Awaitable.NextFrameAsync(destroyCancellationToken);
             var nature = new NatureView(land, assets, transform);
-            new PropsView(land, assets, nature, transform);
+            props = new PropsView(land, assets, nature, transform);
             grass = new GrassField(assets);
 
             hud.Loading("Getting your trainer ready…");
@@ -192,6 +194,7 @@ namespace Anthropomorphic.Game
             Shader.SetGlobalVectorArray(Walkers, walkers);
             Shader.SetGlobalFloat(WalkerCount, count);
             grass.Draw(view);
+            props.Follow(view.transform.position);
         }
 
         private static Vector4 Walker(Vector3 at, float radius) => new Vector4(at.x, at.y, at.z, radius + 0.25f);

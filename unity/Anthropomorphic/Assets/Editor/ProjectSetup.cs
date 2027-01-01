@@ -20,7 +20,7 @@ namespace Anthropomorphic.Editor
         public const string Made = "Assets/Generated", Pictures = Made + "/Pictures";
         public const string ScenePath = Made + "/Sanctuary.unity";
         private const string PanelPath = Made + "/Panel.asset";
-        private const int Version = 2; // raise it when what is made changes: projects then set themselves up again
+        private const int Version = 3; // raise it when what is made changes: projects then set themselves up again
 
         // Which pictures come from the web game (../../public/assets/realism).
         private static readonly string[] Surfaces = { "grass", "soil", "sand", "rock", "snow", "planks", "bark" };
@@ -87,6 +87,7 @@ namespace Anthropomorphic.Editor
             File.Copy($"{from}/sky-day/sky.hdr", $"{Pictures}/sky.hdr", true);
             File.WriteAllBytes($"{Pictures}/dot.png", SoftDot(64));
             File.WriteAllBytes($"{Pictures}/ripples_Normal.png", Ripples(256));
+            File.WriteAllBytes($"{Pictures}/frond.png", Frond(512, 192));
             File.WriteAllBytes($"{Pictures}/stone.jpg", PaleStone(File.ReadAllBytes($"{from}/rock/color.jpg")));
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
             // (On the first opening Unity may have read these before it knew ImportRules.)
@@ -121,6 +122,34 @@ namespace Anthropomorphic.Editor
                     float d = new Vector2(x + 0.5f - size / 2f, y + 0.5f - size / 2f).magnitude / (size / 2f);
                     float a = Mathf.Pow(Mathf.Clamp01(1 - d), 2);
                     picture.SetPixel(x, y, new Color(1, 1, 1, a));
+                }
+            byte[] file = picture.EncodeToPNG();
+            UnityEngine.Object.DestroyImmediate(picture);
+            return file;
+        }
+
+        /// <summary>A palm's leaf, its foot on the left: leaflets on both sides of a rib, darker at the foot and along the rib.</summary>
+        private static byte[] Frond(int wide, int high)
+        {
+            const int leaflets = 30;
+            var foot = new Color(0.18f, 0.42f, 0.16f);
+            var tip = new Color(0.5f, 0.69f, 0.29f);
+            var picture = new Texture2D(wide, high, TextureFormat.RGBA32, false);
+            for (int y = 0; y < high; y++)
+                for (int x = 0; x < wide; x++)
+                {
+                    float u = (x + 0.5f) / wide;
+                    float side = Mathf.Abs((y + 0.5f) / high * 2 - 1);
+                    // Leaflets lean towards the tip, so what shows here started a little nearer the foot.
+                    float start = u - side * 0.07f;
+                    float longest = 0.97f * Mathf.Pow(Mathf.Max(0, Mathf.Sin(Mathf.PI * Mathf.Min(1, 0.1f + start * 0.9f))), 0.7f);
+                    float across = Mathf.Abs(Mathf.Repeat(start * leaflets, 1) * 2 - 1); // 0 in a leaflet's middle, 1 between two
+                    float along = side / Mathf.Max(0.01f, longest);
+                    bool leaf = start > 0 && along < 1 && across < 1.02f - 0.62f * along * along;
+                    bool rib = side < 0.035f * (1.2f - u);
+                    var colour = Color.Lerp(foot, tip, u) * (rib ? 0.62f : 1.05f - 0.3f * across);
+                    colour.a = leaf || rib ? 1 : 0;
+                    picture.SetPixel(x, y, colour);
                 }
             byte[] file = picture.EncodeToPNG();
             UnityEngine.Object.DestroyImmediate(picture);
@@ -195,7 +224,23 @@ namespace Anthropomorphic.Editor
             assets.GrassGrowth = Load<ComputeShader>("Assets/Shaders/Grass.compute");
             assets.Lettering = Material("Lettering", "Assets/Shaders/Lettering.shader");
             assets.Stone = Lit("Stone", "stone", "rock", Color.white, 0.12f);
-            assets.Bark = Lit("Bark", "bark", "bark", new Color(1.5f, 1.4f, 1.3f), 0.1f);
+            assets.Basalt = Lit("Basalt", "stone", "rock", new Color(0.4f, 0.39f, 0.37f), 0.2f);
+            assets.Paint = Lit("Paint", "stone", "planks", new Color(0.56f, 0.82f, 1.15f), 0.35f);
+            assets.PalmTrunk = Living("PalmTrunk", Picture("stone"), new Color(0.9f, 0.76f, 0.58f));
+            assets.PalmTrunk.SetTexture("_BumpMap", Picture("bark_Normal"));
+            assets.PalmTrunk.SetFloat("_UseBump", 1);
+            assets.PalmTrunk.EnableKeyword("_BUMP");
+            assets.Frond = Living("Frond", PictureAt($"{Pictures}/frond.png"), Color.white);
+            assets.Frond.SetFloat("_UseCutout", 1);
+            assets.Frond.EnableKeyword("_CUTOUT");
+            assets.Frond.SetFloat("_Cutoff", 0.4f);
+            assets.Frond.SetFloat("_AlphaToMask", 1);
+            assets.Frond.SetFloat("_Cull", 0);
+            assets.Frond.SetFloat("_Through", 0.5f);
+            assets.Frond.SetFloat("_Flutter", 1);
+            assets.Stem = Plain("Stem", new Color(0.91f, 0.88f, 0.82f), Color.black);
+            assets.Cap = Plain("Cap", new Color(0.49f, 0.36f, 1), new Color(0.42f, 0.28f, 1) * 1.6f);
+            assets.Bark = Lit("Bark", "bark", "bark", new Color(1.2f, 1.2f, 1.2f), 0.1f);
             assets.Planks = Lit("Planks", "planks", "planks", new Color(1.9f, 1.6f, 1.25f), 0.22f);
             assets.Glow = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
             assets.Glow.SetColor("_BaseColor", new Color(4, 1.5f, 0.45f));
@@ -239,6 +284,32 @@ namespace Anthropomorphic.Editor
             material.SetColor("_BaseColor", tint);
             material.SetFloat("_Smoothness", smoothness);
             return SaveMaterial(material, name);
+        }
+
+        /// <summary>One colour, no picture; `glow` is the light it gives off.</summary>
+        private static Material Plain(string name, Color colour, Color glow)
+        {
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            material.SetColor("_BaseColor", colour);
+            material.SetFloat("_Smoothness", 0.3f);
+            if (glow != Color.black)
+            {
+                material.EnableKeyword("_EMISSION");
+                material.SetColor("_EmissionColor", glow);
+                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            }
+            return SaveMaterial(material, name);
+        }
+
+        /// <summary>Something that grows, and leans in the wind.</summary>
+        private static Material Living(string name, Texture2D picture, Color tint)
+        {
+            var material = Material(name, "Assets/Shaders/Nature.shader");
+            material.SetTexture("_BaseMap", picture);
+            material.SetColor("_BaseColor", tint);
+            material.SetFloat("_Sway", 1);
+            EditorUtility.SetDirty(material);
+            return material;
         }
 
         private static Material SparkMaterial()
