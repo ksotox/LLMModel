@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { gaitRate } from './body.js';
-import { sortBones } from './animate.js';
+import { sortBones } from './bones.js';
 
 /** How far a quaternion track turns (radians): the largest angle from its first key to any other. Pure. */
 export function trackTurn(values) {

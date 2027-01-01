@@ -12,7 +12,7 @@ const JS = fileURLToPath(new URL('../public/js/', import.meta.url));
 /** The game's rules, movement and layouts: plain numbers and objects. */
 const RULES = [
   'battle/engine.js', 'battle/realtime.js', 'battle/arenaPieces.js',
-  'creature/body.js', 'game/routes.js', 'game/session.js', 'game/speedTest.js', 'game/mouse.js',
+  'creature/body.js', 'creature/bones.js', 'game/routes.js', 'game/session.js', 'game/speedTest.js', 'game/mouse.js',
   'sanctuary/habitatPlan.js', 'sanctuary/landEdits.js', 'sanctuary/landShape.js', 'sanctuary/look.js',
   'sanctuary/mapEdits.js', 'sanctuary/natureLayout.js', 'sanctuary/paths.js', 'sanctuary/player.js',
   'sanctuary/rig.js', 'sanctuary/seat.js', 'sanctuary/terrain.js', 'sanctuary/waterEdits.js', 'sanctuary/worldPlan.js', 'sanctuary/zoo.js',
@@ -54,6 +54,16 @@ describe('architecture: the rules stand alone', () => {
       assert.equal(found, null, 'uses no browser feature');
     });
   }
+});
+
+describe('architecture: the recordings for the Unity game', () => {
+  test('scripts/golden.mjs is made from rules alone, so it runs without npm install (the C# job does)', () => {
+    const text = fs.readFileSync(new URL('../scripts/golden.mjs', import.meta.url), 'utf8');
+    const specs = [...text.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
+    const strangers = specs.filter((s) => !s.startsWith('node:') && !RULES.includes(s.replace('../public/js/', '')));
+    assert.ok(specs.length > 5);
+    assert.deepEqual(strangers, ['../server/maps.js'].filter((s) => specs.includes(s)));
+  });
 });
 
 describe('architecture: the server is reached in one place', () => {

@@ -2,3 +2,6 @@
 *.cmd -text
 *.ico binary
 *.sh text eol=lf
+# Unity writes its files with LF on every system.
+unity/** text=auto eol=lf
+*.bytes binary

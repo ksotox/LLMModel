@@ -8,6 +8,8 @@ namespace Anthropomorphic.Rules
         /// <summary>JavaScript's Math.round: halves go up. (C#'s own rounds halves to the even number.)</summary>
         public static double Round(double v) => Math.Floor(v + 0.5);
 
+        public static double Lerp(double from, double to, double share) => from + (to - from) * share;
+
         public static double Hypot(double x, double z) => Math.Sqrt(x * x + z * z);
 
         public static double Hypot(double x, double y, double z) => Math.Sqrt(x * x + y * y + z * z);

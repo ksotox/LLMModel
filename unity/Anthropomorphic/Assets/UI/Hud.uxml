@@ -1,0 +1,36 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="Hud.uss" />
+    <ui:VisualElement name="screen" class="screen" picking-mode="Ignore">
+        <ui:VisualElement name="connect" class="cover">
+            <ui:VisualElement class="card">
+                <ui:Label text="Anthropómorphic" class="title" />
+                <ui:Label text="Your Pokémon come from the Pokédex on this PC. Open it, go to Profile → Connected programs, add “Unity” and copy the key here." class="text" />
+                <ui:TextField name="address" label="Pokédex address" />
+                <ui:TextField name="key" label="Key" password="true" />
+                <ui:Label name="problem" class="problem" />
+                <ui:Button name="play" text="Play" class="play" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="loading" class="cover" picking-mode="Ignore">
+            <ui:Label name="step" class="step" />
+        </ui:VisualElement>
+        <ui:VisualElement name="battle" class="battle" picking-mode="Ignore">
+            <ui:VisualElement class="fighters" picking-mode="Ignore">
+                <ui:VisualElement class="fighter" picking-mode="Ignore">
+                    <ui:Label name="name0" class="name" />
+                    <ui:VisualElement class="track"><ui:VisualElement name="hp0" class="hp" /></ui:VisualElement>
+                    <ui:VisualElement class="track thin"><ui:VisualElement name="energy" class="energy" /></ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="fighter theirs" picking-mode="Ignore">
+                    <ui:Label name="name1" class="name" />
+                    <ui:VisualElement class="track"><ui:VisualElement name="hp1" class="hp" /></ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="news" class="news" picking-mode="Ignore" />
+            <ui:VisualElement name="moves" class="moves" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:Label name="stamina" class="stamina" picking-mode="Ignore" />
+        <ui:Label name="hint" class="hint" picking-mode="Ignore" />
+        <ui:Label name="readout" class="readout" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

@@ -1,0 +1,954 @@
+{
+ "models": [
+  {
+   "name": "CommonTree_1",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree"
+   ],
+   "shapes": [
+    "tree.023",
+    "CommonTree_1_far1",
+    "CommonTree_1_far2"
+   ]
+  },
+  {
+   "name": "CommonTree_2",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree"
+   ],
+   "shapes": [
+    "tree.024",
+    "CommonTree_2_far1",
+    "CommonTree_2_far2"
+   ]
+  },
+  {
+   "name": "CommonTree_3",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree"
+   ],
+   "shapes": [
+    "tree.025",
+    "CommonTree_3_far1",
+    "CommonTree_3_far2"
+   ]
+  },
+  {
+   "name": "CommonTree_5",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree"
+   ],
+   "shapes": [
+    "tree.027",
+    "CommonTree_5_far1",
+    "CommonTree_5_far2"
+   ]
+  },
+  {
+   "name": "Pine_1",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_Pine"
+   ],
+   "shapes": [
+    "tree.028",
+    "Pine_1_far1",
+    "Pine_1_far2"
+   ]
+  },
+  {
+   "name": "Pine_2",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_Pine"
+   ],
+   "shapes": [
+    "tree.029",
+    "Pine_2_far1",
+    "Pine_2_far2"
+   ]
+  },
+  {
+   "name": "Pine_3",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_Pine"
+   ],
+   "shapes": [
+    "tree.030",
+    "Pine_3_far1",
+    "Pine_3_far2"
+   ]
+  },
+  {
+   "name": "TwistedTree_1",
+   "materials": [
+    "Bark_TwistedTree",
+    "Leaves_TwistedTree"
+   ],
+   "shapes": [
+    "tree.038",
+    "TwistedTree_1_far1",
+    "TwistedTree_1_far2"
+   ]
+  },
+  {
+   "name": "DeadTree_1",
+   "materials": [
+    "Bark_DeadTree"
+   ],
+   "shapes": [
+    "tree",
+    "DeadTree_1_far1",
+    "DeadTree_1_far2"
+   ]
+  },
+  {
+   "name": "Bush_Common",
+   "materials": [
+    "Leaves_TwistedTree"
+   ],
+   "shapes": [
+    "tree.008",
+    "Bush_Common_far1",
+    "Bush_Common_far2"
+   ]
+  },
+  {
+   "name": "Bush_Common_Flowers",
+   "materials": [
+    "Leaves_NormalTree",
+    "Flowers"
+   ],
+   "shapes": [
+    "tree.009",
+    "Bush_Common_Flowers_far1",
+    "Bush_Common_Flowers_far2"
+   ]
+  },
+  {
+   "name": "Grass_Common_Short",
+   "materials": [
+    "Grass"
+   ],
+   "shapes": [
+    "Plane.014"
+   ]
+  },
+  {
+   "name": "Grass_Common_Tall",
+   "materials": [
+    "Grass"
+   ],
+   "shapes": [
+    "Plane.013"
+   ]
+  },
+  {
+   "name": "Grass_Wispy_Tall",
+   "materials": [
+    "Grass"
+   ],
+   "shapes": [
+    "Plane.017"
+   ]
+  },
+  {
+   "name": "Flower_3_Group",
+   "materials": [
+    "Leaves",
+    "Flowers"
+   ],
+   "shapes": [
+    "Plane.021"
+   ]
+  },
+  {
+   "name": "Flower_4_Group",
+   "materials": [
+    "Leaves",
+    "Flowers"
+   ],
+   "shapes": [
+    "Plane.003"
+   ]
+  },
+  {
+   "name": "Clover_1",
+   "materials": [
+    "Leaves"
+   ],
+   "shapes": [
+    "Cylinder.018"
+   ]
+  },
+  {
+   "name": "Fern_1",
+   "materials": [
+    "Leaves"
+   ],
+   "shapes": [
+    "Plane.023",
+    "Fern_1_far1",
+    "Fern_1_far2"
+   ]
+  },
+  {
+   "name": "Plant_1_Big",
+   "materials": [
+    "Leaves"
+   ],
+   "shapes": [
+    "Plane.035",
+    "Plant_1_Big_far1",
+    "Plant_1_Big_far2"
+   ]
+  },
+  {
+   "name": "Mushroom_Common",
+   "materials": [
+    "Mushrooms"
+   ],
+   "shapes": [
+    "Cube.032",
+    "Mushroom_Common_far1",
+    "Mushroom_Common_far2"
+   ]
+  },
+  {
+   "name": "Rock_Medium_1",
+   "materials": [
+    "Rocks"
+   ],
+   "shapes": [
+    "Cube.005_Retopology.001",
+    "Rock_Medium_1_far1",
+    "Rock_Medium_1_far2"
+   ]
+  },
+  {
+   "name": "Rock_Medium_2",
+   "materials": [
+    "Rocks"
+   ],
+   "shapes": [
+    "Cube.004_Retopology.001",
+    "Rock_Medium_2_far1",
+    "Rock_Medium_2_far2"
+   ]
+  },
+  {
+   "name": "RockPath_Round_Wide",
+   "materials": [
+    "PathRocks"
+   ],
+   "shapes": [
+    "Cube.017_Retopology.028",
+    "RockPath_Round_Wide_far1",
+    "RockPath_Round_Wide_far2"
+   ]
+  },
+  {
+   "name": "Pebble_Round_1",
+   "materials": [
+    "PathRocks"
+   ],
+   "shapes": [
+    "Cube.017_Retopology.008"
+   ]
+  },
+  {
+   "name": "CommonTree_1_Autumn",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree_Autumn"
+   ],
+   "shapes": [
+    "tree.023",
+    "CommonTree_1_far1",
+    "CommonTree_1_far2"
+   ]
+  },
+  {
+   "name": "CommonTree_2_Autumn",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree_Autumn"
+   ],
+   "shapes": [
+    "tree.024",
+    "CommonTree_2_far1",
+    "CommonTree_2_far2"
+   ]
+  },
+  {
+   "name": "CommonTree_3_Autumn",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree_Autumn"
+   ],
+   "shapes": [
+    "tree.025",
+    "CommonTree_3_far1",
+    "CommonTree_3_far2"
+   ]
+  },
+  {
+   "name": "CommonTree_5_Autumn",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree_Autumn"
+   ],
+   "shapes": [
+    "tree.027",
+    "CommonTree_5_far1",
+    "CommonTree_5_far2"
+   ]
+  },
+  {
+   "name": "CommonTree_1_Lilac",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree_Lilac"
+   ],
+   "shapes": [
+    "tree.023",
+    "CommonTree_1_far1",
+    "CommonTree_1_far2"
+   ]
+  },
+  {
+   "name": "CommonTree_2_Lilac",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree_Lilac"
+   ],
+   "shapes": [
+    "tree.024",
+    "CommonTree_2_far1",
+    "CommonTree_2_far2"
+   ]
+  },
+  {
+   "name": "CommonTree_3_Lilac",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree_Lilac"
+   ],
+   "shapes": [
+    "tree.025",
+    "CommonTree_3_far1",
+    "CommonTree_3_far2"
+   ]
+  },
+  {
+   "name": "CommonTree_5_Lilac",
+   "materials": [
+    "Bark_NormalTree",
+    "Leaves_NormalTree_Lilac"
+   ],
+   "shapes": [
+    "tree.027",
+    "CommonTree_5_far1",
+    "CommonTree_5_far2"
+   ]
+  }
+ ],
+ "meshes": [
+  {
+   "name": "tree.023",
+   "points": 6800,
+   "corners": [
+    13035,
+    5760
+   ]
+  },
+  {
+   "name": "tree.024",
+   "points": 5615,
+   "corners": [
+    12930,
+    4014
+   ]
+  },
+  {
+   "name": "tree.025",
+   "points": 4772,
+   "corners": [
+    5115,
+    5400
+   ]
+  },
+  {
+   "name": "tree.027",
+   "points": 3855,
+   "corners": [
+    5646,
+    3900
+   ]
+  },
+  {
+   "name": "tree.028",
+   "points": 3299,
+   "corners": [
+    9531,
+    2310
+   ]
+  },
+  {
+   "name": "tree.029",
+   "points": 3153,
+   "corners": [
+    8634,
+    2310
+   ]
+  },
+  {
+   "name": "tree.030",
+   "points": 3814,
+   "corners": [
+    13506,
+    1386
+   ]
+  },
+  {
+   "name": "tree.038",
+   "points": 9647,
+   "corners": [
+    21636,
+    7056
+   ]
+  },
+  {
+   "name": "tree",
+   "points": 4592,
+   "corners": [
+    18507
+   ]
+  },
+  {
+   "name": "tree.008",
+   "points": 1800,
+   "corners": [
+    2700
+   ]
+  },
+  {
+   "name": "tree.009",
+   "points": 2318,
+   "corners": [
+    2700,
+    1404
+   ]
+  },
+  {
+   "name": "Plane.014",
+   "points": 153,
+   "corners": [
+    465
+   ]
+  },
+  {
+   "name": "Plane.013",
+   "points": 303,
+   "corners": [
+    978
+   ]
+  },
+  {
+   "name": "Plane.017",
+   "points": 553,
+   "corners": [
+    1866
+   ]
+  },
+  {
+   "name": "Plane.021",
+   "points": 549,
+   "corners": [
+    2130,
+    135
+   ]
+  },
+  {
+   "name": "Plane.003",
+   "points": 1293,
+   "corners": [
+    1470,
+    3600
+   ]
+  },
+  {
+   "name": "Cylinder.018",
+   "points": 267,
+   "corners": [
+    1137
+   ]
+  },
+  {
+   "name": "Plane.023",
+   "points": 234,
+   "corners": [
+    864
+   ]
+  },
+  {
+   "name": "Plane.035",
+   "points": 324,
+   "corners": [
+    1080
+   ]
+  },
+  {
+   "name": "Cube.032",
+   "points": 555,
+   "corners": [
+    2640
+   ]
+  },
+  {
+   "name": "Cube.005_Retopology.001",
+   "points": 351,
+   "corners": [
+    1026
+   ]
+  },
+  {
+   "name": "Cube.004_Retopology.001",
+   "points": 249,
+   "corners": [
+    732
+   ]
+  },
+  {
+   "name": "Cube.017_Retopology.028",
+   "points": 7066,
+   "corners": [
+    10500
+   ]
+  },
+  {
+   "name": "Cube.017_Retopology.008",
+   "points": 290,
+   "corners": [
+    408
+   ]
+  },
+  {
+   "name": "CommonTree_1_far1",
+   "points": 3203,
+   "corners": [
+    5865,
+    2586
+   ]
+  },
+  {
+   "name": "CommonTree_1_far2",
+   "points": 1135,
+   "corners": [
+    1554,
+    918
+   ]
+  },
+  {
+   "name": "CommonTree_2_far1",
+   "points": 2665,
+   "corners": [
+    5817,
+    1806
+   ]
+  },
+  {
+   "name": "CommonTree_2_far2",
+   "points": 947,
+   "corners": [
+    1533,
+    642
+   ]
+  },
+  {
+   "name": "CommonTree_3_far1",
+   "points": 2197,
+   "corners": [
+    2301,
+    2424
+   ]
+  },
+  {
+   "name": "CommonTree_3_far2",
+   "points": 780,
+   "corners": [
+    609,
+    864
+   ]
+  },
+  {
+   "name": "CommonTree_5_far1",
+   "points": 1793,
+   "corners": [
+    2535,
+    1752
+   ]
+  },
+  {
+   "name": "CommonTree_5_far2",
+   "points": 638,
+   "corners": [
+    669,
+    624
+   ]
+  },
+  {
+   "name": "Pine_1_far1",
+   "points": 2068,
+   "corners": [
+    4284,
+    1587
+   ]
+  },
+  {
+   "name": "Pine_1_far2",
+   "points": 1300,
+   "corners": [
+    1794,
+    960
+   ]
+  },
+  {
+   "name": "Pine_2_far1",
+   "points": 2037,
+   "corners": [
+    3885,
+    1668
+   ]
+  },
+  {
+   "name": "Pine_2_far2",
+   "points": 1306,
+   "corners": [
+    1524,
+    1083
+   ]
+  },
+  {
+   "name": "Pine_3_far1",
+   "points": 2178,
+   "corners": [
+    6072,
+    1080
+   ]
+  },
+  {
+   "name": "Pine_3_far2",
+   "points": 1086,
+   "corners": [
+    1620,
+    777
+   ]
+  },
+  {
+   "name": "TwistedTree_1_far1",
+   "points": 4626,
+   "corners": [
+    9732,
+    3174
+   ]
+  },
+  {
+   "name": "TwistedTree_1_far2",
+   "points": 1683,
+   "corners": [
+    2580,
+    1128
+   ]
+  },
+  {
+   "name": "DeadTree_1_far1",
+   "points": 2444,
+   "corners": [
+    8325
+   ]
+  },
+  {
+   "name": "DeadTree_1_far2",
+   "points": 1299,
+   "corners": [
+    3408
+   ]
+  },
+  {
+   "name": "Bush_Common_far1",
+   "points": 808,
+   "corners": [
+    1212
+   ]
+  },
+  {
+   "name": "Bush_Common_far2",
+   "points": 288,
+   "corners": [
+    432
+   ]
+  },
+  {
+   "name": "Bush_Common_Flowers_far1",
+   "points": 1041,
+   "corners": [
+    1212,
+    624
+   ]
+  },
+  {
+   "name": "Bush_Common_Flowers_far2",
+   "points": 362,
+   "corners": [
+    432,
+    195
+   ]
+  },
+  {
+   "name": "Fern_1_far1",
+   "points": 125,
+   "corners": [
+    399
+   ]
+  },
+  {
+   "name": "Fern_1_far2",
+   "points": 57,
+   "corners": [
+    147
+   ]
+  },
+  {
+   "name": "Plant_1_Big_far1",
+   "points": 276,
+   "corners": [
+    795
+   ]
+  },
+  {
+   "name": "Plant_1_Big_far2",
+   "points": 96,
+   "corners": [
+    198
+   ]
+  },
+  {
+   "name": "Mushroom_Common_far1",
+   "points": 287,
+   "corners": [
+    1188
+   ]
+  },
+  {
+   "name": "Mushroom_Common_far2",
+   "points": 119,
+   "corners": [
+    282
+   ]
+  },
+  {
+   "name": "Rock_Medium_1_far1",
+   "points": 251,
+   "corners": [
+    624
+   ]
+  },
+  {
+   "name": "Rock_Medium_1_far2",
+   "points": 160,
+   "corners": [
+    336
+   ]
+  },
+  {
+   "name": "Rock_Medium_2_far1",
+   "points": 186,
+   "corners": [
+    468
+   ]
+  },
+  {
+   "name": "Rock_Medium_2_far2",
+   "points": 140,
+   "corners": [
+    300
+   ]
+  },
+  {
+   "name": "RockPath_Round_Wide_far1",
+   "points": 7066,
+   "corners": [
+    10500
+   ]
+  },
+  {
+   "name": "RockPath_Round_Wide_far2",
+   "points": 7066,
+   "corners": [
+    10500
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "Bark_NormalTree",
+   "colour": "Bark_NormalTree",
+   "normal": "Bark_NormalTree_Normal",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0
+  },
+  {
+   "name": "Leaves_NormalTree",
+   "colour": "Leaves_NormalTree_C",
+   "normal": "",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0.45
+  },
+  {
+   "name": "Leaves_Pine",
+   "colour": "Leaf_Pine_C",
+   "normal": "",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0.45
+  },
+  {
+   "name": "Bark_TwistedTree",
+   "colour": "Bark_TwistedTree",
+   "normal": "Bark_TwistedTree_Normal",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0
+  },
+  {
+   "name": "Leaves_TwistedTree",
+   "colour": "Leaves_TwistedTree_C",
+   "normal": "",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0.45
+  },
+  {
+   "name": "Bark_DeadTree",
+   "colour": "Bark_DeadTree",
+   "normal": "Bark_TwistedTree_Normal",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0
+  },
+  {
+   "name": "Flowers",
+   "colour": "Flowers",
+   "normal": "",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0.45
+  },
+  {
+   "name": "Grass",
+   "colour": "Grass",
+   "normal": "",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0
+  },
+  {
+   "name": "Leaves",
+   "colour": "Leaves",
+   "normal": "",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0.45
+  },
+  {
+   "name": "Mushrooms",
+   "colour": "Mushrooms",
+   "normal": "",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0
+  },
+  {
+   "name": "Rocks",
+   "colour": "Rocks_Diffuse",
+   "normal": "",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0
+  },
+  {
+   "name": "PathRocks",
+   "colour": "PathRocks_Diffuse",
+   "normal": "",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0
+  },
+  {
+   "name": "Leaves_NormalTree_Autumn",
+   "colour": "Leaves_NormalTree_Autumn",
+   "normal": "",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0.45
+  },
+  {
+   "name": "Leaves_NormalTree_Lilac",
+   "colour": "Leaves_NormalTree_Lilac",
+   "normal": "",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "cutout": 0.45
+  }
+ ]
+}

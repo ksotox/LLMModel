@@ -1,0 +1,11 @@
+{
+  "name": "Anthropomorphic.Editor",
+  "rootNamespace": "Anthropomorphic.Editor",
+  "references": [
+    "Anthropomorphic.Game",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

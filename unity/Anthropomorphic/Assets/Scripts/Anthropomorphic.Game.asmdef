@@ -1,0 +1,12 @@
+{
+  "name": "Anthropomorphic.Game",
+  "rootNamespace": "Anthropomorphic.Game",
+  "references": [
+    "Anthropomorphic.Rules",
+    "Unity.InputSystem",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "glTFast"
+  ],
+  "autoReferenced": true
+}

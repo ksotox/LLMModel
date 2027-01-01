@@ -18,7 +18,7 @@ import { createAssetList } from './gameAssets.js';
 import { speciesForCardName } from './species.js';
 
 /** Grows by the rules of semver: a new field is a minor version; removing or changing one would be /api/v2. */
-export const CONTRACT_VERSION = '1.0.0';
+export const CONTRACT_VERSION = '1.1.0';
 export const GAME_API = '/api/v1/game';
 
 const error = (status, message) => Object.assign(new Error(message), { status, expose: true });

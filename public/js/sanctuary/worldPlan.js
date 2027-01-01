@@ -146,7 +146,7 @@ export function sanctuaryWorld(map, roles) {
     paths: { halfWidth: PATH_WIDTH, lines: [...(lake.moved ? INLAND_PATHS : PATHS).lines, ...own].map(line) },
     habitats: HABITATS.map((h) => {
       const here = h.id === 'shore' ? lake : h;
-      return { id: h.id, name: h.name, types: h.types, x: mm(here.x), z: mm(here.z), radius: h.r };
+      return { id: h.id, name: h.name, types: h.types, x: mm(here.x), z: mm(here.z), radius: h.r, ...(h.ring ? { ring: h.ring } : {}) };
     }),
     props: props.map((p) => ({
       kind: p.kind, habitat: p.habitat, ...(p.name ? { name: p.name } : {}),

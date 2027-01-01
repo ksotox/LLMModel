@@ -1409,3 +1409,12 @@ check the real services with `npm run check:live`.
 - The owner decided: the Sanctuary and PokéBattles move to Unity 6.7 LTS; the benchmark becomes a quality check (ADR 0007, roadmap G4–G10).
 - `unity/Anthropomorphic/Packages/com.anthropomorphic.rules`: both kinds of battle, the computer player, all movement, creature sizes and poses, in C# without Unity code.
 - Proven the same: every recording in `contracts/golden` (new: `poses.json`), and 2,000 made-up battles (`golden.mjs many`). A new CI job runs both.
+
+## Phase 85: a first piece of the Sanctuary in Unity (G4, second half)
+- `unity/Anthropomorphic` can be opened in Unity 6.7: the land, paths, water, nature and habitats from `/api/v1/game`, a trainer, 8 of your Pokémon, one
+  real-time battle. It sets itself up on the first opening. `unity/get-project.ps1` downloads and updates it (tested on Windows in CI).
+- New C# rules, each with recordings: who lives where and how they wander (`zoo`), bones for models without any (`skeletons`), the trainer's limbs (`trainer`).
+- Contract 1.1.0: a model with `?pictures=png` (Unity's reader has no WebP; `server/glbPictures.js`), and a habitat's `ring`.
+- Checked without Unity: the game's scripts and URP shaders compile against Unity's published sources, the editor scripts against the signatures there, and the
+  client's own types read a real server's answers. **Not yet seen in Unity itself.**
+- URP 17.7's volumetric fog is switched off by Unity (`VOLUMETRIC_FOG`), so the distance uses ordinary fog.
