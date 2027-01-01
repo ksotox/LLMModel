@@ -116,7 +116,6 @@ namespace Anthropomorphic.Editor
             material.EnableKeyword(keyword);
         }
 
-        private static Texture2D Picture(string name) =>
-            ProjectSetup.Load<Texture2D>($"{From}/{name}.png") ?? throw new InvalidOperationException($"{From}/{name}.png is missing");
+        private static Texture2D Picture(string name) => ProjectSetup.PictureAt($"{From}/{name}.png");
     }
 }

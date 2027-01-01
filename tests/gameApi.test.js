@@ -107,6 +107,7 @@ describe('the game API and its contract', () => {
     assert.doesNotMatch(JSON.stringify(body), /12\.5|from Kim|Binder/, 'price paid, notes and storage stay home');
     const picture = await get(voltorb.picture, bearer(key));
     assert.equal(picture.headers.get('content-type'), 'image/png');
+    assert.equal((await get(`${voltorb.picture}?pictures=png`, bearer(key))).headers.get('content-type'), 'image/png');
     assert.equal(unknown.picture, null);
     assert.equal((await get(`${API}/cards/${ids.plain}/picture`, bearer(key))).status, 404);
   });

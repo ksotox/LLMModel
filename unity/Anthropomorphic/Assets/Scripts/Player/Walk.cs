@@ -9,7 +9,7 @@ namespace Anthropomorphic.Game.Player
     /// <summary>Walks the trainer by the rules, 60 steps a second, and draws them in between the last two.</summary>
     public sealed class Walk
     {
-        public readonly Mover Mover;
+        public Mover Mover { get; private set; }
         public readonly TrainerView View;
         private readonly Land land;
         private TrainerState state;
@@ -34,6 +34,17 @@ namespace Anthropomorphic.Game.Player
         {
             before = (Mover.X, Mover.Y, Mover.Z, Mover.Facing);
             MoverRules.Step(Mover, input, dt, land);
+        }
+
+        /// <summary>Stand somewhere else at once, looking along `facing`.</summary>
+        public void Travel(double x, double z, double facing)
+        {
+            var there = Mover.OnFoot(x, z);
+            there.Stamina = Mover.Stamina;
+            there.Facing = facing;
+            there.Y = land.HeightAt(x, z);
+            Mover = there;
+            before = (x, there.Y, z, facing);
         }
 
         /// <summary>`share`: how far between the last two steps this moment is.</summary>

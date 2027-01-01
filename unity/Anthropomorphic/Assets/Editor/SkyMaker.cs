@@ -9,7 +9,7 @@ namespace Anthropomorphic.Editor
     public static class SkyMaker
     {
         private const int Face = 128, Mips = 8, Samples = 96;
-        private const float SkyStrength = 0.62f; // how much of the photograph's light the land gets, against its own sun
+        private const float SkyStrength = 0.75f; // how much of the photograph's light the land gets, against its own sun
         private const float SunCap = 12; // the sun's disc is a light of its own, so the sky's light leaves it out
 
         public sealed class Sky
@@ -23,7 +23,7 @@ namespace Anthropomorphic.Editor
 
         public static Sky Make(string picture, string folder)
         {
-            var photo = ProjectSetup.Load<Texture2D>(picture) ?? throw new InvalidOperationException($"{picture} wasn't imported");
+            var photo = ProjectSetup.PictureAt(picture);
             var view = new Panorama(photo);
             var skybox = new Material(Shader.Find("Skybox/Panoramic"));
             skybox.SetTexture("_MainTex", photo);

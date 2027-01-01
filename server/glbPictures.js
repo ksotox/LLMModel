@@ -1,5 +1,5 @@
 // A 3D model (binary glTF) with its WebP pictures turned into PNG, for clients that can't read WebP (Unity).
-// Everything else in the file (shapes, bones, animations, Draco data) stays byte for byte the same.
+// Everything else in the file (shapes, bones, animations, Draco data) stays byte for byte the same. A card's picture can be turned too.
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -51,6 +51,12 @@ export async function png({ width, height, data }) {
 }
 
 const isWebp = (b) => b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP';
+
+/** A picture file's bytes as PNG, or null when it isn't WebP (use the file as it is). */
+export async function pngPicture(file, decode = decodeWebp) {
+  const bytes = await fs.readFile(file);
+  return isWebp(bytes) ? png(await decode(bytes)) : null;
+}
 
 /** The model with PNG pictures, or null when it has no WebP ones (use the file as it is). Throws on a broken file. */
 export async function withPngPictures(glb, decode = decodeWebp) {

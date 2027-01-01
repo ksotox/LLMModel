@@ -21,6 +21,7 @@ test('every Unity file has an id of its own (node scripts/unity-metas.mjs)', () 
     assert.ok(guid, `${file}.meta has no id`);
     assert.equal(ids.get(guid), undefined, `${file} shares its id with ${ids.get(guid)}`);
     ids.set(guid, file);
+    if (file.endsWith('.png')) assert.match(read(`${file}.meta`), /^TextureImporter:$/m, `${file}.meta says it is a picture`);
   }
   const known = new Set(assets().map((a) => `${a.path}.meta`));
   const walk = (dir) => fs.readdirSync(path.join(PROJECT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : `${dir}/${e.name}`));

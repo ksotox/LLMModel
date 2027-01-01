@@ -830,6 +830,15 @@ try {
   assert.ok((await sanc(() => document.querySelector('.sanc').sanctuary.plan.filter((p) => p.kind === 'sign').length)) >= 6, 'a sign at each habitat');
   assert.ok(await page.locator('.stamina-ring').isHidden(), 'no stamina ring while it is full');
   await shot('36-sanctuary');
+  // F8: the speed check flies its route and hands over a report (fast-forwarded to its last second).
+  await page.keyboard.press('F8');
+  await page.waitForFunction(() => document.querySelector('.sanc').sanctuary.check?.at, null, { timeout: 30000 });
+  assert.ok(await page.locator('.sanc-top').isHidden(), 'nothing over the picture while it runs');
+  const [report] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), sanc(() => { document.querySelector('.sanc').sanctuary.check.t = 58; })]);
+  const reportText = fs.readFileSync(await report.path(), 'utf8');
+  assert.match(reportText, /Once round the plaza<\/td><td>[1-9]/, 'the flight was timed');
+  assert.match(reportText, /<img src="data:image\/jpeg/, 'with a picture');
+  assert.equal(await sanc(() => document.querySelector('.sanc').sanctuary.check), null, 'and the game goes on');
   await page.keyboard.press('KeyE');
   await page.locator('.radial-menu .radial-center', { hasText: who }).waitFor();
   await page.getByRole('menuitem', { name: 'Follow' }).click();

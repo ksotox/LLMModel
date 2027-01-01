@@ -93,7 +93,7 @@ namespace Anthropomorphic.Game.Creatures
         /// <summary>Lets go of the model's meshes and pictures together with the model.</summary>
         private sealed class OwnsImport : MonoBehaviour
         {
-            public GltfImport Import;
+            [System.NonSerialized] public GltfImport Import;
 
             private void OnDestroy() => Import?.Dispose();
         }

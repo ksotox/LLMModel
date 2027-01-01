@@ -1,6 +1,7 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:Style src="Hud.uss" />
     <ui:VisualElement name="screen" class="screen" picking-mode="Ignore">
+        <ui:VisualElement name="names" class="names" picking-mode="Ignore" />
         <ui:VisualElement name="connect" class="cover">
             <ui:VisualElement class="card">
                 <ui:Label text="Anthropómorphic" class="title" />
@@ -28,6 +29,19 @@
             </ui:VisualElement>
             <ui:Label name="news" class="news" picking-mode="Ignore" />
             <ui:VisualElement name="moves" class="moves" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="wheel" class="wheel" picking-mode="Ignore">
+            <ui:VisualElement name="ring" class="ring" picking-mode="Ignore">
+                <ui:Label name="who" class="who" picking-mode="Ignore" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="about" class="about">
+            <ui:VisualElement class="card about-card">
+                <ui:Label name="aboutName" class="title" />
+                <ui:Label name="aboutText" class="text" />
+                <ui:VisualElement name="aboutPicture" class="picture" />
+                <ui:Button name="aboutClose" text="Close (Esc)" class="play" />
+            </ui:VisualElement>
         </ui:VisualElement>
         <ui:Label name="stamina" class="stamina" picking-mode="Ignore" />
         <ui:Label name="hint" class="hint" picking-mode="Ignore" />

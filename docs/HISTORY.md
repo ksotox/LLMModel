@@ -1428,5 +1428,28 @@ check the real services with `npm run check:live`.
 - New C# rules, each with recordings: who lives where and how they wander (`zoo`), bones for models without any (`skeletons`), the trainer's limbs (`trainer`).
 - Contract 1.1.0: a model with `?pictures=png` (Unity's reader has no WebP; `server/glbPictures.js`), and a habitat's `ring`.
 - Checked without Unity: the game's scripts and URP shaders compile against Unity's published sources, the editor scripts against the signatures there, and the
-  client's own types read a real server's answers. **Not yet seen in Unity itself.**
+  client's own types read a real server's answers.
 - URP 17.7's volumetric fog is switched off by Unity (`VOLUMETRIC_FOG`), so the distance uses ordinary fog.
+- First opening on the owner's PC: the game's code compiled; the set-up script missed a reference to `Unity.RenderPipelines.GPUDriven.Runtime` (Unity keeps
+  `GPUResidentDrawerMode` there). Every other package type used was then checked against the assembly it lives in. Unity's warnings about static tables are
+  off (`csc.rsp`): they never change, so there is nothing to reset between plays.
+- Second opening: the set-up ran and stopped at a nature picture Unity had not read as a texture. Two likely causes, both fixed: those pictures' `.meta` files
+  didn't name an importer, and the set-up could start while Unity was still reading files. A picture that still fails is read once more, then the error says what is known.
+- Third opening: **it runs** (the owner's screenshot, 2027-01-01). What it showed, measured in the picture: everything in shade nearly black, and the ruins
+  brown-black. Unity's ACES curve is harsher than three.js's, so the look uses Neutral with a little more sky light; ruins get pale stone made from the
+  cliff picture; wood is lighter; signs' names are bold and fill the board. Set-up version 2: projects make these again by themselves.
+
+## Phase 86: the speed check, and the habitats' furniture in Unity (G5, start of G6)
+- **F8 in both games** flies the same 58 seconds past seven places and saves a page: frames a second, 1% low, slowest frame, a picture of each place. The
+  path, the sums and the page are rules (`sanctuary/speedCheck.js`, `game/frameStats.js`; `SpeedCheck.cs`) with a recording, so both measure alike.
+  PresentMon isn't needed: one key instead of a tool to install.
+- A menu entry builds the Unity game and starts it: the Editor slows a game down. 24 unused materials keep the Pokémon models' shaders in the built game.
+- **Real furniture** instead of stand-ins: palms, rowing boat, pier, ruined pillars and walls, stone ring, logs, campfire with flames and its own flickering
+  light, glowing mushrooms, fireflies, plank signs, the plaza's ring of stones, pollen in the air. Built from blocks, lathe shapes and bent sheets
+  (`ShapeBuilder`, `Furniture`), with the same random draws as the web game, so the same pillars stand.
+- Checked without Unity: the shape code ran against a small copy of Unity's vector classes; every triangle faces outwards, and the shapes were drawn in a
+  browser. Not seen yet: how they, the fire and the fireflies look in Unity. Set-up version 3.
+- **All your Pokémon live there**: as their card at first, then the nearest 24 get their 3D model, 6 before you start and the rest while you play (not while you
+  run or jump). Names within 14 m. E opens a wheel (follow me, pet, card, battle); 1–8 travel to a habitat, as in the web game.
+- **Sounds without sound files** (`SoundMaker`): wind, lake, campfire, birdsong from the trees round you, footsteps on grass and in water. M: on or off.
+- Contract 1.2.0: a card's picture with `?pictures=png`, as Unity can't read WebP.
