@@ -1476,3 +1476,13 @@ check the real services with `npm run check:live`.
 - An island of sand under palms, a rowing boat, driftwood, a pier with a lamp, two bobbing buoys, and the sea breaking on the shore (`StadiumBeach.cs`, `Beach.shader`).
 - The sea is the lake's water with its own colours and a swell (`_Sea` in `Water.shader`). The sand is dark and shining where the waves have just been.
 - It has the Sanctuary's own sky: day, evening or night (T), not only a day and a sunset as in the web game.
+
+## Phase 90: the map editor and your own arenas in Unity (G9)
+- **F6** opens the editor in the Unity game: fly over the Sanctuary, place, move, turn, resize and delete nature, shape the ground with brushes, draw paths, make ponds,
+  move the lake, undo and redo, save, and go back to earlier saves. It also makes **arenas for battles**, and the battle menu lists them.
+- **The rules stay on the server** (`sanctuary/mapDesk.js`, contract 1.3.0, `/api/v1/game/maps`). The game says what you did; the server says why it can't be, or
+  what changed, and only that part of the land is drawn again. Both games save the same map, and keep what the other made.
+- **A key only reads unless its owner lets it edit**: "May edit the map and arenas" when making it. Keys made before stay as they were. Arenas are deleted in the web app only.
+- **The cover map was painted wrong** in Unity: paths hardly showed, and grass grew on the plaza.
+- Checked without Unity: the editor's own code was played against a real server (place, drag, brush, path, pond, lake, save, restore, arenas), and after each save
+  the land it showed was the same as a fresh one. The browser walkthrough caught two mistakes in the web app on the way.

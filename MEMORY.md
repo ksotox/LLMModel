@@ -68,11 +68,11 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 - Cross-site mutating `/api` requests are refused (Origin/Sec-Fetch-Site check, `server/app.js`).
 
 ## Current state (2027-01-01)
-- `main` has PRs #1–#65, #67–#77. **Plan: `docs/ROADMAP.md`** (next: G9; F8: speed). Why: `docs/adr/`.
-- **The 3D game moves to Unity 6.7** (`unity/README.md`, ADR 0007): C# rules follow the JS; `scripts/unity-metas.mjs`.
+- `main` has PRs #1–#65, #67–#79. **Plan: `docs/ROADMAP.md`** (next: G10; F8: speed). Why: `docs/adr/`.
+- **The 3D game moves to Unity 6.7** (`unity/README.md`, ADR 0007): C# rules follow the JS; map edits: `mapDesk.js`, `/maps`; `scripts/unity-metas.mjs`.
 - **Every update to the owner: % done (step, overall) and time left** (yours, theirs).
 - **Anthropómorphic**, the Windows game (`docs/WINDOWS_GAME.md`): `apps/windows` shows `/game.html` (`game/shell.js`). A new
-  `version` on `main` = a public release. Other clients: `/api/v1/game` (`contracts/`); rule changed: `npm run golden` + C#.
+  `version` on `main` = a public release. Other clients: `/api/v1/game` (`contracts/`); rules: `npm run golden` + C#.
 - Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`, `worldPlan.js`.
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
 

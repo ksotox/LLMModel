@@ -55,6 +55,8 @@ describe('the map desk', () => {
     assert.deepEqual(inOrder(shown.world.nature), inOrder(whole.world.nature));
     for (const part of ['waters', 'paths', 'props']) assert.deepEqual(shown.world[part], whole.world[part], part);
     assert.deepEqual(desk.lists(doc).waters.map((w) => [w.id, w.moved]), [['lake', true], ['w1', false]]);
+    const shore = desk.changes(emptyMap(), doc).habitats.find((h) => h.id === 'shore');
+    assert.deepEqual([shore.x, shore.z], [-60, 60], 'the shore goes with the lake');
     for (let i = past.length - 1; i > 0; i--) shown = follow(shown, desk.changes(past[i], past[i - 1]));
     assert.deepEqual(shown.heights, first.heights);
     assert.deepEqual(inOrder(shown.world.nature), inOrder(first.world.nature));
