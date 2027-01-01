@@ -15,7 +15,7 @@ namespace Anthropomorphic.Game
     // The map editor (F6): the Sanctuary's map and arenas of your own.
     public sealed partial class SanctuaryGame
     {
-        private SidePanel side;
+        private SidePanel side; // (the settings use it too)
         private MapEditor editor; // while it is open
         private bool propsOld;
 
@@ -36,8 +36,8 @@ namespace Anthropomorphic.Game
             if (this == null || battle != null || editor != null || dive != null) return;
             if (!kit.CanEdit)
             {
-                menu.Ask("This key may not change the map. In the Pokédex: Profile → Connected programs, tick “May edit the map and arenas”, make a new key, and type it in here. (Only the owner's profile can.)",
-                    ("Type in the new key", OtherKey), ("Not now", () => { }));
+                menu.Ask("You didn’t let this game change the map. Connect it again and tick “It may also edit the map and arenas” in the Pokédex. (Only the owner's profile can.)",
+                    ("Connect again", OtherKey), ("Not now", () => { }));
                 return;
             }
             menu.Ask("What do you want to change?",

@@ -25,6 +25,9 @@ namespace Anthropomorphic.Game.UI
             Show(false);
         }
 
+        /// <summary>The panel itself, for the Hud to open as a menu.</summary>
+        public VisualElement Panel => panel;
+
         /// <summary>The mouse is on it, not on the world.</summary>
         public bool Over { get; private set; }
 
@@ -43,11 +46,13 @@ namespace Anthropomorphic.Game.UI
             field = null;
         }
 
-        /// <summary>Empties it.</summary>
+        /// <summary>Empties it. Filled anew under the same name, it stays scrolled to where it was.</summary>
         public void Begin(string name)
         {
+            var at = title.text == name ? body.scrollOffset : UnityEngine.Vector2.zero;
             title.text = name;
             body.Clear();
+            body.schedule.Execute(() => body.scrollOffset = at); // (once what is in it has been laid out)
             into = body;
             field = null;
         }
@@ -81,6 +86,23 @@ namespace Anthropomorphic.Game.UI
             button.EnableInClassList("chosen", chosen);
             button.SetEnabled(usable);
             into.Add(button);
+        }
+
+        /// <summary>A line of text with buttons at its end.</summary>
+        public void Line(string text, params (string text, Action act, bool chosen)[] buttons)
+        {
+            Column();
+            var line = new VisualElement();
+            line.AddToClassList("line");
+            var label = new Label(text);
+            label.AddToClassList("side-label");
+            line.Add(label);
+            body.Add(line);
+            into = new VisualElement();
+            into.AddToClassList("side-keys");
+            line.Add(into);
+            foreach (var (name, act, chosen) in buttons) Button(name, act, chosen);
+            Column();
         }
 
         /// <summary>`say`: its value in words.</summary>

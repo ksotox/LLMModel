@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Anthropomorphic.Rules.Controls;
 using Anthropomorphic.Rules.Movement;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -9,7 +11,50 @@ namespace Anthropomorphic.Game.Player
     public sealed class PlayerInput
     {
         private const float LookSideways = 0.0025f, LookUp = 0.002f; // radians a mouse count, as in the current game
-        private bool jump;
+        private readonly Dictionary<string, Key[]> keysOf = new Dictionary<string, Key[]>();
+        private float speed = 1;
+        private bool flipUp, jump;
+
+        /// <summary>Which keys do what, by what KeyMap calls them.</summary>
+        public KeyMap Keys { get; private set; }
+
+        public PlayerInput() => Use(new KeyMap(), 1, false);
+
+        /// <summary>The player's own keys, and how fast the mouse looks round.</summary>
+        public void Use(KeyMap keys, float mouseSpeed, bool lookFlipped)
+        {
+            Keys = keys;
+            speed = mouseSpeed;
+            flipUp = lookFlipped;
+            foreach (var (id, _, _) in KeyMap.Actions)
+            {
+                var found = new List<Key>();
+                foreach (string name in keys[id]) if (Enum.TryParse(name, out Key key) && key != Key.None) found.Add(key);
+                keysOf[id] = found.ToArray();
+            }
+        }
+
+        public bool Pressed(string action)
+        {
+            if (Keyboard.current is { } keys) foreach (var key in keysOf[action]) if (keys[key].wasPressedThisFrame) return true;
+            return false;
+        }
+
+        /// <summary>`main`: only its main key counts (the other may be a second player's).</summary>
+        public bool Held(string action, bool main = false)
+        {
+            if (!(Keyboard.current is { } keys)) return false;
+            var mine = keysOf[action];
+            for (int i = 0; i < (main ? Math.Min(1, mine.Length) : mine.Length); i++) if (keys[mine[i]].isPressed) return true;
+            return false;
+        }
+
+        /// <summary>The name of a key that was pressed just now, whichever it is, or null.</summary>
+        public static string AnyKey()
+        {
+            if (Keyboard.current is { } keys) foreach (var key in keys.allKeys) if (key != null && key.wasPressedThisFrame) return key.keyCode.ToString();
+            return null;
+        }
 
         /// <summary>Radians since the last frame.</summary>
         public Vector2 Look { get; private set; }
@@ -50,6 +95,9 @@ namespace Anthropomorphic.Game.Player
         /// <summary>F6: the map editor.</summary>
         public bool EditPressed { get; private set; }
 
+        /// <summary>F11: the whole screen, or a window.</summary>
+        public bool WindowPressed { get; private set; }
+
         /// <summary>G: the sky drop.</summary>
         public bool DropPressed { get; private set; }
 
@@ -59,65 +107,58 @@ namespace Anthropomorphic.Game.Player
         /// <summary>A way on the wheel, by keys: up, right, down, left; or its number.</summary>
         public int? Way { get; private set; }
 
-        public void Read()
+        /// <summary>`nothing`: whatever is pressed is for something else.</summary>
+        public void Read(bool nothing = false)
         {
             var keys = Keyboard.current;
             var mouse = Mouse.current;
             Look = Vector2.zero;
             Wheel = 0;
-            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = ActPressed = SoundPressed = TimePressed = DropPressed = EditPressed = false;
+            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = ActPressed = SoundPressed = TimePressed = DropPressed = EditPressed = WindowPressed = false;
             Number = Way = null;
-            if (keys == null) return;
-            ReadoutPressed = keys.f3Key.wasPressedThisFrame;
-            CheckPressed = keys.f8Key.wasPressedThisFrame;
-            EditPressed = keys.f6Key.wasPressedThisFrame;
+            if (keys == null || nothing) return;
+            ReadoutPressed = Pressed("speed");
+            CheckPressed = Pressed("check");
+            EditPressed = Pressed("edit");
             EscapePressed = keys.escapeKey.wasPressedThisFrame;
-            TimePressed = keys.tKey.wasPressedThisFrame;
-            SoundPressed = keys.mKey.wasPressedThisFrame;
-            ActPressed = keys.eKey.wasPressedThisFrame;
+            WindowPressed = keys.f11Key.wasPressedThisFrame;
+            TimePressed = Pressed("time");
+            SoundPressed = Pressed("sound");
+            ActPressed = Pressed("act");
             for (int i = 0; i < 8; i++) if (keys[Key.Digit1 + i].wasPressedThisFrame) Number = i;
-            Way = keys.wKey.wasPressedThisFrame || keys.upArrowKey.wasPressedThisFrame ? 0
-                : keys.dKey.wasPressedThisFrame || keys.rightArrowKey.wasPressedThisFrame ? 1
-                : keys.sKey.wasPressedThisFrame || keys.downArrowKey.wasPressedThisFrame ? 2
-                : keys.aKey.wasPressedThisFrame || keys.leftArrowKey.wasPressedThisFrame ? 3
-                : Number < 5 ? Number : null;
+            Way = Pressed("forward") ? 0 : Pressed("right") ? 1 : Pressed("back") ? 2 : Pressed("left") ? 3 : Number < 5 ? Number : null;
             if (EscapePressed) Playing = false;
             if (!Playing) return;
             if (mouse != null)
             {
-                var moved = mouse.delta.ReadValue();
-                Look = new Vector2(-moved.x * LookSideways, -moved.y * LookUp);
+                var moved = mouse.delta.ReadValue() * speed;
+                Look = new Vector2(-moved.x * LookSideways, -moved.y * (flipUp ? -LookUp : LookUp));
                 Wheel = Mathf.Clamp(mouse.scroll.ReadValue().y, -1, 1);
             }
-            BattlePressed = keys.bKey.wasPressedThisFrame;
+            BattlePressed = Pressed("battle");
             ComputerPressed = keys.cKey.wasPressedThisFrame;
-            DropPressed = keys.gKey.wasPressedThisFrame;
-            jump |= keys.spaceKey.wasPressedThisFrame;
+            DropPressed = Pressed("drop");
+            jump |= Pressed("jump");
         }
 
         /// <summary>The keys themselves, for what is steered.</summary>
         private (double forward, double right) Steer()
         {
-            var keys = Keyboard.current;
-            if (keys == null || !Playing) return (0, 0);
-            double forward = (keys.wKey.isPressed || keys.upArrowKey.isPressed ? 1 : 0) - (keys.sKey.isPressed || keys.downArrowKey.isPressed ? 1 : 0);
-            double right = (keys.dKey.isPressed || keys.rightArrowKey.isPressed ? 1 : 0) - (keys.aKey.isPressed || keys.leftArrowKey.isPressed ? 1 : 0);
-            return (forward, right);
+            if (!Playing) return (0, 0);
+            double Way(string more, string less) => (Held(more) ? 1 : 0) - (Held(less) ? 1 : 0);
+            return (Way("forward", "back"), Way("right", "left"));
         }
 
         /// <summary>What the keys ask for, in the contract's axes, looking along `yaw`.</summary>
         public MoveInput Walk(double yaw)
         {
-            var keys = Keyboard.current;
             var (forward, right) = Steer();
             double length = Math.Max(1, Math.Sqrt(forward * forward + right * right));
             var (x, z) = ((-Math.Sin(yaw) * forward + Math.Cos(yaw) * right) / length, (-Math.Cos(yaw) * forward - Math.Sin(yaw) * right) / length);
-            bool held = Playing && keys != null;
             return new MoveInput
             {
-                X = x, Z = z, Forward = forward, Right = right, Jump = jump, JumpHeld = held && keys.spaceKey.isPressed,
-                Sprint = held && (keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed), Land = held && keys.xKey.isPressed,
-                Down = held && (keys.leftCtrlKey.isPressed || keys.cKey.isPressed),
+                X = x, Z = z, Forward = forward, Right = right, Jump = jump, JumpHeld = Playing && Held("jump"),
+                Sprint = Playing && Held("run"), Land = Playing && Held("land"), Down = Playing && Held("down"),
             };
         }
 
@@ -130,7 +171,7 @@ namespace Anthropomorphic.Game.Player
             return input;
         }
 
-        /// <summary>As if Space was pressed.</summary>
+        /// <summary>As if the jump key was pressed.</summary>
         public void Jump() => jump = true;
 
         /// <summary>The rules have seen the presses.</summary>

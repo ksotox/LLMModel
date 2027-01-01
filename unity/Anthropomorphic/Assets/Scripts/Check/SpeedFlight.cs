@@ -69,24 +69,24 @@ namespace Anthropomorphic.Game.Check
             finally { waiting--; }
         }
 
-        /// <summary>Saves the page in Pictures\Anthropomorphic and returns where.</summary>
-        public string Save(int creatures)
+        /// <summary>Saves the page in Pictures\Anthropomorphic and returns where. `look`: how the picture is set.</summary>
+        public string Save(int creatures, string look)
         {
             string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Anthropomorphic");
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder, Application.isEditor ? "speed-check-unity-editor.html" : "speed-check-unity.html");
-            File.WriteAllText(path, Page(creatures), new UTF8Encoding(false));
+            File.WriteAllText(path, Page(creatures, look), new UTF8Encoding(false));
             return path;
         }
 
-        private string Page(int creatures)
+        private string Page(int creatures, string look)
         {
             string game = Application.isEditor ? "Anthropómorphic (Unity, inside the Editor: slower than the built game)" : "Anthropómorphic (Unity)";
             var page = new StringBuilder();
             page.Append("<!doctype html>\n<meta charset=\"utf-8\">\n<title>Speed check: ").Append(game).Append("</title>\n")
                 .Append("<style>body{font:16px system-ui;margin:2rem auto;max-width:1100px;padding:0 1rem}td,th{padding:.3rem 1rem;text-align:right}td:first-child,th:first-child{text-align:left}img{width:100%}</style>\n")
                 .Append("<h1>Speed check: ").Append(game).Append("</h1>\n<p>")
-                .Append($"{Screen.width} × {Screen.height} · {creatures} Pokémon · {WebUtility.HtmlEncode(SystemInfo.graphicsDeviceName)}")
+                .Append($"{Screen.width} × {Screen.height} · {creatures} Pokémon · picture: {look} · {WebUtility.HtmlEncode(SystemInfo.graphicsDeviceName)}")
                 .Append("</p>\n<table>\n<tr><th>Where</th><th>Frames a second</th><th>1% low</th><th>99% within (ms)</th><th>Slowest (ms)</th></tr>\n");
             for (int i = 0; i < parts.Length; i++)
             {

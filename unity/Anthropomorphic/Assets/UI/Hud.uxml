@@ -5,11 +5,16 @@
         <ui:VisualElement name="connect" class="cover">
             <ui:VisualElement class="card">
                 <ui:Label text="Anthropómorphic" class="title" />
-                <ui:Label text="Your Pokémon come from the Pokédex on this PC. Open it, go to Profile → Connected programs, add “Unity” and copy the key here." class="text" />
+                <ui:Label text="Your Pokémon come from the Pokédex on this PC. Open it first, then connect." class="text" />
                 <ui:TextField name="address" label="Pokédex address" />
-                <ui:TextField name="key" label="Key" password="true" />
+                <ui:Label name="code" class="code" />
+                <ui:VisualElement name="byHand">
+                    <ui:TextField name="key" label="Key" password="true" />
+                    <ui:Button name="play" text="Play" class="play" />
+                </ui:VisualElement>
                 <ui:Label name="problem" class="problem" />
-                <ui:Button name="play" text="Play" class="play" />
+                <ui:Button name="link" text="Connect to my Pokédex" class="play" />
+                <ui:Button name="other" text="I have a key" class="play second" />
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="loading" class="cover" picking-mode="Ignore">
@@ -39,6 +44,11 @@
             <ui:Label name="sideTitle" class="side-title" />
             <ui:Label name="sideNote" class="side-note" />
             <ui:ScrollView name="sideBody" class="side-body" horizontal-scroller-visibility="Hidden" />
+        </ui:VisualElement>
+        <ui:VisualElement name="title" class="title-screen">
+            <ui:Label text="Anthropómorphic" class="title-name" />
+            <ui:Label name="titleWhose" class="title-whose" />
+            <ui:VisualElement name="titleWays" />
         </ui:VisualElement>
         <ui:VisualElement name="wheel" class="wheel" picking-mode="Ignore">
             <ui:VisualElement name="ring" class="ring" picking-mode="Ignore">

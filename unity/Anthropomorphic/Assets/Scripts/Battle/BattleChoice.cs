@@ -36,7 +36,7 @@ namespace Anthropomorphic.Game.Battle
         public static readonly (string id, string name, string about)[] Sides =
         {
             ("computer", "Computer", null),
-            ("player", "A friend", "On this PC. You: WASD, Space, Shift, 1–4. Your friend: arrows, K jump, L dodge, U I O P; or a gamepad."),
+            ("player", "A friend", "On this PC. You: your usual keys, and 1–4. Your friend: arrows, K jump, L dodge, U I O P; or a gamepad."),
         };
 
         public string Arena = "meadow", Sky = Weather.Clear, Style = "realtime", Level = "normal", Against = "computer";

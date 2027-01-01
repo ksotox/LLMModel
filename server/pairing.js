@@ -7,7 +7,7 @@
 
 import crypto from 'node:crypto';
 
-export const PAIRING = { minutes: 10, perAddress: 5, most: 200, nameLength: 60 };
+export const PAIRING = { minutes: 10, perAddress: 10, most: 200, nameLength: 60 };
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // (none that look like another: no I, L, O, 0, 1)
 
 const error = (status, message) => Object.assign(new Error(message), { status, expose: true });

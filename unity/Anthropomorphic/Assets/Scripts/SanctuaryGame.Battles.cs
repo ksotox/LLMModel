@@ -29,7 +29,7 @@ namespace Anthropomorphic.Game
         private WeatherView weather;
         private (Resident yours, Resident theirs) fighters;
         private bool told; // how the battle ended
-        private readonly BattleKeys battleKeys = new BattleKeys();
+        private BattleKeys battleKeys;
         private BattleChoice choice;
 
         /// <summary>Against whom, where and how.</summary>
@@ -126,12 +126,6 @@ namespace Anthropomorphic.Game
                 ("Same battle again", () => { EndBattle(); Meanwhile(StartBattle(yours, theirs)); }),
                 ("Choose another battle", () => { EndBattle(); AskBattle(yours, theirs); }),
                 (dive != null ? "Back to the Reef" : "Back to the Sanctuary", EndBattle));
-        }
-
-        private void Pause()
-        {
-            input.Playing = false;
-            menu.Ask("The battle waits for you.", ("Go on", () => { }), ("Leave the battle", EndBattle));
         }
 
         private void EndBattle()

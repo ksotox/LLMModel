@@ -8,9 +8,10 @@ namespace Anthropomorphic.Game.UI
     public sealed class Hud
     {
         private readonly VisualElement connect, loading;
-        private readonly Label problem, step, stamina, hint, readout;
+        private readonly Label problem, code, step, stamina, hint, readout;
         private readonly TextField address, key;
-        private readonly Button play;
+        private readonly Button play, link, other;
+        private readonly VisualElement byHand;
         private readonly VisualElement screen, wheel, ring, about, picture;
         private readonly Label who, aboutName, aboutText;
         private readonly Button[] choices = new Button[5];
@@ -19,6 +20,9 @@ namespace Anthropomorphic.Game.UI
 
         /// <summary>Play was pressed, with this address and key.</summary>
         public event Action<string, string> Play;
+
+        /// <summary>Connect was pressed: ask the Pokédex at this address.</summary>
+        public event Action<string> Link;
 
         /// <summary>The wheel or the card was closed: the game can have the mouse back.</summary>
         public event Action Closed;
@@ -59,6 +63,12 @@ namespace Anthropomorphic.Game.UI
             address = root.Q<TextField>("address");
             key = root.Q<TextField>("key");
             play = root.Q<Button>("play");
+            code = root.Q<Label>("code");
+            byHand = root.Q("byHand");
+            link = root.Q<Button>("link");
+            link.clicked += () => Link?.Invoke(address.value);
+            other = root.Q<Button>("other");
+            other.clicked += () => ByHand(byHand.ClassListContains("hidden"));
             play.clicked += () => Play?.Invoke(address.value, key.value);
             foreach (var part in new VisualElement[] { connect, loading, root.Q("battle"), root.Q("battleMenu"), root.Q("result"), wheel, about, stamina, hint, readout }) Show(part, false);
         }
@@ -67,20 +77,47 @@ namespace Anthropomorphic.Game.UI
         private void Shut()
         {
             if (opened != null) Show(opened, false);
+            LetGo();
             MenuOpen = false;
         }
+
+        /// <summary>Enter and Space are the game's again, not the button's that was chosen last.</summary>
+        private void LetGo() => screen.panel?.focusController?.focusedElement?.Blur();
 
         public void AskForServer(string savedAddress, string savedKey, string why)
         {
             address.value = savedAddress;
             key.value = savedKey;
-            problem.text = why ?? "";
+            ByHand(false);
+            Code(null);
+            Problem(why);
             Shut();
             Names.Clear();
             Hint(null);
             Stamina(100);
             Show(loading, false);
             Show(connect, true);
+        }
+
+        /// <summary>What went wrong with connecting; null: nothing.</summary>
+        public void Problem(string why)
+        {
+            problem.text = why ?? "";
+            if (why != null) Code(null);
+        }
+
+        /// <summary>The code to compare with the one in the Pokédex, which has just opened; null: none.</summary>
+        public void Code(string now)
+        {
+            Write(code, now == null ? null : $"{now}\n<size=17>Your Pokédex has opened in the browser. If it shows this code, choose Connect there.</size>");
+            link.text = now == null ? "Connect to my Pokédex" : "Ask again";
+        }
+
+        private void ByHand(bool shown)
+        {
+            Show(byHand, shown);
+            other.text = shown ? "No key: ask the Pokédex" : "I have a key";
+            Show(link, !shown);
         }
 
         public void Loading(string what)
@@ -134,6 +171,7 @@ namespace Anthropomorphic.Game.UI
         public void Open(VisualElement menu)
         {
             if (opened != null) Show(opened, false);
+            LetGo();
             opened = menu;
             Show(menu, true);
             MenuOpen = true;
@@ -144,6 +182,7 @@ namespace Anthropomorphic.Game.UI
             if (!MenuOpen) return;
             acts = Array.Empty<Action>();
             Show(opened, false);
+            LetGo();
             MenuOpen = false;
             Closed?.Invoke();
         }

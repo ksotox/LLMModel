@@ -9,6 +9,12 @@ namespace Anthropomorphic.Game.Server
 
     public sealed class GameInfo { public string Contract = "", Game = ""; public ProfileInfo Profile = new ProfileInfo(); }
 
+    /// <summary>The Pokédex shows the same code; the secret is the game's alone.</summary>
+    public sealed class ConnectRequest { public string Code = "", Secret = ""; }
+
+    /// <summary>State: waiting, ready (with the key), refused or gone.</summary>
+    public sealed class ConnectAnswer { public string State = "", Key = ""; }
+
     public sealed class ProfileInfo { public string Name = ""; }
 
     public sealed class Roster { public RosterCard[] Cards = Array.Empty<RosterCard>(); }

@@ -87,3 +87,37 @@ test('unity/get-project.ps1 brings the project, and an update keeps what Unity m
     assert.throws(run, 'a folder that is not the project is left alone');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('install-game.ps1 puts a built game on the PC, over an older one too, and takes it away again', { skip: process.platform !== 'win32' && 'a Windows script' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unity-install-'));
+  const at = (...p) => path.join(dir, ...p);
+  const key = `HKCU:\\Software\\AnthropomorphicTest${process.pid}`;
+  const powershell = (...args) => execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', ...args], { encoding: 'utf8', stdio: 'pipe' });
+  const places = ['-To', at('the game'), '-Desktop', at('desktop'), '-StartMenu', at('menu'), '-Key', key];
+  const script = path.join(PROJECT, 'Assets/Editor/install-game.ps1');
+  const put = (file, text) => { fs.mkdirSync(path.dirname(at(file)), { recursive: true }); fs.writeFileSync(at(file), text); };
+  try {
+    for (const folder of ['desktop', 'menu']) fs.mkdirSync(at(folder));
+    put('Builds/Anthropomorphic.exe', 'the game');
+    put('Builds/Anthropomorphic_Data/old', 'x');
+    put('Builds/Anthropomorphic_BurstDebugInformation_DoNotShip/x', 'x');
+    powershell('-File', script, '-From', at('Builds'), ...places);
+    assert.deepEqual(fs.readdirSync(at('the game')).sort(), ['Anthropomorphic.exe', 'Anthropomorphic_Data', 'uninstall.ps1']);
+    for (const folder of ['desktop', 'menu']) assert.deepEqual(fs.readdirSync(at(folder)).map((f) => f.normalize('NFC')), ['Anthropómorphic (Unity).lnk']);
+    assert.match(powershell('-Command', `(Get-ItemProperty '${key}').UninstallString`), /uninstall\.ps1/);
+    fs.rmSync(at('Builds/Anthropomorphic_Data/old'));
+    put('Builds/Anthropomorphic_Data/new', 'y');
+    powershell('-File', script, '-From', at('Builds'), ...places);
+    assert.deepEqual(fs.readdirSync(at('the game/Anthropomorphic_Data')), ['new']);
+    powershell('-File', at('the game/uninstall.ps1'), '-Uninstall', ...places);
+    assert.ok(!fs.existsSync(at('the game')));
+    for (const folder of ['desktop', 'menu']) assert.deepEqual(fs.readdirSync(at(folder)), []);
+    put('the game/mine.txt', 'not the game');
+    assert.throws(() => powershell('-File', script, '-From', at('Builds'), ...places), 'a folder that holds something else is left alone');
+    powershell('-File', script, '-Uninstall', ...places);
+    assert.ok(fs.existsSync(at('the game/mine.txt')));
+  } finally {
+    powershell('-Command', `if (Test-Path '${key}') { Remove-Item '${key}' }`);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

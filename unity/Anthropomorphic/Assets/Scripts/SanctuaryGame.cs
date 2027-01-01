@@ -70,10 +70,10 @@ namespace Anthropomorphic.Game
             choice = BattleChoice.Saved();
             hud = new Hud(screen.rootVisualElement);
             hud.Play += (address, key) => _ = Connect(address, key);
-            hud.Closed += () => input.Playing = editor == null && (battle == null || choice.RealTime); // (a turn-based battle is played with the mouse)
             panel = new BattlePanel(screen.rootVisualElement, move => battle?.Pick(move));
             menu = new BattleMenu(screen.rootVisualElement, hud);
-            side = new SidePanel(screen.rootVisualElement);
+            battleKeys = new BattleKeys(input);
+            MakeMenus();
             numbers = new Numbers(hud.Names);
             Shader.SetGlobalVector(Wind, new Vector4(0.83f, 0.56f, 1, 0.6f));
             if (GameServer.SavedKey != "") _ = Connect(GameServer.SavedAddress, GameServer.SavedKey);
@@ -85,15 +85,17 @@ namespace Anthropomorphic.Game
             input.Playing = false;
             ground?.Dispose();
             grass?.Dispose();
+            picture?.Dispose();
         }
 
         private async Awaitable Connect(string address, string key)
         {
+            asking++; // (a code that still waits for its yes is forgotten)
             hud.Loading("Looking for your Pokédex…");
             try
             {
                 server = new GameServer(address, key);
-                await server.Connect();
+                whose = (await server.Connect()).Profile.Name;
                 server.Remember();
                 await Build();
             }
@@ -109,6 +111,7 @@ namespace Anthropomorphic.Game
         private void StartAgain(string address, string key, string why)
         {
             if (this == null) return;
+            input.Playing = false;
             editor?.Close();
             editor = null;
             foreach (Transform thing in transform) Destroy(thing.gameObject);
@@ -125,6 +128,9 @@ namespace Anthropomorphic.Game
             reef = null;
             reefSounds = null;
             ready = false;
+            settingsMenu.Closed();
+            atTitle = paused = false;
+            back = null;
             hud.AskForServer(address, key, why);
         }
 
@@ -156,9 +162,10 @@ namespace Anthropomorphic.Game
             if (this == null) return;
             sounds = new Sounds(land, transform);
             battleSounds = new BattleSounds(transform);
+            Apply(); // (there is grass now)
             hud.Playing();
             ready = true;
-            input.Playing = true;
+            ShowTitle();
             Meanwhile(herd.Bring(AllModels, Trainer, () => battle == null && flight == null && dive == null && walk.Mover.Moving < 6 && !walk.InTheAir));
             Meanwhile(herd.BringPictures(Trainer));
             Meanwhile(BringRival(trainers.LastOrDefault(t => t != trainer) ?? trainer));
@@ -195,11 +202,13 @@ namespace Anthropomorphic.Game
         {
             float dt = Time.unscaledDeltaTime;
             if (readout.Update(dt) is { } text) hud.Readout(text);
-            input.Read();
-            if (input.ReadoutPressed)
+            input.Read(ChoosingKey());
+            if (input.WindowPressed && !Application.isEditor) ChangeWindow();
+            if (input.ReadoutPressed && flight == null)
             {
-                readout.Shown = !readout.Shown;
-                if (!readout.Shown) hud.Readout(null);
+                settings.Readout = !settings.Readout;
+                settings.Save();
+                Apply();
             }
             if (!ready) return;
             if (input.SoundPressed && !side.Typing)
@@ -217,10 +226,17 @@ namespace Anthropomorphic.Game
             if (hud.MenuOpen) Menu();
             else if (!input.Playing && editor == null && (battle == null || choice.RealTime) && UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame == true) input.Playing = true;
 
-            if (free && input.CheckPressed && dive != null) Say("The speed check flies over the Sanctuary: surface first (hold Space)", 4);
+            if (input.Playing && editor == null && flight == null && firstRun.Update(dt))
+            {
+                Apply();
+                Say($"The picture is set to {settings.PictureName}, so that it runs well on this PC (Esc → Settings)", 7);
+            }
+            if (free && input.EscapePressed) Pause();
+            else if (free && input.CheckPressed && dive != null) Say($"The speed check flies over the Sanctuary: surface first (hold {K("jump")})", 4);
             else if (free && input.CheckPressed && OnFoot()) StartCheck();
             if (input.EscapePressed && flight != null) EndCheck(false);
-            if (battle == null && flight == null && editor == null) orbit.Turn(input.Look, input.Wheel);
+            if (atTitle) orbit.Turn(new Vector2(dt * 0.05f, 0), 0); // (slowly round)
+            else if (battle == null && flight == null && editor == null) orbit.Turn(input.Look, input.Wheel);
             if (free && input.Playing && flight == null)
             {
                 if (input.ActPressed) Act();
@@ -268,13 +284,13 @@ namespace Anthropomorphic.Game
             if (dive != null || walk.Mover.Mode == MoveMode.Lift || walk.Mover.Mode == MoveMode.Skydive) return;
             walk.SkyDrop();
             orbit.Snap(); // (no long swoop up)
-            Say("Sky drop!  W glide forward · Ctrl head down · Space opens the wing", 6);
+            Say($"Sky drop!  {K("forward")} glide forward · {K("down")} head down · {K("jump")} opens the wing", 6);
         }
 
         private void Ride(Resident r)
         {
             walk.Ride(r);
-            Say($"Riding {r.Card.Name} · Space to take off · X to land", 5);
+            Say($"Riding {r.Card.Name} · {K("jump")} to take off · {K("land")} to land", 5);
         }
 
         /// <summary>After Unity's own animations.</summary>
@@ -288,6 +304,7 @@ namespace Anthropomorphic.Game
         /// <summary>The rules' steps this frame owes.</summary>
         private void Advance(float dt)
         {
+            if (paused) return;
             owed = Math.Min(owed + dt, StepSeconds * MostSteps);
             while (owed >= StepSeconds)
             {
@@ -331,7 +348,7 @@ namespace Anthropomorphic.Game
             if (!elsewhere) props.Update(view.transform.position, daylight.Dark);
             weather?.Update(view.transform);
             near = battle == null && flight == null && editor == null && !walk.Carried ? herd.InReach(Me.X, Me.Z, Me.Y) : null;
-            names.Draw(herd.Present, walk.View.Root.position, view, battle == null && flight == null && editor == null);
+            names.Draw(herd.Present, walk.View.Root.position, view, settings.Names && !atTitle && battle == null && flight == null && editor == null);
             numbers.Draw(view, dt);
             sounds.Update(walk.Mover, daylight.Dark, elsewhere, dt);
             if (battle != null || InArena) field.arena.Dark = daylight.Dark;
@@ -342,9 +359,10 @@ namespace Anthropomorphic.Game
 
         private static Vector4 Walker(Vector3 at, float radius) => new Vector4(at.x, at.y, at.z, radius + 0.25f);
 
-        /// <summary>The wheel or a card is open: keys pick, E or Esc closes.</summary>
+        /// <summary>The wheel, a card or a menu is open: keys pick, E or Esc closes.</summary>
         private void Menu()
         {
+            if (atTitle || settingsMenu.Waiting) return;
             if (input.EscapePressed || input.ActPressed) hud.Close();
             else if (input.Way is { } way) hud.Choose(way);
         }
@@ -388,8 +406,7 @@ namespace Anthropomorphic.Game
             before = daylight.Now;
             daylight.Set(TimeOfDay.Day, true); // (the same light every time, and as in the three.js game)
             flight = new SpeedFlight(view, land);
-            readout.Shown = false;
-            hud.Readout(null);
+            Apply(); // (as many frames as there can be)
             hud.All(false);
         }
 
@@ -397,11 +414,12 @@ namespace Anthropomorphic.Game
         {
             if (finished)
             {
-                string page = flight.Save(herd.Residents.Count);
+                string page = flight.Save(herd.Residents.Count, $"{settings.PictureName}, sharpness {settings.Scale * 100:0}%");
                 Say($"Speed check saved: {page}", 12);
                 Application.OpenURL(new Uri(page).AbsoluteUri);
             }
             flight = null;
+            Apply();
             daylight.Set(before, true);
             hud.All(true);
             orbit.Snap();
@@ -422,13 +440,13 @@ namespace Anthropomorphic.Game
                 : hud.MenuOpen || editor != null ? null
                 : battle != null && !choice.RealTime ? null
                 : !input.Playing ? "Click to play"
-                : battle != null ? "WASD move · Space jump · Shift dodge · 1–4 moves · Esc pause"
+                : battle != null ? $"{input.Keys.Moves} move · {K("jump")} jump · {K("run")} dodge · 1–4 moves · Esc pause"
                 : walk.Carried ? InTheAir()
-                : near != null ? $"E  {near.Card.Name}"
+                : near != null ? $"{K("act")}  {near.Card.Name}"
                 : dive != null ? InTheReef()
-                : OverTheReef ? "E  Dive to the Reef"
-                : walk.Chair is { } up ? $"E  Ride the lift {(up ? "up" : "down")}"
-                : $"WASD walk · Shift run · Space jump · 1–{Math.Min(8, land.World.Habitats.Length)} travel · G sky drop · T time of day · F6 map editor{(herd.Ready.Skip(1).Any() ? " · B battle" : "")} · M sound · F3 speed · F8 speed check");
+                : OverTheReef ? $"{K("act")}  Dive to the Reef"
+                : walk.Chair is { } up ? $"{K("act")}  Ride the lift {(up ? "up" : "down")}"
+                : $"{input.Keys.Moves} walk · {K("run")} run · {K("jump")} jump · 1–{Math.Min(8, land.World.Habitats.Length)} travel · {K("drop")} sky drop · {K("time")} time of day{(herd.Ready.Skip(1).Any() ? $" · {K("battle")} battle" : "")} · Esc menu");
         }
 
         private string InTheAir()
@@ -436,13 +454,13 @@ namespace Anthropomorphic.Game
             var p = walk.Mover;
             switch (p.Mode)
             {
-                case MoveMode.Lift: return walk.High ? "Space  Jump off and glide" : null;
-                case MoveMode.Skydive: return "W glide forward · S spread out · Ctrl head down · Space opens the wing";
-                case MoveMode.Paraglide: return walk.High ? "W faster · S slower · A D turn · Ctrl descend · X land" : "E  Let go";
+                case MoveMode.Lift: return walk.High ? $"{K("jump")}  Jump off and glide" : null;
+                case MoveMode.Skydive: return $"{K("forward")} glide forward · {K("back")} spread out · {K("down")} head down · {K("jump")} opens the wing";
+                case MoveMode.Paraglide: return walk.High ? $"{K("forward")} faster · {K("back")} slower · {K("left")} {K("right")} turn · {K("down")} descend · {K("land")} land" : $"{K("act")}  Let go";
             }
-            return !p.Air ? "W walk · A D turn · Space take off · E get off"
+            return !p.Air ? $"{K("forward")} walk · {K("left")} {K("right")} turn · {K("jump")} take off · {K("act")} get off"
                 : p.OverWater ? "Find some land to come down on"
-                : "W S faster, slower · A D turn · Space climb · Ctrl dive · Shift boost · X land · E let go";
+                : $"{K("forward")} {K("back")} faster, slower · {K("left")} {K("right")} turn · {K("jump")} climb · {K("down")} dive · {K("run")} boost · {K("land")} land · {K("act")} let go";
         }
     }
 }
