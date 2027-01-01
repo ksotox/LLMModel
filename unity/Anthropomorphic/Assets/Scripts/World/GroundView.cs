@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Anthropomorphic.Rules;
 using Anthropomorphic.Rules.World;
 using UnityEngine;
@@ -10,36 +11,105 @@ namespace Anthropomorphic.Game.World
     public sealed class GroundView : IDisposable
     {
         private const int Tiles = 8; // the ground is cut into 8 × 8 pieces, so what's out of view isn't drawn
-        private const int CoverSize = 1024;
-        private static readonly int LandHeights = Shader.PropertyToID("_LandHeights"), LandCover = Shader.PropertyToID("_LandCover"), LandSize = Shader.PropertyToID("_LandSize");
-        private readonly Texture2D heights, cover;
+        private static readonly int LandHeights = Shader.PropertyToID("_LandHeights"), CoverId = Shader.PropertyToID("_LandCover"), LandSize = Shader.PropertyToID("_LandSize");
+        private readonly Land land;
+        private readonly GameAssets assets;
+        private readonly Transform root;
+        private readonly Texture2D heights;
+        private readonly LandCover cover;
+        private readonly Mesh[,] tiles = new Mesh[Tiles, Tiles];
+        private readonly List<GameObject> waters = new List<GameObject>();
 
         public GroundView(Land land, GameAssets assets, Transform parent)
         {
-            var ground = land.World.Ground;
-            heights = new Texture2D(ground.Points, ground.Points, TextureFormat.RFloat, false, true) { name = "Land heights", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
-            heights.SetPixelData(land.Heights, 0);
-            heights.Apply(false, true);
-            cover = PaintCover(land);
-            double level = land.World.Waters.Length > 0 ? land.World.Waters[0].Level : -1000;
+            this.land = land;
+            this.assets = assets;
+            int points = land.World.Ground.Points;
+            heights = new Texture2D(points, points, TextureFormat.RFloat, false, true) { name = "Land heights", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+            cover = new LandCover(land);
             Shader.SetGlobalTexture(LandHeights, heights);
-            Shader.SetGlobalTexture(LandCover, cover);
-            Shader.SetGlobalVector(LandSize, new Vector4((float)ground.Size, ground.Points, (float)(ground.Size / (ground.Points - 1)), (float)level));
+            Shader.SetGlobalTexture(CoverId, cover.Texture);
 
-            var root = new GameObject("Ground").transform;
+            root = new GameObject("Ground").transform;
             root.SetParent(parent, false);
             for (int i = 0; i < Tiles; i++)
-                for (int j = 0; j < Tiles; j++) AddTile(land, i, j, assets.Ground, root);
-            foreach (var water in land.World.Waters) AddWater(water, assets.Water, root);
+                for (int j = 0; j < Tiles; j++)
+                {
+                    tiles[i, j] = new Mesh { name = $"Ground {i} {j}" };
+                    Shape(i, j);
+                    Add(tiles[i, j], assets.Ground, root, ShadowCastingMode.On);
+                }
+            SendHeights();
+            FillWaters();
         }
 
         public void Dispose()
         {
             UnityEngine.Object.Destroy(heights);
-            UnityEngine.Object.Destroy(cover);
+            cover.Dispose();
+            foreach (var tile in tiles) UnityEngine.Object.Destroy(tile);
         }
 
-        private static void AddTile(Land land, int column, int row, Material material, Transform root)
+        /// <summary>After the land took an edit: draws again what is different.</summary>
+        public void Apply(WorldChanges changes)
+        {
+            if (changes.Ground is { } patch)
+            {
+                // (One point further: the slopes beside it changed too.)
+                int squares = land.World.Ground.Points - 1;
+                for (int i = 0; i < Tiles; i++)
+                    for (int j = 0; j < Tiles; j++)
+                        if (patch.I - 1 <= squares * (i + 1) / Tiles && patch.I + patch.Width >= squares * i / Tiles && patch.J - 1 <= squares * (j + 1) / Tiles && patch.J + patch.Depth >= squares * j / Tiles) Shape(i, j);
+                SendHeights();
+            }
+            if (changes.Waters != null) FillWaters();
+            if (changes.Waters != null || changes.Paths != null || changes.Props != null) cover.Paint(null);
+            else if (Touched(changes) is { } box) cover.Paint(box);
+        }
+
+        /// <summary>The land whose cover a change can reach.</summary>
+        private Rect? Touched(WorldChanges changes)
+        {
+            const double Crown = 10; // metres round the largest tree
+            double x0 = double.PositiveInfinity, z0 = x0, x1 = double.NegativeInfinity, z1 = x1;
+            void Reach(double x, double z, double by)
+            {
+                (x0, z0, x1, z1) = (Math.Min(x0, x - by), Math.Min(z0, z - by), Math.Max(x1, x + by), Math.Max(z1, z + by));
+            }
+            var (gone, came) = (changes.Nature.Gone, changes.Nature.Came);
+            foreach (var pieces in new[] { gone.Trees, came.Trees, gone.Rocks, came.Rocks })
+                foreach (var piece in pieces) Reach(piece.X, piece.Z, Crown);
+            if (changes.Ground is { } patch)
+            {
+                double step = land.World.Ground.Size / (land.World.Ground.Points - 1);
+                double half = land.World.Ground.Size / 2;
+                Reach(patch.I * step - half, patch.J * step - half, step);
+                Reach((patch.I + patch.Width) * step - half, (patch.J + patch.Depth) * step - half, step);
+            }
+            return x0 > x1 ? (Rect?)null : Rect.MinMaxRect((float)x0, (float)z0, (float)x1, (float)z1);
+        }
+
+        private void SendHeights()
+        {
+            heights.SetPixelData(land.Heights, 0);
+            heights.Apply(false, false);
+        }
+
+        private void FillWaters()
+        {
+            foreach (var old in waters)
+            {
+                UnityEngine.Object.Destroy(old.GetComponent<MeshFilter>().sharedMesh);
+                UnityEngine.Object.Destroy(old);
+            }
+            waters.Clear();
+            var ground = land.World.Ground;
+            double level = land.World.Waters.Length > 0 ? land.World.Waters[0].Level : -1000;
+            Shader.SetGlobalVector(LandSize, new Vector4((float)ground.Size, ground.Points, (float)(ground.Size / (ground.Points - 1)), (float)level));
+            foreach (var water in land.World.Waters) waters.Add(AddWater(water, assets.Water, root));
+        }
+
+        private void Shape(int column, int row)
         {
             int squares = land.World.Ground.Points - 1;
             int i0 = squares * column / Tiles;
@@ -78,13 +148,15 @@ namespace Anthropomorphic.Game.World
                     triangles[t++] = d;
                     triangles[t++] = c;
                 }
-            var mesh = new Mesh { name = $"Ground {column} {row}", vertices = points, normals = normals, triangles = triangles };
+            var mesh = tiles[column, row];
+            mesh.vertices = points;
+            mesh.normals = normals;
+            mesh.triangles = triangles;
             mesh.RecalculateBounds();
-            Add(mesh, material, root, ShadowCastingMode.On);
         }
 
         /// <summary>A sheet at the water's level, wide enough for its real shore: the ground hides what is beyond it.</summary>
-        private static void AddWater(Water water, Material material, Transform root)
+        private static GameObject AddWater(Water water, Material material, Transform root)
         {
             float reach = (float)(water.Radius * 1.5 + 1);
             var mesh = new Mesh
@@ -93,7 +165,9 @@ namespace Anthropomorphic.Game.World
                 vertices = new[] { new Vector3(-reach, 0, -reach), new Vector3(-reach, 0, reach), new Vector3(reach, 0, reach), new Vector3(reach, 0, -reach) },
                 triangles = new[] { 0, 1, 2, 0, 2, 3 },
             };
-            Add(mesh, material, root, ShadowCastingMode.Off).position = Axes.Point(water.X, water.Level, water.Z);
+            var sheet = Add(mesh, material, root, ShadowCastingMode.Off);
+            sheet.position = Axes.Point(water.X, water.Level, water.Z);
+            return sheet.gameObject;
         }
 
         private static Transform Add(Mesh mesh, Material material, Transform root, ShadowCastingMode shadows)
@@ -105,65 +179,6 @@ namespace Anthropomorphic.Game.World
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = shadows;
             return piece.transform;
-        }
-
-        /// <summary>Red: path, green: shore sand, blue: under trees, alpha: nothing grows (the plaza, under rocks and ruins).</summary>
-        private static Texture2D PaintCover(Land land)
-        {
-            var world = land.World;
-            var paint = new Vector4[CoverSize * CoverSize];
-            float size = (float)world.Ground.Size;
-            float texel = size / CoverSize;
-
-            // Every spot within `reach` of a point, with how far it is.
-            void Around(double x, double z, double reach, Action<int, float> each)
-            {
-                int i0 = Math.Max(0, (int)((x - reach + size / 2) / texel));
-                int i1 = Math.Min(CoverSize - 1, (int)((x + reach + size / 2) / texel));
-                int j0 = Math.Max(0, (int)((z - reach + size / 2) / texel));
-                int j1 = Math.Min(CoverSize - 1, (int)((z + reach + size / 2) / texel));
-                for (int j = j0; j <= j1; j++)
-                    for (int i = i0; i <= i1; i++)
-                    {
-                        float d = (float)Maths.Hypot((i + 0.5) * texel - size / 2 - x, (j + 0.5) * texel - size / 2 - z);
-                        if (d <= reach) each(j * CoverSize + i, d);
-                    }
-            }
-
-            float halfPath = (float)world.Paths.HalfWidth;
-            foreach (var line in world.Paths.Lines)
-                for (int k = 1; k < line.Points.Length; k++)
-                {
-                    double ax = line.Points[k - 1][0], az = line.Points[k - 1][1], bx = line.Points[k][0], bz = line.Points[k][1];
-                    int dots = Math.Max(1, (int)Math.Ceiling(Maths.Hypot(bx - ax, bz - az) / (texel * 0.5)));
-                    for (int n = 0; n <= dots; n++)
-                        Around(ax + (bx - ax) * n / dots, az + (bz - az) * n / dots, halfPath + 1.1f, (at, d) => paint[at].x = Mathf.Max(paint[at].x, 1 - Mathf.SmoothStep(halfPath * 0.55f, halfPath + 1, d)));
-                }
-            foreach (var tree in world.Nature.Trees)
-                Around(tree.X, tree.Z, 2.2 + 1.6 * tree.Scale, (at, d) => paint[at].z = Mathf.Max(paint[at].z, 1 - Mathf.SmoothStep(0.5f, (float)(2.2 + 1.6 * tree.Scale), d)));
-            foreach (var water in world.Waters)
-                Around(water.X, water.Z, water.Radius * 1.5 + 4, (at, _) =>
-                {
-                    double x = (at % CoverSize + 0.5) * texel - size / 2;
-                    double z = (at / CoverSize + 0.5) * texel - size / 2;
-                    paint[at].y = Mathf.Max(paint[at].y, 1 - Mathf.SmoothStep(0.12f, 0.6f, (float)(land.HeightAt(x, z) - water.Level)));
-                });
-            Around(world.Plaza.X, world.Plaza.Z, world.Plaza.Radius + 1.5, (at, d) =>
-            {
-                float bare = 1 - Mathf.SmoothStep((float)world.Plaza.Radius - 0.6f, (float)world.Plaza.Radius + 0.8f, d);
-                paint[at].w = Mathf.Max(paint[at].w, bare);
-                paint[at].x = Mathf.Max(paint[at].x, bare);
-            });
-            foreach (var rock in world.Nature.Rocks)
-                if (rock.Radius is { } r) Around(rock.X, rock.Z, r, (at, _) => paint[at].w = 1);
-            foreach (var prop in world.Props)
-                if (prop.Radius is { } r && prop.Kind != "tree" && prop.Kind != "pine" && prop.Kind != "palm") Around(prop.X, prop.Z, r, (at, _) => paint[at].w = 1);
-
-            var pixels = Array.ConvertAll(paint, p => (Color32)new Color(p.x, p.y, p.z, p.w));
-            var texture = new Texture2D(CoverSize, CoverSize, TextureFormat.RGBA32, false, true) { name = "Land cover", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-            texture.SetPixels32(pixels);
-            texture.Apply(false, true);
-            return texture;
         }
     }
 }

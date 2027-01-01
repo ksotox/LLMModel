@@ -24,6 +24,7 @@ import { planNature } from '../sanctuary/natureLayout.js';
 import { applyEdits } from '../sanctuary/mapEdits.js';
 import { pathLookup } from '../sanctuary/paths.js';
 import { landField, lineBoxes } from '../sanctuary/landEdits.js';
+import { WATER } from '../sanctuary/waterEdits.js';
 import {
   fittingWaters, INLAND_PATHS, LIFT_PADS, lakeBlocked, makesWay, natureClear, ownPathLines, pathWet, pieceWet, sanctuaryWaters, waterLevelAt, waterPlaceProblem,
 } from '../sanctuary/worldPlan.js';
