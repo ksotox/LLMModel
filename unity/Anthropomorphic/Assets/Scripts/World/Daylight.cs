@@ -107,14 +107,14 @@ namespace Anthropomorphic.Game.World
         {
             light = Veiled(light, 0.6f) * weather.Light;
             float strength = Mathf.Max(light.r, light.g, light.b, 1e-4f);
-            sun.color = light / strength;
+            sun.color = (light / strength).gamma; // (Unity takes colours as they look on a screen; here they are amounts of light)
             sun.intensity = strength;
             sun.transform.rotation = Quaternion.LookRotation(-from);
         }
 
         private void Air(Color colour, float density)
         {
-            RenderSettings.fogColor = Veiled(colour, 1);
+            RenderSettings.fogColor = Veiled(colour, 1).gamma;
             haze = density * weather.Haze;
             RenderSettings.fogDensity = haze * (1 - 0.6f * high);
         }

@@ -49,7 +49,7 @@ namespace Anthropomorphic.Game.Battle.Arenas
             foreach (var part in stadium.Parts)
             {
                 var material = new Material(part.Finish == Finish.Glowing ? assets.Glow : part.Finish == Finish.Crowd ? assets.Crowd : assets.Card);
-                material.SetColor(Tint, part.Tint);
+                material.SetColor(Tint, part.Tint.gamma); // (Unity takes a colour as it looks on a screen)
                 if (part.Finish == Finish.Matt)
                 {
                     material.SetFloat(Smoothness, part.Smoothness);
