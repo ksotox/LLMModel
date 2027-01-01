@@ -1497,3 +1497,12 @@ check the real services with `npm run check:live`.
 - **[What each game has](UNITY_PARITY.md)**, with what the Unity one doesn't and what is still to decide. Nothing was published.
 - Checked without Unity: the settings were played by a script (every choice, keys, broken saves, a slow and a fast PC), the connecting page in a real browser
   against a real server, the installer by the Windows checks.
+
+## Phase 92: the Unity game checks itself
+- **Check everything** (Unity's menu, or Esc → Settings): the game plays through all it has in five to eight minutes and saves one page with a picture of each part,
+  its speed and its errors. It finds missing shaders (pink), black and empty pictures by itself. Nobody but the owner can see the Unity game, so this is how
+  the rest gets fixed: one file instead of hours of looking and describing.
+- **Sharpness by itself:** the built game draws fewer points while the graphics card can't keep up, and more again when it can. It asks the card how long it took, so a
+  late processor isn't "helped" with a blurry picture.
+- **Map editor:** pieces can snap to a grid (0.5, 1 or 2 m), as in the three.js editor.
+- Checked without Unity: the flying parts of the check with the real rules on the real land, the page in a browser, the grid in the editor against a real server.

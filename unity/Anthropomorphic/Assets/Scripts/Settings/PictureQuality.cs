@@ -45,8 +45,8 @@ namespace Anthropomorphic.Game.Settings
             };
         }
 
-        /// <summary>`grass`: null before there is any. `measuring`: as many frames as the PC can make (the speed check).</summary>
-        public void Apply(GameSettings settings, GrassField grass, bool measuring = false)
+        /// <summary>`grass`: null before there is any. `share`: how much of the chosen sharpness. `measuring`: as many frames as the PC can make (the speed check).</summary>
+        public void Apply(GameSettings settings, GrassField grass, float share = 1, bool measuring = false)
         {
             if (grass != null) grass.Density = settings.Grass;
             camera.fieldOfView = measuring ? 55 : settings.View; // (the speed check looks the same for everyone)
@@ -56,12 +56,18 @@ namespace Anthropomorphic.Game.Settings
             QualitySettings.vSyncCount = settings.InStep && !measuring ? 1 : 0;
             Application.targetFrameRate = settings.InStep || measuring || settings.MostFrames <= 0 ? -1 : settings.MostFrames;
             if (pipeline == null) return;
-            pipeline.renderScale = settings.Scale;
+            Sharpness(settings.Scale * (measuring ? 1 : share));
             pipeline.msaaSampleCount = settings.Edges;
             var (reach, size, cascades) = Shadows[Mathf.Clamp(settings.Shadows, 0, 2)];
             pipeline.shadowDistance = reach;
             pipeline.mainLightShadowmapResolution = size;
             pipeline.shadowCascadeCount = cascades;
+        }
+
+        /// <summary>A share of the screen's own points.</summary>
+        public void Sharpness(float scale)
+        {
+            if (pipeline != null) pipeline.renderScale = Mathf.Max(0.5f, scale);
         }
 
         /// <summary>The whole screen, or a window. (Inside the Editor there is neither.)</summary>

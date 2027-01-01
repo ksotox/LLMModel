@@ -58,6 +58,11 @@ These are the usual keys; Esc → **Settings** changes them, and the picture, th
 **Gamepad**: left stick walks, right stick looks, A jumps (hold: glide), B or RT runs, X meets a Pokémon, Y sky drop, LT dives, LB lands, Select goes to
 the next habitat, Start pauses. In a wheel the D-pad picks (Y the fifth) and B closes.
 
+**Does everything work?** **Anthropómorphic → Check everything** (the menu at the top; in the game: Esc → Settings, at the bottom) lets the game play through
+all it has by itself: every habitat by day and night, flying, the Reef, a battle in each arena, the menus, the editor. It takes five to eight
+minutes; Esc stops it. It saves `Pictures\Anthropomorphic\check-everything.html`, one file with a picture of each part, how fast it ran and every
+error. Keys and the name of your Windows folder are left out, so the page can be sent to whoever is fixing things.
+
 If something is wrong: **Window → General → Console** shows it in red. **Anthropómorphic → Set up again** (the menu at the top) makes
 the project's own pictures and materials anew.
 
@@ -99,8 +104,8 @@ The map editor, and battles in arenas you made. A title, a pause menu and settin
 | `Scripts/SanctuaryGame.cs` | Runs everything: loads, then 60 steps a second of the rules, drawn in between |
 | `Scripts/Axes.cs` | The only place that turns the contract's right-handed metres into Unity's left-handed ones |
 | `Scripts/Server` | The contract's answers, and asking for them with the key |
-| `Scripts/Check` | The speed check |
-| `Scripts/Settings` | What the player set, and how it reaches the picture |
+| `Scripts/Check`, `SanctuaryGame.Tour.cs` | The speed check, and checking everything |
+| `Scripts/Settings` | What the player set, how it reaches the picture, and a little less sharpness while the PC can't keep up |
 | `Scripts/Edit` | The map editor: tools, camera and marks. What may be where is the server's business |
 | `Scripts/World`, `Reef`, `Creatures`, `Player`, `Battle`, `UI` | Draw what the rules say. No rules here |
 | `Shaders` | Ground, water, grass, trees and lettering on URP's own lighting |
@@ -120,7 +125,8 @@ A file added outside Unity needs an id: `node scripts/unity-metas.mjs` (the test
 | `Movement.MoverRules` (on foot, in the air, under water) | `public/js/sanctuary/player.js` |
 | `BodyPlan`, `BodyInBattle`, `CreaturePose` | `public/js/creature/body.js` |
 | `Zoo` | `public/js/sanctuary/zoo.js` |
-| `Controls.KeyMap` | (Unity's own: which keys do what) |
+| `SteadySharpness` | `public/js/battle/perf.js` |
+| `Controls.KeyMap`, `Checkup` | (Unity's own: which keys do what; what is wrong with a picture) |
 | `MapEditing.cs` (pointing, undo) and `Land.Apply` | `public/js/sanctuary/mapEdits.js`, `mapDesk.js` |
 | `SpeedCheck.cs` | `public/js/sanctuary/speedCheck.js`, `public/js/game/frameStats.js` |
 | `Skeletons.cs` | `public/js/creature/bones.js` |

@@ -68,6 +68,7 @@ namespace Anthropomorphic.Game
 
         private void Start()
         {
+            errors = new ErrorLog();
             daylight = new Daylight(assets);
             choice = BattleChoice.Saved();
             hud = new Hud(screen.rootVisualElement);
@@ -85,6 +86,7 @@ namespace Anthropomorphic.Game
         private void OnDestroy()
         {
             input.Playing = false;
+            errors?.Dispose();
             ground?.Dispose();
             grass?.Dispose();
             picture?.Dispose();
@@ -171,6 +173,11 @@ namespace Anthropomorphic.Game
             ShowTitle();
             Meanwhile(herd.Bring(AllModels, Trainer, () => battle == null && flight == null && dive == null && walk.Mover.Moving < 6 && !walk.InTheAir));
             Meanwhile(herd.BringPictures(Trainer));
+            if (PlayerPrefs.GetInt(TourSetting, 0) == 1)
+            {
+                PlayerPrefs.DeleteKey(TourSetting);
+                Meanwhile(CheckSoon());
+            }
             Meanwhile(BringRival(trainers.LastOrDefault(t => t != trainer) ?? trainer));
         }
 
@@ -226,7 +233,8 @@ namespace Anthropomorphic.Game
         {
             float dt = Time.unscaledDeltaTime;
             if (readout.Update(dt) is { } text) hud.Readout(text);
-            input.Read(ChoosingKey());
+            if (tour != null && PlayerInput.EscapeNow) tourStopped = true;
+            input.Read(ChoosingKey() || tour != null);
             if (input.WindowPressed && !Application.isEditor) ChangeWindow();
             if (input.ReadoutPressed && flight == null)
             {
@@ -250,11 +258,12 @@ namespace Anthropomorphic.Game
             if (hud.MenuOpen) Menu();
             else if (!input.Playing && editor == null && (battle == null || choice.RealTime) && UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame == true) input.Playing = true;
 
-            if (input.Playing && editor == null && flight == null && firstRun.Update(dt))
+            if (input.Playing && editor == null && flight == null && tour == null && firstRun.Update(dt))
             {
                 Apply();
                 Say($"The picture is set to {settings.PictureName}, so that it runs well on this PC (Esc → Settings)", 7);
             }
+            KeepSmooth(dt);
             if (free && input.EscapePressed) Pause();
             else if (free && input.CheckPressed && dive != null) Say($"The speed check flies over the Sanctuary: surface first (hold {K("jump")})", 4);
             else if (free && input.CheckPressed && OnFoot()) StartCheck();
@@ -272,13 +281,13 @@ namespace Anthropomorphic.Game
                 else if (input.NextPressed) Travel((stop + 1) % land.World.Habitats.Length);
             }
             if (input.ComputerPressed && battle is RealtimeView live) live.ComputerPlaysBoth = !live.ComputerPlaysBoth;
-            if (battle != null && !hud.MenuOpen)
+            if (battle != null && !hud.MenuOpen && tour == null)
             {
                 battleKeys.Read(input.Playing, choice.TwoPlayers);
                 if (input.EscapePressed && !escaped) Pause();
             }
             Advance(dt);
-            if (editor != null && !escaped && !hud.MenuOpen) editor.Update(dt);
+            if (editor != null && !escaped && !hud.MenuOpen && tour == null) editor.Update(dt);
             RedrawProps();
             Draw(dt);
             if (battle?.Result is { } result && !told) Finished(result);

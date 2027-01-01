@@ -17,6 +17,8 @@ namespace Anthropomorphic.Game
         private SettingsMenu settingsMenu;
         private PictureQuality picture;
         private FirstRun firstRun;
+        private readonly AutoSharpness sharpness = new AutoSharpness();
+        private float sharpFor; // the sharpness that was chosen when it began
         private TitleScreen title;
         private string whose; // the profile's name
         private bool atTitle, paused;
@@ -33,6 +35,13 @@ namespace Anthropomorphic.Game
             firstRun = new FirstRun(settings);
             side = new SidePanel(screen.rootVisualElement);
             settingsMenu = new SettingsMenu(side, settings, Apply);
+            settingsMenu.Check += () =>
+            {
+                back = null;
+                hud.Close();
+                if (battle == null && dive == null) Meanwhile(Tour());
+                else Say("Go back to the Sanctuary first", 3);
+            };
             title = new TitleScreen(screen.rootVisualElement, hud);
             hud.Closed += MenuClosed;
             hud.Link += address => _ = Link(address);
@@ -42,11 +51,21 @@ namespace Anthropomorphic.Game
         /// <summary>Carries out the settings.</summary>
         private void Apply()
         {
-            picture.Apply(settings, grass, flight != null);
+            if (!settings.Steady || sharpFor != settings.Scale) sharpness.Reset(); // (what the player chose comes first)
+            sharpFor = settings.Scale;
+            picture.Apply(settings, grass, sharpness.Share, flight != null);
             input.Use(settings.Map, settings.MouseSpeed, settings.FlipUp);
             Sounds.Loudness = settings.Volume;
             readout.Shown = settings.Readout && flight == null;
             if (!readout.Shown) hud.Readout(null);
+        }
+
+        /// <summary>A little less sharp while this PC can't keep up, and back. Not while it is measured, and not in the Editor, which is slower than the game.</summary>
+        private void KeepSmooth(float dt)
+        {
+            if (Application.isEditor || !settings.Steady || !settings.Settled || flight != null || tour != null) return;
+            if (hud.MenuOpen || starting) sharpness.Settle();
+            else if (sharpness.Update(dt, settings)) picture.Sharpness(settings.Scale * sharpness.Share);
         }
 
         private void MenuClosed()
@@ -110,7 +129,7 @@ namespace Anthropomorphic.Game
 
         private void OnApplicationFocus(bool focused)
         {
-            if (!focused && ready && !hud.MenuOpen && editor == null && flight == null) Pause();
+            if (!focused && ready && tour == null && !hud.MenuOpen && editor == null && flight == null) Pause();
         }
 
         /// <summary>A key is being chosen in the settings: what is pressed is for that.</summary>

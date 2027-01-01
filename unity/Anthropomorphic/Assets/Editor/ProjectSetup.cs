@@ -44,6 +44,16 @@ namespace Anthropomorphic.Editor
         [MenuItem("Anthropómorphic/Open the Sanctuary")]
         private static void Open() => EditorSceneManager.OpenScene(ScenePath);
 
+        /// <summary>Plays the game, which then goes through all it has by itself (SanctuaryGame.Tour.cs).</summary>
+        [MenuItem("Anthropómorphic/Check everything (5 to 8 minutes)")]
+        private static void CheckEverything()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode || !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            PlayerPrefs.SetInt(SanctuaryGame.TourSetting, 1);
+            EditorSceneManager.OpenScene(ScenePath);
+            EditorApplication.EnterPlaymode();
+        }
+
         [MenuItem("Anthropómorphic/Set up again")]
         public static void SetUp()
         {

@@ -58,6 +58,8 @@ namespace Anthropomorphic.Game.Edit
         }
 
         private Stroke stroke;
+        private static readonly (string name, double metres)[] Grids = { ("Off", 0), ("0.5 m", 0.5), ("1 m", 1), ("2 m", 2) };
+        private double grid; // pieces stand on its corners; 0: anywhere
 
         public readonly EditCamera View;
 
@@ -121,7 +123,8 @@ namespace Anthropomorphic.Game.Edit
             var ahead = desk.From(ray.origin + ray.direction);
             (double x, double y, double z) way = (ahead.x - from.x, ahead.y - from.y, ahead.z - from.z);
             var hit = panel.Over || View.Looking ? null : Pointing.Ground(from, way, desk.HeightAt, Farthest);
-            at = hit is { } h ? (h.x, h.z) : ((double x, double z)?)null;
+            double step = tool == Tool.Select || tool == Tool.Place ? grid : 0;
+            at = hit is { } h ? (Pointing.OnGrid(h.x, step), Pointing.OnGrid(h.z, step)) : ((double x, double z)?)null;
 
             if (keys) Keys();
             float wheel = panel.Over ? 0 : Mathf.Clamp(mouse.scroll.ReadValue().y, -1, 1);
@@ -327,7 +330,7 @@ namespace Anthropomorphic.Game.Edit
                 return;
             }
             Edit(edit);
-            turn = UnityEngine.Random.value * Math.PI * 2; // (the next one doesn't look the same)
+            turn = Pointing.OnGrid(UnityEngine.Random.value * Math.PI * 2, grid > 0 ? TurnStep : 0); // (the next one doesn't look the same)
         }
 
         private void Brush(Mouse mouse, bool press, float dt)
@@ -557,7 +560,8 @@ namespace Anthropomorphic.Game.Edit
         {
             panel.Heading(desk.Kit.Palette.SelectMany(g => g.Pieces).FirstOrDefault(p => p.Model == chosen.Model)?.Name ?? chosen.Model.Replace('_', ' '));
             panel.Slider("Size", sizes.Piece[0], sizes.Piece[1], (float)Scale, v => $"{v * 100:0}%", v => Tweak(v, Turned));
-            panel.Slider("Turned", 0, 360, (float)((Turned * 180 / Math.PI % 360 + 360) % 360), v => $"{v:0}°", v => Tweak(Scale, v * Math.PI / 180));
+            panel.Slider("Turned", 0, 360, (float)((Turned * 180 / Math.PI % 360 + 360) % 360), v => $"{v:0}°", v => Tweak(Scale, Pointing.OnGrid(v * Math.PI / 180, grid > 0 ? TurnStep : 0)));
+            WriteGrid();
             panel.Row();
             panel.Button("Delete", Delete);
             panel.Button("Another like it", () =>
@@ -565,6 +569,19 @@ namespace Anthropomorphic.Game.Edit
                 (model, size) = (chosen.Model, Scale);
                 Take(Tool.Place);
             });
+        }
+
+        /// <summary>Lining pieces up, as in the three.js editor.</summary>
+        private void WriteGrid()
+        {
+            panel.Text("Snap to a grid");
+            panel.Row();
+            foreach (var (name, metres) in Grids)
+                panel.Button(name, () =>
+                {
+                    grid = metres;
+                    Write();
+                }, grid == metres);
         }
 
         private void WriteStart()
@@ -620,6 +637,7 @@ namespace Anthropomorphic.Game.Edit
                     Write();
                 }, piece.Model == model);
             if (model != null) panel.Slider("Size", sizes.Piece[0], sizes.Piece[1], (float)size, v => $"{v * 100:0}%", v => size = v);
+            WriteGrid();
         }
 
         private void WriteBrushes(MapSizes sizes)
