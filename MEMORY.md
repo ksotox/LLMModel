@@ -69,8 +69,8 @@ runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 
 ## Current state (2027-01-01)
 - `main` has PRs #1–#65, #67–#79. **Plan: `docs/ROADMAP.md`** (next: G10; F8: speed). Why: `docs/adr/`.
-- **The 3D game moves to Unity 6.7** (`unity/README.md`, ADR 0007): C# rules follow the JS; map edits: `mapDesk.js`, `/maps`; `scripts/unity-metas.mjs`.
-- **Every update to the owner: % done (step, overall) and time left** (yours, theirs).
+- **The 3D game moves to Unity 6.7** (`unity/README.md`, ADR 0007): C# follows the JS; map edits: `mapDesk.js`; `scripts/unity-metas.mjs`.
+- **Every update to the owner: % done (step, overall), time left** (both).
 - **Anthropómorphic**, the Windows game (`docs/WINDOWS_GAME.md`): `apps/windows` shows `/game.html` (`game/shell.js`). A new
   `version` on `main` = a public release. Other clients: `/api/v1/game` (`contracts/`); rules: `npm run golden` + C#.
 - Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`, `worldPlan.js`.
