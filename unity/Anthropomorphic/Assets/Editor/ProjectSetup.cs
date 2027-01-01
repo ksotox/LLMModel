@@ -20,7 +20,7 @@ namespace Anthropomorphic.Editor
         public const string Made = "Assets/Generated", Pictures = Made + "/Pictures";
         public const string ScenePath = Made + "/Sanctuary.unity";
         private const string PanelPath = Made + "/Panel.asset";
-        private const int Version = 3; // raise it when what is made changes: projects then set themselves up again
+        private const int Version = 4; // raise it when what is made changes: projects then set themselves up again
 
         // Which pictures come from the web game (../../public/assets/realism).
         private static readonly string[] Surfaces = { "grass", "soil", "sand", "rock", "snow", "planks", "bark" };
@@ -51,14 +51,18 @@ namespace Anthropomorphic.Editor
                 Tell("Copying pictures", 0.05f);
                 CopyPictures();
                 Settings();
-                Tell("Making the sky's light", 0.3f);
-                var sky = SkyMaker.Make($"{Pictures}/sky.hdr", Made);
+                Tell("Making the light of day", 0.3f);
+                var photo = PictureAt($"{Pictures}/sky.hdr");
+                var day = SkyMaker.Make(photo, Made, "Day");
+                Tell("Making the light of the evening", 0.4f);
+                var sunset = SkyMaker.Evening(photo, Made + "/Evening.asset");
+                var evening = SkyMaker.Make(sunset, Made, "Evening");
                 Tell("Making materials and trees", 0.5f);
-                var assets = MakeAssets(sky);
+                var assets = MakeAssets(photo, sunset, day, evening);
                 Tell("Setting up the renderer", 0.75f);
                 PipelineMaker.Make(Made);
                 Tell("Making the scene", 0.9f);
-                MakeScene(assets, sky);
+                MakeScene(assets);
                 File.WriteAllText(Made + "/version.txt", Version.ToString());
                 AssetDatabase.SaveAssets();
                 Debug.Log("Anthropómorphic is ready: press Play (▶).");
@@ -224,7 +228,7 @@ namespace Anthropomorphic.Editor
             }
         }
 
-        private static GameAssets MakeAssets(SkyMaker.Sky sky)
+        private static GameAssets MakeAssets(Texture2D photo, Texture2D sunset, GameAssets.SkyLook day, GameAssets.SkyLook evening)
         {
             var assets = Load<GameAssets>(Made + "/Game.asset") ?? Save(ScriptableObject.CreateInstance<GameAssets>(), Made + "/Game.asset");
             var ground = Material("Ground", "Assets/Shaders/Ground.shader");
@@ -269,7 +273,12 @@ namespace Anthropomorphic.Editor
             assets.Card.SetFloat("_Cull", 0);
             EditorUtility.SetDirty(assets.Card);
             NatureMaker.Make(assets, Made);
-            assets.SkyLight = sky.Light;
+            assets.Day = day;
+            assets.Evening = evening;
+            assets.Sky = Material("Sky", "Assets/Shaders/Sky.shader");
+            assets.Sky.SetTexture("_Day", photo);
+            assets.Sky.SetTexture("_Evening", sunset);
+            EditorUtility.SetDirty(assets.Sky);
             assets.ModelLooks = ModelLooks();
             EditorUtility.SetDirty(assets);
             AssetDatabase.SaveAssets();
@@ -398,26 +407,26 @@ namespace Anthropomorphic.Editor
             return found != null ? found : null;
         }
 
-        private static void MakeScene(GameAssets assets, SkyMaker.Sky sky)
+        private static void MakeScene(GameAssets assets)
         {
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            RenderSettings.skybox = sky.Skybox;
+            RenderSettings.skybox = assets.Sky;
             RenderSettings.ambientMode = AmbientMode.Skybox;
             RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
-            RenderSettings.customReflectionTexture = sky.Reflections;
+            RenderSettings.customReflectionTexture = assets.Day.Reflections;
             RenderSettings.reflectionIntensity = 0.8f;
             // The distance fades into the sky. (URP 17.7 has a volumetric fog too, but switched off and undocumented: not to build on.)
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogDensity = 0.0021f;
-            RenderSettings.fogColor = sky.Horizon * 0.85f;
+            RenderSettings.fogColor = assets.Day.Horizon * 0.85f;
 
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
             sun.color = new Color(1, 0.94f, 0.85f);
             sun.intensity = 1.9f;
             sun.shadows = LightShadows.Soft;
-            sun.transform.rotation = Quaternion.LookRotation(-sky.Sun);
+            sun.transform.rotation = Quaternion.LookRotation(-assets.Day.Sun);
             RenderSettings.sun = sun;
 
             var camera = new GameObject("Camera") { tag = "MainCamera" }.AddComponent<Camera>();

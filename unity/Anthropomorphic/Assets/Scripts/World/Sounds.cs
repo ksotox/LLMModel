@@ -5,14 +5,14 @@ using UnityEngine;
 
 namespace Anthropomorphic.Game.World
 {
-    /// <summary>What you hear: wind everywhere, water by the lake, the campfire, birds in the trees round you, and your own steps. M: on or off.</summary>
+    /// <summary>What you hear: wind everywhere, water by the lake, the campfire, birds in the trees round you (crickets at night), and your own steps. M: on or off.</summary>
     public sealed class Sounds
     {
         private const string Setting = "sound";
         private const float Everything = 0.7f, Stride = 1.5f; // metres from one step to the next, walking
         private readonly Land land;
         private readonly Transform root;
-        private readonly AudioSource wind, water, steps;
+        private readonly AudioSource wind, water, crickets, steps;
         private readonly AudioSource[] birds = new AudioSource[3];
         private readonly AudioClip[] songs = new AudioClip[10], dry = new AudioClip[5], wet = new AudioClip[3];
         private float nextSong = 3, walked;
@@ -39,6 +39,9 @@ namespace Anthropomorphic.Game.World
             Loop(wind, Clip("Wind", SoundMaker.Rushing(rate, 11, 540, 0.4, 1), 2, rate));
             water = Source("Water", Vector3.zero, false);
             Loop(water, Clip("Water", SoundMaker.Rushing(rate, 7, 760, 0.7, 11), 2, rate));
+            crickets = Source("Crickets", Vector3.zero, false);
+            crickets.volume = 0;
+            Loop(crickets, Clip("Crickets", SoundMaker.Crickets(rate, 9, 31), 2, rate));
             steps = Source("Steps", Vector3.zero, false);
             var pit = System.Array.Find(land.World.Props, p => p.Kind == "firePit");
             if (pit != null)
@@ -58,7 +61,8 @@ namespace Anthropomorphic.Game.World
             }
         }
 
-        public void Update(Mover trainer, float dt)
+        /// <summary>`dark`: 0 by day, 1 at night, when the birds sleep and the crickets sing.</summary>
+        public void Update(Mover trainer, float dark, float dt)
         {
             // Gusts: the wind's strength and pitch wander, never in step.
             float t = Time.time;
@@ -68,10 +72,12 @@ namespace Anthropomorphic.Game.World
             foreach (var w in land.World.Waters) near = Mathf.Max(near, 1 - Mathf.Clamp01((float)(Maths.Hypot(trainer.X - w.X, trainer.Z - w.Z) - w.Radius) / 14));
             water.volume = Mathf.MoveTowards(water.volume, near * 0.32f, dt * 0.5f);
 
+            crickets.volume = Mathf.Clamp01(dark * 1.6f - 0.6f) * 0.11f;
+
             nextSong -= dt;
             if (nextSong <= 0)
             {
-                Sing(trainer);
+                if (Random.value > dark) Sing(trainer);
                 nextSong = Random.Range(2f, 9f);
             }
             Walk(trainer);

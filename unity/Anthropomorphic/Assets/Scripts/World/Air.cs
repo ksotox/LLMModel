@@ -52,7 +52,7 @@ namespace Anthropomorphic.Game.World
         }
 
         /// <summary>Fireflies wandering within `radius` metres.</summary>
-        public static void Fireflies(GameAssets assets, Transform parent, Vector3 at, float radius)
+        public static ParticleSystem Fireflies(GameAssets assets, Transform parent, Vector3 at, float radius)
         {
             var flies = Particles("Fireflies", assets, parent, at + Vector3.up * 1.3f, 90);
             var main = flies.main;
@@ -67,6 +67,7 @@ namespace Anthropomorphic.Game.World
             Drift(flies, 0.45f);
             Fade(flies, new Color(0.85f, 1, 0.54f), new Color(0.75f, 1, 0.4f), 0.9f);
             Begin(flies);
+            return flies;
         }
 
         /// <summary>Hearts that rise over a happy Pokémon; Beat sets some off.</summary>
@@ -137,7 +138,8 @@ namespace Anthropomorphic.Game.World
 
         private static void Begin(ParticleSystem system) => system.gameObject.SetActive(true);
 
-        private static void Rate(ParticleSystem system, float each)
+        /// <summary>How many come a second.</summary>
+        public static void Rate(ParticleSystem system, float each)
         {
             var emission = system.emission;
             emission.rateOverTime = each;

@@ -86,6 +86,40 @@ namespace Anthropomorphic.Game.World
             return Loudest(sound, 0.8f);
         }
 
+        /// <summary>Crickets in the grass: a few, each with its own pitch and pace, near and far. Repeats without a seam; two channels, in turns.</summary>
+        public static float[] Crickets(int rate, double seconds, int seed)
+        {
+            var random = new Random(seed);
+            int n = (int)(rate * seconds);
+            var sound = new float[n * 2];
+            for (int cricket = 0; cricket < 5; cricket++)
+            {
+                double pitch = 3900 + random.NextDouble() * 1100;
+                int chirps = (int)(seconds * (1.3 + random.NextDouble() * 1.1)); // (a whole number, so the end meets the start)
+                double loud = Math.Pow(random.NextDouble(), 2) * 0.8 + 0.12;
+                double right = random.NextDouble();
+                double late = random.NextDouble() * n;
+                for (int chirp = 0; chirp < chirps; chirp++)
+                {
+                    if (random.NextDouble() < 0.12) continue;
+                    double start = late + (chirp + random.NextDouble() * 0.12) * n / chirps;
+                    for (int pulse = 0; pulse < 3; pulse++)
+                    {
+                        int length = (int)(rate * 0.018);
+                        int from = (int)(start + pulse * rate * 0.031);
+                        for (int i = 0; i < length; i++)
+                        {
+                            double v = Math.Sin(i * pitch / rate * Math.PI * 2) * Math.Sin(Math.PI * i / length) * loud * (0.6 + pulse * 0.2);
+                            int at = (from + i) % n * 2;
+                            sound[at] += (float)(v * Math.Sqrt(1 - right));
+                            sound[at + 1] += (float)(v * Math.Sqrt(right));
+                        }
+                    }
+                }
+            }
+            return Loudest(sound, 0.8f);
+        }
+
         private static void Echo(float[] sound, int at, double v)
         {
             if (at < sound.Length) sound[at] += (float)v;

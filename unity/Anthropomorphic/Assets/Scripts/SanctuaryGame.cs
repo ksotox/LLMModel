@@ -43,9 +43,11 @@ namespace Anthropomorphic.Game
         private Herd herd;
         private NamePlates names;
         private Sounds sounds;
+        private Daylight daylight;
         private Resident near;
         private BattleView battle;
         private SpeedFlight flight;
+        private TimeOfDay before; // the speed check
         private string said;
         private float saidFor;
         private double owed;
@@ -61,7 +63,7 @@ namespace Anthropomorphic.Game
 
         private void Start()
         {
-            assets.LightFromSky();
+            daylight = new Daylight(assets);
             hud = new Hud(screen.rootVisualElement);
             hud.Play += (address, key) => _ = Connect(address, key);
             hud.Closed += () => input.Playing = true;
@@ -175,6 +177,11 @@ namespace Anthropomorphic.Game
                 Say(Sounds.On ? "Sound on" : "Sound off", 2);
             }
             bool free = !hud.MenuOpen && battle == null && flight == null; // (as it was before this frame's keys: one press does one thing)
+            if (input.TimePressed && flight == null)
+            {
+                daylight.Next();
+                Say(daylight.Now.ToString(), 2);
+            }
             if (hud.MenuOpen) Menu();
             else if (!input.Playing && UnityEngine.InputSystem.Mouse.current?.leftButton.wasPressedThisFrame == true) input.Playing = true;
 
@@ -228,10 +235,11 @@ namespace Anthropomorphic.Game
             Shader.SetGlobalVectorArray(Walkers, walkers);
             Shader.SetGlobalFloat(WalkerCount, count);
             grass.Draw(view);
-            props.Follow(view.transform.position);
+            daylight.Update(dt);
+            props.Update(view.transform.position, daylight.Dark);
             near = battle == null && flight == null ? herd.InReach(walk.Mover.X, walk.Mover.Z) : null;
             names.Draw(herd.Residents, walk.View.Root.position, view, battle == null && flight == null);
-            sounds.Update(walk.Mover, dt);
+            sounds.Update(walk.Mover, daylight.Dark, dt);
         }
 
         private static Vector4 Walker(Vector3 at, float radius) => new Vector4(at.x, at.y, at.z, radius + 0.25f);
@@ -298,6 +306,8 @@ namespace Anthropomorphic.Game
         /// <summary>F8: the same flight as in the three.js game, with nothing written over it.</summary>
         private void StartCheck()
         {
+            before = daylight.Now;
+            daylight.Set(TimeOfDay.Day, true); // (the same light every time, and as in the three.js game)
             flight = new SpeedFlight(view, land);
             readout.Shown = false;
             hud.Readout(null);
@@ -313,6 +323,7 @@ namespace Anthropomorphic.Game
                 Application.OpenURL(new Uri(page).AbsoluteUri);
             }
             flight = null;
+            daylight.Set(before, true);
             hud.All(true);
             orbit.Snap();
         }
@@ -333,7 +344,7 @@ namespace Anthropomorphic.Game
                 : !input.Playing ? "Click to play"
                 : battle != null ? null
                 : near != null ? $"E  {near.Card.Name}"
-                : $"WASD walk · Shift run · Space jump · 1–{Math.Min(8, land.World.Habitats.Length)} travel{(herd.Ready.Skip(1).Any() ? " · B battle" : "")} · M sound · F3 speed · F8 speed check");
+                : $"WASD walk · Shift run · Space jump · 1–{Math.Min(8, land.World.Habitats.Length)} travel · T time of day{(herd.Ready.Skip(1).Any() ? " · B battle" : "")} · M sound · F3 speed · F8 speed check");
         }
     }
 }

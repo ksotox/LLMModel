@@ -1441,3 +1441,6 @@ check the real services with `npm run check:live`.
   run or jump). Names within 14 m. E opens a wheel (follow me, pet, card, battle); 1–8 travel to a habitat, as in the web game.
 - **Sounds without sound files** (`SoundMaker`): wind, lake, campfire, birdsong from the trees round you, footsteps on grass and in water. M: on or off.
 - Contract 1.2.0: a card's picture with `?pictures=png`, as Unity can't read WebP.
+- **Day, evening and night** (T; `Daylight`, `Sky.shader`): the sun, the light from every side, the haze and what water mirrors change together in a few seconds.
+  At night a moon, stars, crickets and more fireflies; the campfire and the mushrooms light their surroundings. The web game's sunset photograph has
+  houses in it (it only takes light from it), so the evening is made from the day's own clouds (`EveningSky`). Drawn in a browser to check it.

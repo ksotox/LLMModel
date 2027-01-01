@@ -34,6 +34,7 @@ You need Unity Hub with **6000.7.1f1** and a Pokédex that is up to date and ope
 | B | Battle, with the Pokémon nearest you |
 | 1–4 or click | In a battle: attack |
 | C | The computer plays both sides |
+| T | Day, evening, night |
 | M | Sound on or off |
 | F3 | Frames a second, and what the graphics card and processor need |
 | F8 | Speed check (below); Esc stops it |
@@ -49,15 +50,15 @@ picture. It times every frame and saves a page with the numbers and a picture of
 - here: `Pictures\Anthropomorphic\speed-check-unity.html` (`…-unity-editor.html` when played in the Editor);
 - in the three.js Sanctuary: F8 too; the page `speed-check-web.html` is downloaded.
 
-The Editor costs speed, so measure the built game: **Anthropómorphic → Build the game and play it** (the menu at the top). It is made in
+Both use the day's light: in the web game that is the light theme. The Editor costs speed, so measure the built game: **Anthropómorphic → Build the game and play it** (the menu at the top). It is made in
 `Builds/` inside the project and asks for the key once more. Use the same window size in both games.
 
 ## What is in this first piece
 
 The real land with your map edits, paths, water, trees, grass and habitats, from `/api/v1/game/world/sanctuary`; the trainer; all your
 Pokémon, 24 of them with their models (the nearest first) and the others as their cards; one real-time battle; what the habitats are
-furnished with (palms, boat, pier, ruins, campfire, glowing mushrooms, fireflies); wind, water, birds and footsteps. Not yet: evening
-light, menus, the editor, flying, the Reef.
+furnished with (palms, boat, pier, ruins, campfire, glowing mushrooms, fireflies); wind, water, birds and footsteps; day, evening and night.
+Not yet: menus, the editor, flying, the Reef.
 
 ## How it is built
 

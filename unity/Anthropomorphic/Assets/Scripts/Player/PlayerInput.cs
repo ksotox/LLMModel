@@ -39,6 +39,9 @@ namespace Anthropomorphic.Game.Player
 
         public bool EscapePressed { get; private set; }
 
+        /// <summary>T: day, evening, night.</summary>
+        public bool TimePressed { get; private set; }
+
         /// <summary>M: sound on or off.</summary>
         public bool SoundPressed { get; private set; }
 
@@ -57,12 +60,13 @@ namespace Anthropomorphic.Game.Player
             var mouse = Mouse.current;
             Look = Vector2.zero;
             Wheel = 0;
-            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = ActPressed = SoundPressed = false;
+            BattlePressed = ComputerPressed = ReadoutPressed = CheckPressed = EscapePressed = ActPressed = SoundPressed = TimePressed = false;
             Number = Way = null;
             if (keys == null) return;
             ReadoutPressed = keys.f3Key.wasPressedThisFrame;
             CheckPressed = keys.f8Key.wasPressedThisFrame;
             EscapePressed = keys.escapeKey.wasPressedThisFrame;
+            TimePressed = keys.tKey.wasPressedThisFrame;
             SoundPressed = keys.mKey.wasPressedThisFrame;
             ActPressed = keys.eKey.wasPressedThisFrame;
             for (int i = 0; i < 8; i++) if (keys[Key.Digit1 + i].wasPressedThisFrame) Number = i;
