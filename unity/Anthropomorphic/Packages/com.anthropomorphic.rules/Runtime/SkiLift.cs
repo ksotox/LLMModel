@@ -4,7 +4,7 @@ namespace Anthropomorphic.Rules.Movement
 {
     /// <summary>
     /// The chairlift's rope from one station to the other, over towers high enough that the chairs clear the land (the reference:
-    /// public/js/sanctuary/skiLift.js). Distances along it are on the map, from the lower station.
+    /// public/js/sanctuary/liftLine.js). Distances along it are on the map, from the lower station.
     /// </summary>
     public sealed class SkiLift
     {

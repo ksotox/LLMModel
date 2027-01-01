@@ -15,7 +15,7 @@ import { createPlayer, createSwimmer, startSkyDrop, stepFlyer, stepPlayer, stepS
 import { emptyMap } from '../public/js/sanctuary/mapEdits.js';
 import { findRig, gait, trainerState } from '../public/js/sanctuary/rig.js';
 import { pickSeat } from '../public/js/sanctuary/seat.js';
-import { chairAt, liftLine, seatAt } from '../public/js/sanctuary/skiLift.js';
+import { chairAt, liftLine, seatAt } from '../public/js/sanctuary/liftLine.js';
 import { frameStats } from '../public/js/game/frameStats.js';
 import { checkAt, LENGTH, PARTS } from '../public/js/sanctuary/speedCheck.js';
 import { sanctuaryWaters, sanctuaryWorld, waterLevelAt } from '../public/js/sanctuary/worldPlan.js';
@@ -324,7 +324,7 @@ export const record = () => copy({
   'creatures.json': { about: 'creature/body.js: how big a creature is drawn, how it moves, and its body in a battle.', recordings: creatures() },
   'poses.json': { about: 'creature/body.js creaturePose({ mode }, at.phase, at): the angles of a creature\'s limbs at a moment.', recordings: poses() },
   'trainer.json': { about: 'sanctuary/rig.js: trainerState(player, the state before), gait(state, phase, speed, t) and findRig(bone names).', recordings: trainer() },
-  'flying.json': { about: 'sanctuary/skiLift.js: liftLine, seatAt(line, s, up) and chairAt(line, u) over `hill`; sanctuary/seat.js pickSeat(hits, { height }).', recordings: flying() },
+  'flying.json': { about: 'sanctuary/liftLine.js: liftLine, seatAt(line, s, up) and chairAt(line, u) over `hill`; sanctuary/seat.js pickSeat(hits, { height }).', recordings: flying() },
   'zoo.json': { about: 'sanctuary/zoo.js: layoutHabitats() and stepCreature() at 60 steps a second on the land zoo() in scripts/golden.mjs describes; every 120 steps.', recordings: zoo() },
   'speed-check.json': { about: 'sanctuary/speedCheck.js checkAt(t), and game/frameStats.js frameStats(ms): the same flight and sums in both games.', recordings: speedCheck() },
   'skeletons.json': { about: 'creature/bones.js: rigLayout(box, mode, measured) and what ties a point to its bones; sortBones(bones, { flies }).', recordings: skeletons() },
