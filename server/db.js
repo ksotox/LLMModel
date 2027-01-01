@@ -159,6 +159,7 @@ const CARD_SELECT = `
  * Changes to the database, in order (see server/migrations.js). Append only: never edit a released one.
  *  1. Baseline: the columns and index that every start used to check for before versioning (each
  *     is added only if missing, so databases from any earlier version end up the same).
+ *  2. Printing columns and scan tokens.  3. Keys for connected programs (server/devices.js).
  */
 export const MIGRATIONS = [
   (db) => {
@@ -172,6 +173,14 @@ export const MIGRATIONS = [
     addColumn(db, 'cards', 'scan_token', 'TEXT');
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_cards_scan_token ON cards(user_id, scan_token) WHERE scan_token IS NOT NULL');
   },
+  (db) => db.exec(`CREATE TABLE device_keys (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name          TEXT    NOT NULL,
+    key_hash      TEXT    NOT NULL UNIQUE,
+    created_at    TEXT    NOT NULL,
+    last_used_at  TEXT
+  )`),
 ];
 
 export function openDb(file) {
@@ -634,5 +643,33 @@ class Store {
 
   purgeSessions() {
     this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now());
+  }
+
+  // ---- keys for connected programs (server/devices.js) ----
+
+  createDevice(userId, name, keyHash) {
+    const id = this.db.prepare('INSERT INTO device_keys (user_id, name, key_hash, created_at) VALUES (?, ?, ?, ?)').run(userId, name, keyHash, now()).lastInsertRowid;
+    return this.db.prepare('SELECT * FROM device_keys WHERE id = ?').get(id);
+  }
+
+  listDevices(userId) {
+    return this.db.prepare('SELECT * FROM device_keys WHERE user_id = ? ORDER BY id').all(userId);
+  }
+
+  deviceByHash(keyHash) {
+    return this.db.prepare('SELECT * FROM device_keys WHERE key_hash = ?').get(keyHash) ?? null;
+  }
+
+  deviceSeen(id) {
+    this.db.prepare('UPDATE device_keys SET last_used_at = ? WHERE id = ?').run(now(), id);
+  }
+
+  /** Disconnect one of this profile's programs; false when it isn't theirs (or is gone already). */
+  deleteDevice(id, userId) {
+    return this.db.prepare('DELETE FROM device_keys WHERE id = ? AND user_id = ?').run(id, userId).changes > 0;
+  }
+
+  deleteDevicesOf(userId) {
+    this.db.prepare('DELETE FROM device_keys WHERE user_id = ?').run(userId);
   }
 }

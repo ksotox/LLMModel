@@ -1,0 +1,441 @@
+openapi: 3.1.0
+info:
+  title: Anthropómorphic game API
+  version: 1.1.0
+  description: |
+    What a game client that isn't this app's own web page needs from the Pokédex server: your Pokémon,
+    their battle data, the Sanctuary's world, the battle arenas and the app's own assets. Read-only.
+
+    Units are metres, seconds, kilograms and radians, y up, right-handed: see contracts/README.md, also for Unity.
+
+    Within version 1, answers only gain fields. Ignore the ones you don't know.
+    tests/gameApi.test.js checks real answers against this file.
+servers:
+  - url: http://127.0.0.1:3000
+    description: The Pokédex on this PC
+  - url: http://127.0.0.1:3417
+    description: The Windows game with a collection of its own
+security:
+  - deviceKey: []
+  - session: []
+paths:
+  /api/v1/game:
+    get:
+      operationId: getGame
+      summary: The contract's version, and whose collection this key opens
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Game' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/game/roster:
+    get:
+      operationId: getRoster
+      summary: Your Pokémon, one entry per different card
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Roster' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/game/cards/{id}/battle:
+    get:
+      operationId: getBattleCard
+      summary: One Pokémon ready to battle, and its 3D models
+      parameters: [{ $ref: '#/components/parameters/CardId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BattleCard' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/game/cards/{id}/picture:
+    get:
+      operationId: getCardPicture
+      summary: The card's official picture, when the server has it
+      parameters: [{ $ref: '#/components/parameters/CardId' }]
+      responses:
+        '200': { description: The picture, content: { image/*: { schema: { type: string, contentMediaType: image/* } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/game/models/{form}/{file}:
+    get:
+      operationId: getModel
+      summary: A creature's 3D model (binary glTF; some use Draco geometry and WebP textures)
+      description: Downloaded by the server the first time it is asked for, so that one can take a few seconds.
+      parameters:
+        - { name: form, in: path, required: true, schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string } }
+        - { name: pictures, in: query, schema: { type: string, enum: [png] }, description: 'png: WebP pictures in the model are turned into PNG (since 1.1.0)' }
+      responses:
+        '200': { description: The model, content: { model/gltf-binary: { schema: { type: string, contentMediaType: model/gltf-binary } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/v1/game/world/sanctuary:
+    get:
+      operationId: getSanctuary
+      summary: The Sanctuary's world, with the owner's map edits already applied
+      description: Answers carry an ETag; send If-None-Match to get a 304 while the map hasn't changed. The first request after a change takes about two seconds.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/SanctuaryWorld' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/game/world/sanctuary/heights:
+    get:
+      operationId: getSanctuaryHeights
+      summary: The Sanctuary's ground heights
+      description: |
+        `points` × `points` little-endian 32-bit floats, in metres. The first is at (-size/2, -size/2); x runs
+        fastest, then z. Point (i, j) is at x = i·size/(points-1) - size/2, and z the same with j. Each square is two
+        flat triangles, split from (i, j+1) to (i+1, j).
+      responses:
+        '200': { description: The heights, content: { application/octet-stream: { schema: { type: string, contentMediaType: application/octet-stream } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/game/arenas:
+    get:
+      operationId: getArenas
+      summary: The battle arenas, built-in and the owner's own
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ArenaList' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/v1/game/arenas/{id}:
+    get:
+      operationId: getArena
+      summary: One of the owner's arenas, with its pieces and obstacles
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Arena' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/v1/game/assets:
+    get:
+      operationId: getAssets
+      summary: The app's own 3D and picture files, with checksums and licences
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AssetList' } } } }
+        '401': { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    deviceKey:
+      type: http
+      scheme: bearer
+      description: A key from Profile → Connected programs. It opens only these addresses, for one profile, until it is disconnected.
+    session:
+      type: apiKey
+      in: cookie
+      name: pokedex_session
+      description: The web app's own sign-in.
+  parameters:
+    CardId: { name: id, in: path, required: true, schema: { type: integer } }
+  responses:
+    Error:
+      description: What went wrong, in plain words
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        signIn: { type: boolean, description: The key is missing, wrong or disconnected }
+    Game:
+      type: object
+      required: [contract, game, profile, links]
+      properties:
+        contract: { type: string, pattern: '^1\.\d+\.\d+$' }
+        game: { type: string }
+        profile: { type: object, required: [name], properties: { name: { type: string } } }
+        links:
+          type: object
+          required: [roster, sanctuary, arenas, assets]
+          properties:
+            roster: { $ref: '#/components/schemas/Url' }
+            sanctuary: { $ref: '#/components/schemas/Url' }
+            arenas: { $ref: '#/components/schemas/Url' }
+            assets: { $ref: '#/components/schemas/Url' }
+    Url: { type: string, pattern: '^/', description: On this server }
+    Sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+    Time: { type: [string, 'null'], pattern: '^\d{4}-\d\d-\d\dT[\d:.]+Z$', description: UTC }
+    CardType: { type: string, description: 'The card game''s types: Fire, Water, Grass, Lightning, Psychic, Fighting, Darkness, Metal, Dragon, Fairy, Colorless' }
+    Card:
+      type: object
+      required: [id, name, types, hp, rarity, set, picture]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        types: { type: array, items: { $ref: '#/components/schemas/CardType' } }
+        hp: { type: [number, 'null'] }
+        rarity: { type: [string, 'null'] }
+        set:
+          type: object
+          required: [code, name, number]
+          properties: { code: { type: [string, 'null'] }, name: { type: [string, 'null'] }, number: { type: [string, 'null'] } }
+        picture: { oneOf: [{ $ref: '#/components/schemas/Url' }, { type: 'null' }] }
+    Roster:
+      type: object
+      required: [cards]
+      properties:
+        cards: { type: array, items: { $ref: '#/components/schemas/RosterCard' } }
+    RosterCard:
+      type: object
+      required: [id, name, types, hp, rarity, set, picture, copies, habitat, species, battle]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        types: { type: array, items: { $ref: '#/components/schemas/CardType' } }
+        hp: { type: [number, 'null'] }
+        rarity: { type: [string, 'null'] }
+        set: { $ref: '#/components/schemas/Card/properties/set' }
+        picture: { $ref: '#/components/schemas/Card/properties/picture' }
+        copies: { type: integer, minimum: 1 }
+        habitat: { type: string, description: 'Where it lives in the Sanctuary, by its card''s type (SanctuaryWorld.habitats). One that swims lives in the lake whatever this says.' }
+        species: { $ref: '#/components/schemas/Species' }
+        battle: { $ref: '#/components/schemas/Url' }
+    Species:
+      description: Its real size and build, or null when the name isn't a known one
+      oneOf:
+        - type: 'null'
+        - type: object
+          required: [dexId, heightM, weightKg, shape, types, levitates]
+          properties:
+            dexId: { type: integer }
+            heightM: { type: number, exclusiveMinimum: 0 }
+            weightKg: { type: number, minimum: 0 }
+            shape: { type: string, enum: ['', ball, squiggle, fish, arms, blob, upright, legs, quadruped, wings, tentacles, heads, humanoid, bug-wings, armor] }
+            types: { type: array, items: { type: string }, description: 'The video games'' types, lower case' }
+            levitates: { type: boolean }
+            form: { type: string, description: 'mega, gmax, alola…; missing for the usual one' }
+    BattleCard:
+      type: object
+      required: [card, battle, species, models]
+      properties:
+        card: { $ref: '#/components/schemas/Card' }
+        battle: { $ref: '#/components/schemas/BattleData' }
+        species: { $ref: '#/components/schemas/Species' }
+        models:
+          type: object
+          required: [default, forms]
+          properties:
+            default: { type: [string, 'null'], description: The form that matches the card }
+            forms:
+              type: array
+              items:
+                type: object
+                required: [form, name, url, species]
+                properties:
+                  form: { type: string }
+                  name: { type: string }
+                  url: { $ref: '#/components/schemas/Url' }
+                  species: { $ref: '#/components/schemas/Species' }
+    BattleData:
+      type: object
+      required: [fromCard, hp, types, stage, retreat, attacks, abilities, weaknesses, resistances]
+      properties:
+        fromCard: { type: boolean, description: 'False when the card''s own attacks couldn''t be found: it then has one basic attack' }
+        hp: { type: number }
+        types: { type: array, minItems: 1, items: { $ref: '#/components/schemas/CardType' } }
+        stage: { type: [string, 'null'] }
+        retreat: { type: [number, 'null'] }
+        attacks: { type: array, minItems: 1, maxItems: 4, items: { $ref: '#/components/schemas/Attack' } }
+        abilities:
+          type: array
+          maxItems: 2
+          items:
+            type: object
+            required: [name, kind, effect]
+            properties: { name: { type: string }, kind: { type: string }, effect: { type: string } }
+        weaknesses:
+          type: array
+          items:
+            type: object
+            required: [type, value]
+            properties: { type: { $ref: '#/components/schemas/CardType' }, value: { type: string }, mult: { type: number }, add: { type: number }, sub: { type: number } }
+        resistances: { $ref: '#/components/schemas/BattleData/properties/weaknesses' }
+    Attack:
+      type: object
+      required: [name, cost, damage, effect]
+      properties:
+        name: { type: string }
+        cost: { type: array, items: { $ref: '#/components/schemas/CardType' } }
+        damage:
+          type: object
+          required: [base, mod, text]
+          properties:
+            base: { type: number }
+            mod: { type: [string, 'null'], enum: ['+', x, null], description: '"30+" and "20×" flip coins' }
+            text: { type: string }
+        effect: { type: string }
+    SanctuaryWorld:
+      type: object
+      required: [mapVersion, savedAt, changes, ground, plaza, start, waters, paths, habitats, props, ledge, lift, nature]
+      properties:
+        mapVersion: { type: integer, minimum: 0, description: 'Goes up with each save of the map; 0: never edited' }
+        savedAt: { $ref: '#/components/schemas/Time' }
+        changes: { type: integer, minimum: 0, description: How many edits the owner made }
+        ground:
+          type: object
+          required: [size, points, min, max, heights]
+          properties:
+            size: { type: number, description: 'A square this many metres a side, centred on the plaza' }
+            points: { type: integer }
+            min: { type: number }
+            max: { type: number }
+            heights:
+              type: object
+              required: [url, format, bytes, sha256]
+              properties:
+                url: { $ref: '#/components/schemas/Url' }
+                format: { type: string, const: float32-le }
+                bytes: { type: integer }
+                sha256: { $ref: '#/components/schemas/Sha256' }
+        plaza: { $ref: '#/components/schemas/Circle' }
+        start:
+          type: object
+          required: [x, z, facing]
+          properties: { x: { type: number }, z: { type: number }, facing: { type: number } }
+        waters:
+          description: The lake (first) and the owner's ponds
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [id, x, z, radius, level]
+            properties:
+              id: { type: string }
+              x: { type: number }
+              z: { type: number }
+              radius: { type: number, description: To the water's edge (the game's own lake isn't quite round; this is its average) }
+              level: { type: number, description: Height of the surface }
+        paths:
+          type: object
+          required: [halfWidth, lines]
+          properties:
+            halfWidth: { type: number }
+            lines:
+              type: array
+              items:
+                type: object
+                required: [id, points]
+                properties:
+                  id: { type: string }
+                  points: { type: array, minItems: 2, items: { type: array, prefixItems: [{ type: number }, { type: number }], items: false, minItems: 2, description: 'x, z' } }
+        habitats:
+          type: array
+          items:
+            type: object
+            required: [id, name, types, x, z, radius]
+            properties: { id: { type: string }, name: { type: string }, types: { type: array, items: { $ref: '#/components/schemas/CardType' } }, x: { type: number }, z: { type: number }, radius: { type: number }, ring: { type: number, description: 'They keep at least this far from its middle (since 1.1.0; missing: anywhere in it)' } }
+        props:
+          description: What the habitats are furnished with
+          type: array
+          items:
+            type: object
+            required: [kind, habitat, x, y, z, turn, size]
+            properties:
+              kind: { type: string, enum: [tree, fern, log, redRock, slab, firePit, tuft, post, ruin, stoneRing, crag, cliff, pine, mushroom, fireflies, palm, boat, pier, sign] }
+              habitat: { type: string }
+              name: { type: string, description: What a sign says }
+              x: { type: number }
+              y: { type: number, description: The ground's height there }
+              z: { type: number }
+              turn: { type: number }
+              size: { type: number, description: 1 is the usual size }
+              radius: { $ref: '#/components/schemas/Solid' }
+        ledge:
+          description: The one rock you can climb onto (the first slab), as a box turned about y
+          type: object
+          required: [x, z, width, depth, turn, bottom, top]
+          properties: { x: { type: number }, z: { type: number }, width: { type: number }, depth: { type: number }, turn: { type: number }, bottom: { type: number }, top: { type: number } }
+        lift:
+          type: object
+          required: [base, top, padRadius]
+          properties:
+            base: { $ref: '#/components/schemas/Point' }
+            top: { $ref: '#/components/schemas/Point' }
+            padRadius: { type: number }
+        nature:
+          description: Trees, plants, rocks and stepping stones. Grass is each client's own, on ground that isn't water, path or plaza.
+          type: object
+          required: [trees, plants, rocks, stones]
+          properties:
+            trees: { type: array, items: { $ref: '#/components/schemas/Piece' } }
+            plants: { type: array, items: { $ref: '#/components/schemas/Piece' } }
+            rocks: { type: array, items: { $ref: '#/components/schemas/Piece' } }
+            stones: { type: array, items: { $ref: '#/components/schemas/Piece' } }
+    Piece:
+      type: object
+      required: [model, x, y, z, scale, turn]
+      properties:
+        id: { type: string, description: Only on what the owner placed }
+        model: { type: string, description: A node of the nature-models asset }
+        x: { type: number }
+        y: { type: number, description: 'Where its foot goes, sunk a little into the ground' }
+        z: { type: number }
+        scale: { type: number }
+        turn: { type: number }
+        radius: { $ref: '#/components/schemas/Solid' }
+    Solid: { type: number, exclusiveMinimum: 0, description: 'You walk round it, this far from its middle; missing: you walk through it' }
+    Point: { type: object, required: [x, y, z], properties: { x: { type: number }, y: { type: number }, z: { type: number } } }
+    Circle: { type: object, required: [x, z, radius], properties: { x: { type: number }, z: { type: number }, radius: { type: number } } }
+    ArenaRules:
+      type: object
+      required: [radius, wall, shrink]
+      properties:
+        radius: { type: number }
+        wall: { type: boolean, description: 'False: leaving the field loses the battle' }
+        shrink:
+          type: array
+          description: The field closes in to `radius` from `at` seconds on
+          items: { type: object, required: [at, radius], properties: { at: { type: number }, radius: { type: number } } }
+    ArenaList:
+      type: object
+      required: [builtIn, custom]
+      properties:
+        builtIn:
+          type: array
+          items:
+            type: object
+            required: [id, name, about, rules]
+            properties: { id: { type: string }, name: { type: string }, about: { type: string }, rules: { $ref: '#/components/schemas/ArenaRules' } }
+        custom:
+          type: array
+          items:
+            type: object
+            required: [id, name, base, pieces, savedAt, url]
+            properties: { id: { type: string }, name: { type: string }, base: { type: string, description: The built-in arena it starts from }, pieces: { type: integer }, savedAt: { $ref: '#/components/schemas/Time' }, url: { $ref: '#/components/schemas/Url' } }
+    Arena:
+      type: object
+      required: [id, name, base, version, savedAt, rules, pieces, obstacles]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        base: { type: string }
+        version: { type: integer }
+        savedAt: { $ref: '#/components/schemas/Time' }
+        rules: { $ref: '#/components/schemas/ArenaRules' }
+        pieces:
+          type: array
+          items:
+            type: object
+            required: [id, model, x, z, scale, turn]
+            properties: { id: { type: string }, model: { type: string }, x: { type: number }, z: { type: number }, scale: { type: number }, turn: { type: number } }
+        obstacles:
+          description: What fighters and shots bump into
+          type: array
+          items:
+            type: object
+            required: [x, z, radius, height]
+            properties: { x: { type: number }, z: { type: number }, radius: { type: number }, height: { type: [number, 'null'], description: 'A jump clears it when lower; null: nothing does' } }
+    AssetList:
+      type: object
+      required: [assets]
+      properties:
+        assets:
+          type: array
+          items:
+            type: object
+            required: [id, kind, url, bytes, sha256, licence, credit, source, fanContent]
+            properties:
+              id: { type: string }
+              kind: { type: string, enum: [nature-models, nature-far-view, sky, texture, scenery-model, scenery, trainer, creature] }
+              url: { $ref: '#/components/schemas/Url' }
+              bytes: { type: integer }
+              sha256: { $ref: '#/components/schemas/Sha256' }
+              licence: { type: string }
+              credit: { type: string }
+              source: { type: [string, 'null'] }
+              fanContent: { type: boolean, description: 'Shows someone else''s character: for playing at home only. Don''t copy it into a repository.' }

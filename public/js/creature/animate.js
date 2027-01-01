@@ -7,59 +7,11 @@
 
 import * as THREE from 'three';
 import { creaturePose, gaitRate } from './body.js';
+import { sortBones, wingSide } from './bones.js';
 
-// "LThigh_6", "mixamorig:LeftUpLeg", and "050 Head" / "050_Head" (a numbered rig; three.js turns the space into _).
-const norm = (name) => String(name).replace(/[_.]\d+$/, '').replace(/^.*[:|]/, '').replace(/^\d+[ _]+/, '');
-const sideOf = (name) => (/^L(?=[A-Z])|^Left|[._]L$|[._]l$/.test(name) ? 1 : /^R(?=[A-Z])|^Right|[._]R$|[._]r$/.test(name) ? -1 : 0);
-const numberOf = (name) => Number(name.match(/(\d+)$/)?.[1] ?? 0);
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
-
-/**
- * The model's bones, sorted into the parts creaturePose() moves. Pure on names (tested).
- * `wing` holds bones named as wings; with `flies`, the roots of the feeler chains ("LFeeler1",
- * "RFeelerA1") are kept as `feeler` candidates: a dragon's wings are feelers, while a bird's wings are
- * its arms. createAnimator() picks, for each side, whichever reaches further out (wingSide()).
- */
-export function sortBones(names, { flies = false } = {}) {
-  const parts = { thigh: [], knee: [], shoulder: [], arm: [], forearm: [], wing: [], feeler: [], tail: [], spine: [], head: [] };
-  for (const raw of names) {
-    const n = norm(raw);
-    const side = sideOf(n);
-    const bare = n.replace(/^(L|R)(?=[A-Z])|^(Left|Right)|[._][LRlr]$/g, '').toLowerCase();
-    if (/wing/.test(bare) && side) parts.wing.push({ name: raw, side, order: numberOf(n) });
-    else if (/^(thigh|upleg|upperleg)$/.test(bare) && side) parts.thigh.push({ name: raw, side });
-    else if (/^(leg|calf|knee|lowerleg|shin)$/.test(bare) && side) parts.knee.push({ name: raw, side });
-    else if (/^(shoulder|clavicle)$/.test(bare) && side) parts.shoulder.push({ name: raw, side });
-    else if (/^(arm|arma|upperarm)$/.test(bare) && side) parts.arm.push({ name: raw, side });
-    else if (/^(forearm|lowerarm)$/.test(bare) && side) parts.forearm.push({ name: raw, side });
-    // In the game rigs a dragon's wings (and a fish's fins) are "feelers": the first of each chain.
-    else if (flies && /^feeler(a)?0?1$/.test(bare) && side) parts.feeler.push({ name: raw, side });
-    else if (/^tail\d*$/.test(bare)) parts.tail.push({ name: raw, order: numberOf(n) });
-    else if (/^(spine\d*|waist|chest|neck\d*)$/.test(bare)) parts.spine.push({ name: raw, order: /neck/.test(bare) ? 10 + numberOf(n) : /waist/.test(bare) ? 0 : 1 + numberOf(n) });
-    else if (bare === 'head') parts.head.push({ name: raw });
-  }
-  parts.tail.sort((a, b) => a.order - b.order);
-  parts.spine.sort((a, b) => a.order - b.order);
-  // A rig with several bones named "Wing" per side: keep the root of each.
-  for (const s of [1, -1]) {
-    const mine = parts.wing.filter((w) => w.side === s).sort((a, b) => a.order - b.order);
-    for (const extra of mine.slice(1)) parts.wing.splice(parts.wing.indexOf(extra), 1);
-  }
-  return parts;
-}
-
-/**
- * Which chain is a flyer's wing on one side: one named as a wing; otherwise the arm chain or the feeler
- * chain, whichever reaches further out from the body (`armReach`, `feelerReach`: how far the chain's
- * bones go sideways). Returns 'wing', 'arm', 'feeler' or null. Pure (tested).
- */
-export function wingSide({ named = false, armReach = 0, feelerReach = 0 } = {}) {
-  if (named) return 'wing';
-  if (!armReach && !feelerReach) return null;
-  return feelerReach > armReach * 1.1 ? 'feeler' : 'arm';
-}
 
 /**
  * An animator for one loaded model (modelLoader.loadModel's result.object) with this body plan.

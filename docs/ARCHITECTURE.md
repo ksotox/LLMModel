@@ -18,6 +18,7 @@ flowchart LR
 
   subgraph Server["⚙️ Node 22 + Express 5 server"]
     API["REST API /api/*"]
+    GAPI["Game API /api/v1/game<br/>read-only, versioned (contracts/)"]
     JOBS["Scheduler: price refresh, history"]
     DB[("SQLite (node:sqlite)")]
     FILES[("data/: photos, card images,<br/>3D model cache")]
@@ -34,6 +35,8 @@ flowchart LR
   UI <--> API
   VIS --> API
   G3D <--> API
+  NEXT["Another game client<br/>(being built: Unity)"] -->|device key| GAPI
+  GAPI --> DB
   API --> DB
   API --> FILES
   JOBS --> DB

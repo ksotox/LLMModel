@@ -1,0 +1,185 @@
+.screen {
+    flex-grow: 1;
+    color: rgb(248, 244, 232);
+    font-size: 18px;
+}
+
+.cover {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgb(16, 20, 34);
+}
+
+.card {
+    width: 560px;
+    padding: 32px;
+    border-radius: 16px;
+    background-color: rgb(28, 34, 54);
+}
+
+.title {
+    font-size: 38px;
+    -unity-font-style: bold;
+}
+
+.text {
+    margin-top: 8px;
+    margin-bottom: 18px;
+    white-space: normal;
+    color: rgb(196, 204, 222);
+}
+
+.card TextField {
+    margin-bottom: 10px;
+}
+
+.card TextField > Label {
+    min-width: 160px;
+    color: rgb(228, 232, 242);
+}
+
+.problem {
+    min-height: 26px;
+    white-space: normal;
+    color: rgb(255, 178, 150);
+}
+
+.play {
+    margin-top: 12px;
+    padding: 12px;
+    border-width: 0;
+    border-radius: 10px;
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: rgb(24, 20, 10);
+    background-color: rgb(255, 204, 92);
+    transition-duration: 0.12s;
+}
+
+.play:hover {
+    background-color: rgb(255, 222, 140);
+}
+
+.play:focus {
+    background-color: rgb(255, 232, 170);
+}
+
+.step {
+    font-size: 24px;
+}
+
+.battle {
+    position: absolute;
+    left: 40px;
+    right: 40px;
+    top: 28px;
+    bottom: 28px;
+    justify-content: space-between;
+}
+
+.fighters {
+    flex-direction: row;
+    justify-content: space-between;
+}
+
+.fighter {
+    width: 380px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background-color: rgba(12, 16, 28, 0.62);
+}
+
+.name {
+    font-size: 22px;
+    -unity-font-style: bold;
+}
+
+.track {
+    height: 14px;
+    margin-top: 6px;
+    border-radius: 7px;
+    background-color: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+}
+
+.thin {
+    height: 7px;
+}
+
+.hp {
+    height: 100%;
+    background-color: rgb(104, 214, 120);
+}
+
+.hp.low {
+    background-color: rgb(240, 96, 76);
+}
+
+.energy {
+    height: 100%;
+    background-color: rgb(255, 204, 92);
+}
+
+.news {
+    align-self: center;
+    margin-top: auto;
+    margin-bottom: 16px;
+    padding: 8px 20px;
+    border-radius: 10px;
+    font-size: 22px;
+    background-color: rgba(12, 16, 28, 0.62);
+}
+
+.moves {
+    flex-direction: row;
+    justify-content: center;
+}
+
+.move {
+    width: 210px;
+    margin: 0 6px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background-color: rgba(12, 16, 28, 0.72);
+}
+
+.move.resting {
+    opacity: 0.45;
+}
+
+.stamina {
+    position: absolute;
+    right: 40px;
+    bottom: 32px;
+    padding: 6px 14px;
+    border-radius: 8px;
+    background-color: rgba(12, 16, 28, 0.55);
+}
+
+.hint {
+    position: absolute;
+    left: 40px;
+    bottom: 32px;
+    padding: 6px 14px;
+    border-radius: 8px;
+    background-color: rgba(12, 16, 28, 0.55);
+}
+
+.readout {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    padding: 8px 12px;
+    font-size: 15px;
+    white-space: pre;
+    background-color: rgba(0, 0, 0, 0.65);
+}
+
+.hidden {
+    display: none;
+}

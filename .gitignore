@@ -12,3 +12,17 @@ __pycache__/
 # The Windows game: what its installer is built from, and the installer
 apps/windows/out/
 apps/windows/shots/
+
+# The Unity game: what Unity and dotnet make again by themselves
+unity/**/bin/
+unity/**/obj/
+unity/Anthropomorphic/Library/
+unity/Anthropomorphic/Temp/
+unity/Anthropomorphic/Logs/
+unity/Anthropomorphic/UserSettings/
+unity/Anthropomorphic/Builds/
+unity/Anthropomorphic/*.csproj
+unity/Anthropomorphic/*.sln*
+unity/Anthropomorphic/Assets/Generated/
+unity/Anthropomorphic/Assets/Generated.meta
+unity/Anthropomorphic/Assets/UniversalRenderPipelineGlobalSettings.asset*

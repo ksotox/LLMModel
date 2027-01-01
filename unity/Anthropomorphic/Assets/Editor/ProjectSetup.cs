@@ -1,0 +1,294 @@
+using System;
+using System.IO;
+using Anthropomorphic.Game;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace Anthropomorphic.Editor
+{
+    /// <summary>
+    /// Makes everything the game needs that can be made again (Assets/Generated, not in the repository): materials, the sky's light,
+    /// the renderer's settings and the scene. Runs by itself the first time the project is opened.
+    /// </summary>
+    public static class ProjectSetup
+    {
+        public const string Made = "Assets/Generated", Pictures = Made + "/Pictures";
+        private const string ScenePath = Made + "/Sanctuary.unity";
+        private const string PanelPath = Made + "/Panel.asset";
+        private const int Version = 1; // raise it when what is made changes: projects then set themselves up again
+
+        // Which pictures come from the web game (../../public/assets/realism).
+        private static readonly string[] Surfaces = { "grass", "soil", "sand", "rock", "snow", "planks", "bark" };
+
+        [InitializeOnLoadMethod]
+        private static void OnOpen() => EditorApplication.delayCall += () =>
+        {
+            if (Application.isBatchMode || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            if (!UpToDate()) SetUp();
+            else if (string.IsNullOrEmpty(SceneManager.GetActiveScene().path)) EditorSceneManager.OpenScene(ScenePath);
+        };
+
+        private static bool UpToDate() => File.Exists(ScenePath) && File.Exists(Made + "/version.txt") && File.ReadAllText(Made + "/version.txt").Trim() == Version.ToString();
+
+        [MenuItem("Anthropómorphic/Open the Sanctuary")]
+        private static void Open() => EditorSceneManager.OpenScene(ScenePath);
+
+        [MenuItem("Anthropómorphic/Set up again")]
+        public static void SetUp()
+        {
+            try
+            {
+                Tell("Copying pictures", 0.05f);
+                CopyPictures();
+                Settings();
+                Tell("Making the sky's light", 0.3f);
+                var sky = SkyMaker.Make($"{Pictures}/sky.hdr", Made);
+                Tell("Making materials and trees", 0.5f);
+                var assets = MakeAssets(sky);
+                Tell("Setting up the renderer", 0.75f);
+                PipelineMaker.Make(Made);
+                Tell("Making the scene", 0.9f);
+                MakeScene(assets, sky);
+                File.WriteAllText(Made + "/version.txt", Version.ToString());
+                AssetDatabase.SaveAssets();
+                Debug.Log("Anthropómorphic is ready: press Play (▶).");
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                EditorUtility.DisplayDialog("Anthropómorphic", $"The set-up stopped: {e.Message}\n\nThe Console (Window → General → Console) says more. You can try again with Anthropómorphic → Set up again.", "OK");
+            }
+            finally { EditorUtility.ClearProgressBar(); }
+        }
+
+        private static void Tell(string what, float share) => EditorUtility.DisplayProgressBar("Setting up Anthropómorphic", what, share);
+
+        private static void CopyPictures()
+        {
+            string from = Path.GetFullPath(Path.Combine(Application.dataPath, "../../../public/assets/realism"));
+            if (!Directory.Exists(from)) throw new DirectoryNotFoundException($"{from} is missing. Run the download line from unity/README.md again: it brings the pictures too.");
+            Directory.CreateDirectory(Pictures);
+            foreach (string surface in Surfaces)
+            {
+                File.Copy($"{from}/{surface}/color.jpg", $"{Pictures}/{surface}.jpg", true);
+                File.Copy($"{from}/{surface}/normal.jpg", $"{Pictures}/{surface}_Normal.jpg", true);
+            }
+            File.Copy($"{from}/sky-day/sky.hdr", $"{Pictures}/sky.hdr", true);
+            File.WriteAllBytes($"{Pictures}/dot.png", SoftDot(64));
+            File.WriteAllBytes($"{Pictures}/ripples_Normal.png", Ripples(256));
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            // (On the first opening Unity may have read these before it knew ImportRules.)
+            AssetDatabase.ImportAsset("Assets/Nature", ImportAssetOptions.ImportRecursive | ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport);
+        }
+
+        private static byte[] SoftDot(int size)
+        {
+            var picture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = new Vector2(x + 0.5f - size / 2f, y + 0.5f - size / 2f).magnitude / (size / 2f);
+                    float a = Mathf.Pow(Mathf.Clamp01(1 - d), 2);
+                    picture.SetPixel(x, y, new Color(1, 1, 1, a));
+                }
+            byte[] file = picture.EncodeToPNG();
+            UnityEngine.Object.DestroyImmediate(picture);
+            return file;
+        }
+
+        /// <summary>Small waves from many directions that repeat without a seam, as a normal map.</summary>
+        private static byte[] Ripples(int size)
+        {
+            var random = new System.Random(5);
+            var waves = new (int x, int y, float turn, float size)[28];
+            for (int i = 0; i < waves.Length; i++)
+            {
+                int reach = 2 + i / 2;
+                int x = random.Next(-reach, reach + 1);
+                int y = random.Next(-reach, reach + 1);
+                if (x == 0 && y == 0) x = reach;
+                waves[i] = (x, y, (float)random.NextDouble() * Mathf.PI * 2, 0.35f / Mathf.Sqrt(x * x + y * y));
+            }
+            var picture = new Texture2D(size, size, TextureFormat.RGBA32, false, true);
+            for (int py = 0; py < size; py++)
+                for (int px = 0; px < size; px++)
+                {
+                    float sx = 0;
+                    float sy = 0;
+                    foreach (var w in waves)
+                    {
+                        float slope = w.size * Mathf.Cos((w.x * px + w.y * py) * Mathf.PI * 2 / size + w.turn);
+                        sx += slope * w.x * 0.35f;
+                        sy += slope * w.y * 0.35f;
+                    }
+                    var n = new Vector3(-sx, -sy, 1).normalized;
+                    picture.SetPixel(px, py, new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1));
+                }
+            byte[] file = picture.EncodeToPNG();
+            UnityEngine.Object.DestroyImmediate(picture);
+            return file;
+        }
+
+        private static void Settings()
+        {
+            PlayerSettings.companyName = "ksotox";
+            PlayerSettings.productName = "Anthropómorphic";
+            PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.insecureHttpOption = InsecureHttpOption.AlwaysAllowed; // (the Pokédex on this PC speaks plain http)
+            PlayerSettings.enableFrameTimingStats = true; // (the F3 readout)
+            // Keep the shaders' instanced versions in a build: the GPU Resident Drawer needs them.
+            var graphics = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/GraphicsSettings.asset")[0]);
+            var stripping = graphics.FindProperty("m_BrgStripping");
+            if (stripping != null)
+            {
+                stripping.intValue = 2;
+                graphics.ApplyModifiedPropertiesWithoutUndo();
+            }
+        }
+
+        private static GameAssets MakeAssets(SkyMaker.Sky sky)
+        {
+            var assets = Load<GameAssets>(Made + "/Game.asset") ?? Save(ScriptableObject.CreateInstance<GameAssets>(), Made + "/Game.asset");
+            var ground = Material("Ground", "Assets/Shaders/Ground.shader");
+            foreach (string surface in new[] { "Grass", "Soil", "Sand", "Rock" })
+            {
+                ground.SetTexture($"_{surface}Map", Picture(surface.ToLowerInvariant()));
+                ground.SetTexture($"_{surface}Normal", Picture(surface.ToLowerInvariant() + "_Normal"));
+            }
+            ground.SetTexture("_SnowMap", Picture("snow"));
+            var water = Material("Water", "Assets/Shaders/Water.shader");
+            water.SetTexture("_Ripples", Load<Texture2D>($"{Pictures}/ripples_Normal.png"));
+            assets.Ground = ground;
+            assets.Water = water;
+            assets.Grass = Material("Grass", "Assets/Shaders/Grass.shader");
+            assets.GrassGrowth = Load<ComputeShader>("Assets/Shaders/Grass.compute");
+            assets.Lettering = Material("Lettering", "Assets/Shaders/Lettering.shader");
+            assets.Stone = Lit("Stone", "rock", new Color(0.86f, 0.85f, 0.82f), 0.12f);
+            assets.Bark = Lit("Bark", "bark", Color.white, 0.1f);
+            assets.Planks = Lit("Planks", "planks", new Color(1, 0.9f, 0.78f), 0.22f);
+            assets.Glow = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            assets.Glow.SetColor("_BaseColor", new Color(4, 1.5f, 0.45f));
+            assets.Glow = SaveMaterial(assets.Glow, "Glow");
+            assets.Sparks = SaveMaterial(SparkMaterial(), "Sparks");
+            NatureMaker.Make(assets, Made);
+            assets.SkyLight = sky.Light;
+            EditorUtility.SetDirty(assets);
+            AssetDatabase.SaveAssets();
+            return assets;
+        }
+
+        private static Material Lit(string name, string picture, Color tint, float smoothness)
+        {
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            material.SetTexture("_BaseMap", Picture(picture));
+            material.SetTexture("_BumpMap", Picture(picture + "_Normal"));
+            material.EnableKeyword("_NORMALMAP");
+            material.SetColor("_BaseColor", tint);
+            material.SetFloat("_Smoothness", smoothness);
+            return SaveMaterial(material, name);
+        }
+
+        private static Material SparkMaterial()
+        {
+            var material = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit")) { renderQueue = (int)RenderQueue.Transparent };
+            material.SetTexture("_BaseMap", Load<Texture2D>($"{Pictures}/dot.png"));
+            material.SetColor("_BaseColor", new Color(3, 3, 3));
+            material.SetFloat("_Surface", 1);
+            material.SetFloat("_Blend", 2); // additive
+            material.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            material.SetFloat("_DstBlend", (float)BlendMode.One);
+            material.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+            material.SetFloat("_DstBlendAlpha", (float)BlendMode.One);
+            material.SetFloat("_ZWrite", 0);
+            material.SetOverrideTag("RenderType", "Transparent");
+            material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            return material;
+        }
+
+        private static Texture2D Picture(string name) => Load<Texture2D>($"{Pictures}/{name}.jpg");
+
+        public static Material Material(string name, string shader) => SaveMaterial(new Material(Load<Shader>(shader)), name);
+
+        /// <summary>Saves a material, keeping the file (and so every reference to it) when there is one already.</summary>
+        public static Material SaveMaterial(Material material, string name)
+        {
+            Directory.CreateDirectory(Made + "/Materials");
+            string path = $"{Made}/Materials/{name}.mat";
+            var saved = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (saved == null) return Save(material, path);
+            saved.shader = material.shader;
+            saved.CopyPropertiesFromMaterial(material);
+            EditorUtility.SetDirty(saved);
+            UnityEngine.Object.DestroyImmediate(material);
+            return saved;
+        }
+
+        public static T Save<T>(T thing, string path) where T : UnityEngine.Object
+        {
+            AssetDatabase.CreateAsset(thing, path);
+            return thing;
+        }
+
+        /// <summary>Null when there is no such file. (Unity's own "nothing" isn't null to ??.)</summary>
+        public static T Load<T>(string path) where T : UnityEngine.Object
+        {
+            var found = AssetDatabase.LoadAssetAtPath<T>(path);
+            return found != null ? found : null;
+        }
+
+        private static void MakeScene(GameAssets assets, SkyMaker.Sky sky)
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            RenderSettings.skybox = sky.Skybox;
+            RenderSettings.ambientMode = AmbientMode.Skybox;
+            RenderSettings.defaultReflectionMode = DefaultReflectionMode.Custom;
+            RenderSettings.customReflectionTexture = sky.Reflections;
+            RenderSettings.reflectionIntensity = 0.8f;
+            // The distance fades into the sky. (URP 17.7 has a volumetric fog too, but switched off and undocumented: not to build on.)
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.ExponentialSquared;
+            RenderSettings.fogDensity = 0.0021f;
+            RenderSettings.fogColor = sky.Horizon * 0.85f;
+
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = new Color(1, 0.94f, 0.85f);
+            sun.intensity = 1.9f;
+            sun.shadows = LightShadows.Soft;
+            sun.transform.rotation = Quaternion.LookRotation(-sky.Sun);
+            RenderSettings.sun = sun;
+
+            var camera = new GameObject("Camera") { tag = "MainCamera" }.AddComponent<Camera>();
+            camera.gameObject.AddComponent<AudioListener>();
+            camera.fieldOfView = 55;
+            camera.nearClipPlane = 0.1f;
+            camera.farClipPlane = 1500;
+            camera.transform.position = new Vector3(0, 6, 14);
+            camera.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+
+            var volume = new GameObject("Look").AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.sharedProfile = PipelineMaker.Look(Made);
+
+            var panel = Load<PanelSettings>(PanelPath) ?? Save(ScriptableObject.CreateInstance<PanelSettings>(), PanelPath);
+            panel.themeStyleSheet = Load<ThemeStyleSheet>("Assets/UI/Theme.tss");
+            panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            panel.referenceResolution = new Vector2Int(1920, 1080);
+            EditorUtility.SetDirty(panel);
+
+            var game = new GameObject("Sanctuary");
+            var document = game.AddComponent<UIDocument>();
+            document.panelSettings = panel;
+            document.visualTreeAsset = Load<VisualTreeAsset>("Assets/UI/Hud.uxml");
+            game.AddComponent<SanctuaryGame>().Wire(assets, camera, document);
+
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        }
+    }
+}

@@ -1,27 +1,26 @@
 # Project memory — handoff notes for the next agent
 
-> **Read this first**: the current state, for any agent.
+> **Read this first.**
 > **At most 150 lines and 10 KB** (`tests/memory.test.js`). Replace lines, don't append.
-> Finished work: one line in [`docs/HISTORY.md`](docs/HISTORY.md); sources and APIs:
-> [`docs/SOURCES.md`](docs/SOURCES.md), user docs in [`README.md`](README.md): link, don't copy.
+> Finished work: one line in `docs/HISTORY.md`; sources and APIs: `docs/SOURCES.md`; user docs: `README.md`: link, don't copy.
 
 ## What this is
 A personal Pokédex: a local web app for your own Pokémon TCG cards and the packs, tins
 and bundles they came from. It reads cards from photos, shows the official image, and adds rarity,
 pull chance, market price, eBay sold prices and a daily price history. The owner (GitHub `ksotox`)
-runs it on Windows with PowerShell and is not a developer. Give copy-paste steps.
+runs it on Windows with PowerShell and is not a developer. Copy-paste steps.
 
 ## Run / test
 - Node **≥ 22.5** (uses built-in `node:sqlite`). `npm install`, `npm start` → http://localhost:3000.
 - `npm test` (node:test), `npm run test:e2e` (Playwright; `SCREENSHOTS=1` refreshes screenshots: restore the
-  others after), `npm run bench:scan`, `bench:3d`. Local mocks; CI.
+  others after), `npm run bench:scan`, `bench:3d`. Mocks; CI.
 - **Desktop app (Windows):** `desktop/install.ps1` builds `Pokedex.exe` (csc.exe) into `%LOCALAPPDATA%\Pokedex`; it runs
   `launcher.mjs` (self-updating): newest commit via `.git/info/refs`, codeload zip, swap `LLMModel-main` (keeps
   `.previous`, moves `data/`, rolls back if it won't start), IPC (`/api/desktop`), Edge `--app` window.
 - **Cloud (PC off):** `scripts/cloud-setup.sh` (systemd `pokedex` = `launcher.mjs --server`: updates, nightly
   backups; `HOST=127.0.0.1` + `TRUST_PROXY=loopback` behind `tailscale serve`). Desktop `remoteUrl` opens it;
   Public: Funnel `POKEDEX_PUBLIC=1` or `CLOUDFLARE_TUNNEL_TOKEN`.
-- `npm run check:live`. Data: `DATA_DIR` (`./data`): back it up.
+- `npm run check:live`. Data: `DATA_DIR` (`./data`).
 
 ## Architecture (where to look)
 - `server/app.js`: Express 5 routes; `createApp({dataDir, catalog, ebay, priceTracker, requireLogin})` (tests pass
@@ -46,34 +45,35 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
 
 ## Decisions that must hold
 - **Free sources only.** No scraping of eBay or other sites (against their terms). eBay sold data
-  comes from the official Insights API (needs approval; not checked live) or the user pasting eBay's own sold search.
+  comes from the official Insights API (needs approval, unchecked) or the user pasting eBay's own sold search.
 - **Photos stay in the browser** for detection and OCR; the server gets cropped cards and text. Owner-approved
   exception: Profile → Scanner tests saves a photo to `data/scan-bench/` on Save (`server/scanLabels.js`).
 - **Never overwrite what the user typed** with automatic readings. Auto-match only when the name agrees.
-- **Pull chance and prices are estimates.** Say so in the UI.
+- **Pull chance and prices are estimates**: the UI says so.
 - **Prices in USD only** (owner): TCGplayer via TCGdex → tcgcsv → Cardmarket EUR converted (`server/fx.js`).
-  Images: TCGdex → dataset → TCGplayer via tcgcsv (`fallbackImages`).
+  Images: TCGdex → dataset → tcgcsv (`fallbackImages`).
 - **Unlinked cards are linked automatically** by `refreshCardMarket` (Update prices, opening a card,
   hourly job) via `identifyCard`, only at `confidence === 'high'`. A linked card missing its image is retried too.
 - **PokemonPriceTracker budget:** ≤ `POKEMONPRICETRACKER_DAILY_CREDITS` (100) a day; ~3 credits a card.
   24h cache, 30% reserve kept from background use, 1-day backoff after errors. Nothing bypasses `PriceTrackerService`.
-- Trend colours: green up, red down, yellow within ±2%.
+- Trends: green up, red down, yellow ±2%.
 
 ## Gotchas
 - OpenCV.js 4.12 module is a *thenable*: wrap it as `{cv}` before resolving, or `await` hangs.
-  Free every `cv.Mat` after use.
+  Free every `cv.Mat` after use (once: else a crash).
 - tcgcsv.com answered **401** to the owner's PC: the client sends `USER_AGENT` (`server/prices.js`). Promo pictures:
   guessed dataset URLs, then (with a key) PokemonPriceTracker's (`tracker.pictureUrls`).
 - Updater data safety (keep): backup to `<app>.backups/` before each swap; a failed `data/` move undoes it; a `data/`
   left in `.previous` goes to `<app>.rescued-data-*`.
 - Cross-site mutating `/api` requests are refused (Origin/Sec-Fetch-Site check, `server/app.js`).
-- PRs target `main`.
 
 ## Current state (2026-12-31)
-- `main` has PRs #1–#65, #67–#69. **Plan: `docs/ROADMAP.md`** (next: G3 contracts; E4; D). Why: `docs/adr/`.
+- `main` has PRs #1–#65, #67–#73. **Plan: `docs/ROADMAP.md`** (next: G5 Unity check). Why: `docs/adr/`.
+- **The 3D game moves to Unity 6.7** (`unity/README.md`, ADR 0007): C# rules follow the JS; `scripts/unity-metas.mjs`.
+- **Every update to the owner: % done (step, overall) and time left** (yours, theirs).
 - **Anthropómorphic**, the Windows game (`docs/WINDOWS_GAME.md`): `apps/windows` shows `/game.html` (`game/shell.js`). A new
-  `version` on `main` = a public release.
-- Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`.
+  `version` on `main` = a public release. Other clients: `/api/v1/game` (`contracts/`); rule changed: `npm run golden` + C#.
+- Game layers (`tests/architecture.test.js`): pure rules; only `js/game/gateway.js` calls the server; land: `sanctuary/terrain.js`, `worldPlan.js`.
 - **Real sizes**: `server/species.js` + `speciesData.json` (PokéAPI); `js/creature/body.js` (pure) + `life.js` (`autoRig`).
 
 ## Open items / ideas
@@ -97,7 +97,7 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
   `settingsMenu.js` (`pokedex.gameSettings`): keys (`actionFor`/`held`), mouse look (lock on 1st key; drag opt.),
   `world.setOptions`, FPS·CPU·GPU readout (`createGpuTimer`).
 - `battle/perf.js`: dynamic res. (Auto only; ≥5%, ≤1 change/4 s), crash-safe start; drops `postfx.js` first. `warmUp`,
-  `precompile` (hidden too), `shaderChecks` (off for players), `shaderGuard.js` (Apple: no High passes). `hdScenery.js` (once; shows via `swapSurfaces`). Nature: `meshHeight`, refill budget, 64 m culled blocks; grass `viewCone`; phones 512 px textures. Walk 290 m; `seat.js`; Land key; `paths.js` + `meadowHills`. `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
+  `precompile` (hidden too), `shaderChecks` (off for players), `shaderGuard.js` (Apple: no High passes). `hdScenery.js` (once). Nature: `meshHeight`, refill budget, 64 m culled blocks; grass `viewCone`; phones 512 px textures. Walk 290 m; `seat.js`; Land key; `paths.js` + `meadowHills`. `moveFx.js`. **Reef** (`reef/reef.js`, after Abyssal Garden, MIT): Sanctuary
   `#/sanctuary/reef` (`reefSanctuary.js`, `stepSwimmer`), battle arena `reef`, caustics; `ambience.js` sound.
 - **3D Pop-out** (gallery): `pokemon-popout.js` (owner's package, 4 prepared scenes) + `popoutRender.js` (model
   drawn once per form/id, data/popout). A copy's **diorama** wins: `server/cardDioramas.js` (27 in `assets/card-effects`,
@@ -106,12 +106,10 @@ runs it on Windows with PowerShell and is not a developer. Give copy-paste steps
   → optional Python `services/grading/app.py` (127.0.0.1:8765, MIT Viridian, `scripts/grading-setup.*`). Label every
   result "Experimental CV estimate — not professional grading."; no probabilities, accuracy claims or "worth grading"
   advice. Back centering needs Viridian's `card_back.jpg` (not shipped).
-- Pull rates: SV, Mega. Set rarities: English.
+- Pull rates: SV, Mega; rarities: English.
 - No password reset (delete `users`/`sessions` rows).
 
 ## Conventions
-- Plain, friendly UI text and README.
-- Match the code style: ES modules, small pure helpers, comments explain *why*.
-- Add or extend tests with every change. Update the e2e and screenshots when the UI changes.
-- After a change: update this file, add a line to `docs/HISTORY.md`, and
-  update `docs/SOURCES.md` if a source or API changed.
+- Plain, friendly UI text. Small pure helpers; comments say *why*.
+- Tests with every change; e2e and screenshots when the UI changes.
+- After a change: this file, `docs/HISTORY.md`, and `docs/SOURCES.md` if a source changed.

@@ -200,8 +200,17 @@ describe('the nature draws an edited plan', () => {
     const ghost = nature.modelGroup('Pine_2', { ghost: true });
     assert.ok(ghost.group.children.length > 0);
     assert.ok(ghost.materials.every((m) => m.transparent && m.opacity < 1));
+    // Picked again: the same materials, still alive (new ones mean new shaders, and a stall, at every pick).
+    let thrownAway = 0;
+    for (const m of ghost.materials) { m.addEventListener('dispose', () => thrownAway++); m.emissive?.setHex(0xcc0000); }
     ghost.dispose();
+    const again = nature.modelGroup('Pine_2', { ghost: true });
+    assert.deepEqual(again.materials.map((m) => m.uuid), ghost.materials.map((m) => m.uuid));
+    assert.equal(thrownAway, 0);
+    assert.ok(again.materials.every((m) => !m.emissive || m.emissive.getHex() === 0), 'without the last preview’s red');
+    again.dispose();
     assert.equal(nature.modelGroup('NoSuchModel'), null);
     nature.dispose();
+    assert.equal(thrownAway, ghost.materials.length, 'freed with the nature');
   });
 });

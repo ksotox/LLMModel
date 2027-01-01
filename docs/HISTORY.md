@@ -1397,3 +1397,36 @@ check the real services with `npm run check:live`.
 - **Smooth play:** the loading screen waits for the scenery and the nearest Pokémon; a first-run speed test picks the graphics level;
   the fast graphics card and raw mouse movement are asked for; a graphics driver restart brings the page back by itself.
 - Tests: speed test, mouse, updates and staging in Node; the walkthrough loses its graphics card once; `test/installer.js` on Windows.
+
+## Phase 82: contracts another game client can use (G3)
+- `/api/v1/game`, read-only: your Pokémon, battle data, the Sanctuary's finished world with the owner's map edits, arenas, and
+  the asset list with checksums and licences. Contract, units and the conversion to Unity: `contracts/`; why: ADR 0006.
+- The world's layout moved out of `battle/world.js` into `sanctuary/worldPlan.js` (no three.js), used by the game and by the server.
+- **Profile → Connected programs:** a key per program, stored hashed, for one profile and this API only; Disconnect ends it.
+- `npm run golden` records what the JavaScript rules do (`contracts/golden`, made-up creatures); every test run compares.
+- Tests: `gameApi` (real answers against the contract; new dev tools `ajv`, `yaml`), `golden`; the walkthrough compares the API's
+  world with the one on screen, and makes, uses and disconnects a key (`52-connected-programs.png`).
+
+## Phase 83: what the owner's recording showed
+- The first measurements on the owner's gaming PC: `docs/WINDOWS_GAME.md`. 1% low above 60 at 1440p on High, as wanted; the freezes weren't.
+- **Map editor:** picking a piece froze the game for up to half a second, every time: its see-through preview got new materials, so new
+  shaders (2 for a rock, 4 for a tree, counted in the browser). Now one per material, kept, built in the background; the second pick builds none.
+  The palette's pictures are built and read back without waiting too.
+- **F3:** the GPU line stopped for good once the GPU fell five frames behind. It goes on now.
+- The stamina ring no longer stands in the middle of the screen while the map is edited.
+- Tests: the readout after falling behind, previews keep their materials, warming up for another target; the walkthrough checks the pictures and the ring.
+- Released as Anthropómorphic 1.0.1.
+
+## Phase 84: the move to Unity starts with the rules (G4, first half)
+- The owner decided: the Sanctuary and PokéBattles move to Unity 6.7 LTS; the benchmark becomes a quality check (ADR 0007, roadmap G4–G10).
+- `unity/Anthropomorphic/Packages/com.anthropomorphic.rules`: both kinds of battle, the computer player, all movement, creature sizes and poses, in C# without Unity code.
+- Proven the same: every recording in `contracts/golden` (new: `poses.json`), and 2,000 made-up battles (`golden.mjs many`). A new CI job runs both.
+
+## Phase 85: a first piece of the Sanctuary in Unity (G4, second half)
+- `unity/Anthropomorphic` can be opened in Unity 6.7: the land, paths, water, nature and habitats from `/api/v1/game`, a trainer, 8 of your Pokémon, one
+  real-time battle. It sets itself up on the first opening. `unity/get-project.ps1` downloads and updates it (tested on Windows in CI).
+- New C# rules, each with recordings: who lives where and how they wander (`zoo`), bones for models without any (`skeletons`), the trainer's limbs (`trainer`).
+- Contract 1.1.0: a model with `?pictures=png` (Unity's reader has no WebP; `server/glbPictures.js`), and a habitat's `ring`.
+- Checked without Unity: the game's scripts and URP shaders compile against Unity's published sources, the editor scripts against the signatures there, and the
+  client's own types read a real server's answers. **Not yet seen in Unity itself.**
+- URP 17.7's volumetric fog is switched off by Unity (`VOLUMETRIC_FOG`), so the distance uses ordinary fog.

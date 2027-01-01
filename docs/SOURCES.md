@@ -96,6 +96,9 @@ The service gets the user's two photos and the card's locally cached official pi
 | [@tesseract.js-data/jpn](https://github.com/naptha/tessdata) | 1.0.0 | Japanese OCR model (~2 MB), loaded only when a Japanese card is read |
 | [heic2any](https://github.com/alexcorvi/heic2any) | 0.0.4 | Converts iPhone HEIC photos to JPEG in the browser (loaded only when one is uploaded) |
 | [three](https://threejs.org/) | 0.180.0 | PokéBattles 3D stage: glTF + Draco loaders, orbit controls, `RoomEnvironment` (3D Pop-out pictures) and `mergeVertices`/`mergeGeometries` from its addons; the sky, water and grass are custom shaders (served from node_modules at `/vendor/three`, with an import map) |
+| [@jsquash/webp](https://github.com/jamsinclair/jSquash) (Apache-2.0) | 2.0.0 | Reads the WebP pictures in a model, to give the Unity game PNG (`server/glbPictures.js`) |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer) (MIT) | 1.0.1 (dev only) | Simpler far-away shapes for the Unity game's plants and trees (`scripts/unity-nature.mjs`) |
+| Unity: URP 17.7.0, [glTFast](https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@latest) 6.22.0, Draco 5.6.0, Input System 1.20.2, Newtonsoft Json 3.2.2 | `unity/Anthropomorphic/Packages/manifest.json` | The Unity game; Unity downloads them when the project is opened |
 | `node:sqlite` | built into Node ≥ 22.5 | The collection database |
 | `node:crypto` (scrypt) | built in | Profile passwords and session tokens |
 | [onnxruntime-web](https://onnxruntime.ai/) (MIT) | 1.30.0 | Runs the optional free AI models in the browser (WebAssembly, or WebGPU where available); served from node_modules at `/vendor/ort`. The model files themselves are listed in `server/aiModels.js` and downloaded once into `data/ai-models` |

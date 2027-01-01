@@ -173,18 +173,57 @@ export function validArena(body, models, triangles = new Map()) {
   return { name, base, added: clean };
 }
 
+/** The nature pack's roles, from its manifest ({} when it can't be read). */
+export function natureRoles(file = MANIFEST) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')).roles ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Reading the saved maps: { sanctuary(), arena(id) (null when there is none), arenaIds(), arenas() (a line about each, by name) }. */
+export function createMapStore({ dataDir }) {
+  const dir = path.join(dataDir, 'maps');
+  const store = {
+    sanctuary() {
+      try {
+        return { ...emptyMap(), ...JSON.parse(fs.readFileSync(path.join(dir, 'sanctuary.json'), 'utf8')) };
+      } catch {
+        return emptyMap();
+      }
+    },
+    arena(id) {
+      if (!ARENA_ID.test(id)) return null;
+      try {
+        return JSON.parse(fs.readFileSync(path.join(dir, 'arenas', `${id}.json`), 'utf8'));
+      } catch {
+        return null;
+      }
+    },
+    arenaIds() {
+      try {
+        return fs.readdirSync(path.join(dir, 'arenas')).map((f) => /^(.+)\.json$/.exec(f)?.[1]).filter((id) => id && ARENA_ID.test(id));
+      } catch {
+        return [];
+      }
+    },
+    arenas() {
+      return store.arenaIds().map((id) => {
+        const a = store.arena(id);
+        return a && { id, name: a.name, base: a.base, pieces: a.added?.length ?? 0, savedAt: a.savedAt ?? null };
+      }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
+    },
+  };
+  return store;
+}
+
 export function mapsRouter({ dataDir, isOwner, models = natureModels(), triangles = natureTriangles() }) {
   const dir = path.join(dataDir, 'maps');
   const file = path.join(dir, 'sanctuary.json');
   const history = path.join(dir, 'history');
-  const read = () => {
-    try {
-      const map = JSON.parse(fs.readFileSync(file, 'utf8'));
-      return { ...emptyMap(), ...map };
-    } catch {
-      return emptyMap();
-    }
-  };
+  const maps = createMapStore({ dataDir });
+  const read = maps.sanctuary;
   const writeAtomic = (target, data) => {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const tmp = `${target}.${process.pid}.tmp`;
@@ -251,30 +290,12 @@ export function mapsRouter({ dataDir, isOwner, models = natureModels(), triangle
     if (!ARENA_ID.test(id)) throw error(404, 'No arena with that name');
     return path.join(arenaDir, `${id}.json`);
   };
-  const readArena = (id) => {
-    try {
-      return JSON.parse(fs.readFileSync(arenaFile(id), 'utf8'));
-    } catch (err) {
-      if (err.status) throw err;
-      return null;
-    }
-  };
-  const arenaIds = () => {
-    try {
-      return fs.readdirSync(arenaDir).map((f) => /^(.+)\.json$/.exec(f)?.[1]).filter((id) => id && ARENA_ID.test(id));
-    } catch {
-      return [];
-    }
-  };
   router.get('/arenas', (req, res) => {
-    const arenas = arenaIds().map((id) => {
-      const a = readArena(id);
-      return a && { id, name: a.name, base: a.base, pieces: a.added?.length ?? 0, savedAt: a.savedAt ?? null };
-    }).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
-    res.json({ arenas, canEdit: isOwner(req) });
+    res.json({ arenas: maps.arenas(), canEdit: isOwner(req) });
   });
   router.get('/arenas/:id', (req, res) => {
-    const arena = readArena(req.params.id);
+    arenaFile(req.params.id); // (a name that can't be one: 404)
+    const arena = maps.arena(req.params.id);
     if (!arena) throw error(404, 'That arena was deleted');
     res.json({ arena, canEdit: isOwner(req) });
   });
@@ -283,12 +304,12 @@ export function mapsRouter({ dataDir, isOwner, models = natureModels(), triangle
     ownerOnly(req);
     const id = req.params.id;
     const target = arenaFile(id);
-    const current = readArena(id);
+    const current = maps.arena(id);
     const version = current?.version ?? 0;
     if (Number(req.body?.baseVersion) !== version) {
       throw error(409, current ? 'The arena was saved from another window: reload to see it' : 'That arena was deleted');
     }
-    if (!current && arenaIds().length >= ARENA_LIMITS.arenas) throw error(400, `At most ${ARENA_LIMITS.arenas} arenas: delete one first`);
+    if (!current && maps.arenaIds().length >= ARENA_LIMITS.arenas) throw error(400, `At most ${ARENA_LIMITS.arenas} arenas: delete one first`);
     const clean = validArena(req.body, models, triangles);
     const arena = { id, ...clean, version: version + 1, savedAt: new Date().toISOString(), removed: [] };
     writeAtomic(target, arena);

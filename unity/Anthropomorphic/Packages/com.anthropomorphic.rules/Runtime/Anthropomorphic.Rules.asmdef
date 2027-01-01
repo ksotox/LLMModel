@@ -1,0 +1,7 @@
+{
+  "name": "Anthropomorphic.Rules",
+  "rootNamespace": "Anthropomorphic.Rules",
+  "references": [],
+  "autoReferenced": true,
+  "noEngineReferences": true
+}
