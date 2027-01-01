@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: Anthropómorphic game API
-  version: 1.3.0
+  version: 1.4.0
   description: |
     What a game client that isn't this app's own web page needs from the Pokédex server: your Pokémon,
     their battle data, the Sanctuary's world, the battle arenas and the app's own assets. Read-only, except for
-    /maps (since 1.3.0): the owner's map of the Sanctuary and their arenas.
+    /maps (since 1.3.0): the owner's map of the Sanctuary and their arenas. A key comes from /connect (since 1.4.0).
 
     Units are metres, seconds, kilograms and radians, y up, right-handed: see contracts/README.md, also for Unity.
 
@@ -27,6 +27,24 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Game' } } } }
         '401': { $ref: '#/components/responses/Error' }
+  /api/v1/game/connect:
+    post:
+      operationId: askToConnect
+      summary: Ask for a key (since 1.4.0). Show `code`, and open the Pokédex at /#/connect/{code}, where the player says yes or no
+      security: []
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string, maxLength: 60, description: The program's name, as the player will see it } } } } } }
+      responses:
+        '201': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConnectRequest' } } } }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/game/connect/answer:
+    post:
+      operationId: getConnectAnswer
+      summary: What the player said (since 1.4.0). Ask every two seconds or so. The key is given once
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [secret], properties: { secret: { type: string } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConnectAnswer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
   /api/v1/game/roster:
     get:
       operationId: getRoster
@@ -221,6 +239,19 @@ components:
       description: What went wrong, in plain words
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
   schemas:
+    ConnectRequest:
+      type: object
+      required: [code, secret, seconds]
+      properties:
+        code: { type: string, pattern: '^[A-Z0-9]{4}-[A-Z0-9]{4}$', description: The player compares it with the one in the Pokédex }
+        secret: { type: string, description: Only for asking what the answer is. Never show it }
+        seconds: { type: integer, description: How long the code lasts }
+    ConnectAnswer:
+      type: object
+      required: [state]
+      properties:
+        state: { type: string, enum: [waiting, refused, gone, ready], description: 'gone: the code ran out, or the key was collected already' }
+        key: { type: string, description: 'With ready: keep it, and send it as Authorization: Bearer' }
     Error:
       type: object
       required: [error]

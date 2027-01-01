@@ -329,8 +329,29 @@ function devicesPanel(user) {
   }, field('Name of the program', name), user.is_owner ? h('label.check', mayEdit, ' May edit the map and arenas') : null, h('button.btn', { type: 'submit' }, 'Make a key'));
   load().catch((err) => clear(list, h('p.small.danger-text', err.message)));
   return h('section.panel.devices', h('h2', 'Connected programs'),
-    h('p.muted', 'For developers: a key lets another program, such as a game you are building, read your Pokémon, the Sanctuary’s map and the arenas. It can’t see prices, notes or photos, and it can’t change anything, unless you let it edit the map.'),
+    h('p.muted', 'A game on this PC can ask to connect by itself. For other programs, make a key here. Either way it can read your Pokémon, the Sanctuary’s map and the arenas. It can’t see prices, notes or photos, and it can’t change anything, unless you let it edit the map.'),
     list, form, made);
+}
+
+/** #/connect/<code>: a game on this PC asks for your Pokémon (server/pairing.js). */
+export async function renderConnect(root, { user, code }) {
+  const done = (title, text) => clear(root, h('div.empty', { role: 'status' }, h('h2', title), h('p.muted', text), h('a.btn', { href: '#/' }, 'To your collection')));
+  let asking;
+  try { asking = await api.pairing(code); } catch (err) { return done('Nothing to connect', err.message); }
+  const mayEdit = h('input', { type: 'checkbox' });
+  const answer = async (allow) => {
+    try {
+      await api.answerPairing(asking.code, allow, mayEdit.checked);
+      if (allow) done('Connected', `Go back to ${asking.name}: it carries on by itself. You can disconnect it in your profile, under Connected programs.`);
+      else done('Not connected', `${asking.name} was told no.`);
+    } catch (err) { done('Nothing to connect', err.message); }
+  };
+  clear(root, h('section.panel.connect', h('h2', `Connect ${asking.name}?`),
+    h('p', 'The game should show this code now:'), h('p.connect-code', asking.code),
+    h('p.muted', 'If it shows another code, or you didn’t just start it yourself, say no.'),
+    h('p.muted', `It will see ${user.display_name || user.username}’s Pokémon, the Sanctuary’s map and the arenas. It won’t see prices, notes or photos.`),
+    user.is_owner ? h('label.check', mayEdit, ' It may also edit the map and arenas') : null,
+    h('div.btn-row', h('button.btn.primary', { type: 'button', onclick: () => answer(true) }, 'Connect'), h('button.btn', { type: 'button', onclick: () => answer(false) }, 'No'))));
 }
 
 export async function renderProfile(root, { user, onUserChange }) {

@@ -10,7 +10,11 @@ can use them without reading the code. Why: [`docs/adr/0006`](../docs/adr/0006-a
 
 ## Connecting
 
-1. In the Pokédex: **Profile → Connected programs → Make a key**. It is shown once; the server keeps only its SHA-256.
+1. Get a key, in one of two ways. Either way the server keeps only its SHA-256.
+   - **The game asks** (since 1.4.0, no copying): `POST /api/v1/game/connect` with `{ "name": "My game" }` gives a `code`, a `secret` and how
+     long they last. Show the code and open `/#/connect/<code>` in the player's browser. Ask `POST /api/v1/game/connect/answer` with
+     `{ "secret" }` every two seconds until it is `ready` (with the `key`, given once), `refused` or `gone`.
+   - **By hand:** in the Pokédex, **Profile → Connected programs → Make a key**. It is shown once.
 2. Send it with every request:
 
    ```bash

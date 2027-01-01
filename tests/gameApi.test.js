@@ -94,7 +94,7 @@ describe('the game API and its contract', () => {
     for (const link of Object.values(body.links)) assert.ok(spec.paths[link], `${link} is in the contract`);
     for (const [p, methods] of Object.entries(spec.paths)) {
       for (const method of ['post', 'put']) {
-        if (!methods[method]) continue;
+        if (!methods[method] || p === `${API}/connect`) continue; // (asking to connect always works: tested below)
         const res = await send(method.toUpperCase(), p.replace('{version}', '999999').replace('{id}', 'none'), {}); // (nothing to save in it: refused, by a route of its own)
         const answer = await res.json();
         assert.ok([400, 404, 409].includes(res.status) && answer.error !== 'Not found', `${method} ${p}: ${res.status}`);
@@ -291,6 +291,35 @@ describe('the game API and its contract', () => {
     const { users } = await (await send('GET', '/api/users')).json();
     await send('DELETE', `/api/users/${users.find((u) => u.username === 'friend').id}`);
     assert.equal((await get(API, bearer(again.key))).status, 401, 'gone with its profile');
+  });
+
+  test('a game asks to connect, the signed-in profile allows it, and its key is given once', async () => {
+    const ask = async (name) => { const res = await send('POST', `${API}/connect`, { name }, {}); return { status: res.status, ...(await res.json()) }; };
+    const answer = async (secret) => (await send('POST', `${API}/connect/answer`, { secret }, {})).json();
+    const asked = await ask('  My\ngame  ');
+    assert.equal(asked.status, 201);
+    fits('ConnectRequest', { code: asked.code, secret: asked.secret, seconds: asked.seconds });
+    assert.deepEqual(await answer(asked.secret), { state: 'waiting' });
+    assert.deepEqual(await answer('a guess'), { state: 'gone' });
+    const page = `/api/devices/pairing/${asked.code}`;
+    assert.equal((await get(page)).status, 401, 'only someone signed in may say yes');
+    assert.equal((await send('POST', page, { allow: true }, {})).status, 401);
+    assert.equal((await send('POST', page, { allow: true }, { cookie, origin: 'http://elsewhere.example' })).status, 403, 'not another website');
+    assert.deepEqual((await get(page, { cookie })).body, { name: 'My game', code: asked.code }, 'the secret stays with the game');
+    assert.equal((await send('POST', page, { allow: true, can_edit: true })).status, 204);
+    assert.equal((await send('POST', page, { allow: true })).status, 404, 'answered once');
+    const got = await answer(asked.secret);
+    fits('ConnectAnswer', got);
+    assert.equal(got.state, 'ready');
+    assert.deepEqual(await answer(asked.secret), { state: 'gone' }, 'given once');
+    assert.equal((await get(API, bearer(got.key))).body.canEdit, true);
+    const made = (await get('/api/devices', { cookie })).body.devices.find((d) => d.name === 'My game');
+    await send('DELETE', `/api/devices/${made.id}`);
+
+    const no = await ask('Another');
+    await send('POST', `/api/devices/pairing/${no.code}`, { allow: false });
+    assert.deepEqual(await answer(no.secret), { state: 'refused' });
+    assert.equal((await get('/api/devices', { cookie })).body.devices.some((d) => d.name === 'Another'), false);
   });
 
   test('disconnecting a program ends its key at once; at most 20; each has a name', async () => {

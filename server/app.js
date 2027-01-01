@@ -25,8 +25,9 @@ import { cardFolder, cardJson, exportKey, readme } from './collectionExport.js';
 import { Models3D } from './models3d.js';
 import { safeName, writeZip, zipSize } from './zip.js';
 import { formKey, speciesForCardName, speciesInfo } from './species.js';
-import { bearerKey, devicesRouter, holderOfKey } from './devices.js';
+import { bearerKey, devicesRouter, holderOfKey, makeDevice } from './devices.js';
 import { GAME_API, gameApiRouter } from './gameApi.js';
+import { createPairing } from './pairing.js';
 import { pngModel } from './glbPictures.js';
 import { AiModels, aiModelsRouter } from './aiModels.js';
 import { createLeases, fromThisPc } from './runtimeLease.js';
@@ -418,7 +419,7 @@ export function createApp({
     req.user = key ? holder?.user ?? null : requireLogin ? auth.userFor(req) : localUser;
     next();
   });
-  const PUBLIC_API = new Set(['GET /api/meta', 'GET /api/desktop', 'GET /api/desktop/lease', 'POST /api/desktop/lease', 'DELETE /api/desktop/lease', 'GET /api/auth/state', 'POST /api/auth/setup', 'POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout']);
+  const PUBLIC_API = new Set([`POST ${GAME_API}/connect`, `POST ${GAME_API}/connect/answer`, 'GET /api/meta', 'GET /api/desktop', 'GET /api/desktop/lease', 'POST /api/desktop/lease', 'DELETE /api/desktop/lease', 'GET /api/auth/state', 'POST /api/auth/setup', 'POST /api/auth/register', 'POST /api/auth/login', 'POST /api/auth/logout']);
   app.use(['/api', '/media'], (req, res, next) => {
     if (req.user || PUBLIC_API.has(`${req.method} ${req.baseUrl}${req.path}`)) return next();
     res.status(401).json({ error: 'Please sign in', signIn: true });
@@ -531,7 +532,18 @@ export function createApp({
   });
 
   // Keys for connected programs (this profile's own).
-  app.use('/api/devices', devicesRouter({ store }));
+  const pairing = createPairing({
+    makeKey: ({ userId, name, canEdit }) => {
+      if (!store.getUser(userId)) throw new HttpError(404, 'That profile is gone');
+      return makeDevice(store, userId, name, canEdit).key;
+    },
+  });
+  app.use('/api/devices', devicesRouter({ store, pairing }));
+  app.post(`${GAME_API}/connect`, (req, res) => res.status(201).set('Cache-Control', 'no-store').json(pairing.ask(req.body?.name, req.ip)));
+  app.post(`${GAME_API}/connect/answer`, (req, res) => {
+    if (typeof req.body?.secret !== 'string') throw new HttpError(400, 'Say which request (its secret)');
+    res.set('Cache-Control', 'no-store').json(pairing.collect(req.body.secret));
+  });
 
   // The owner manages the other profiles (each has its own collection).
   const ownerOnly = (req) => {

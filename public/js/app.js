@@ -1,4 +1,4 @@
-import { accountMenu, applyTheme, renderLogin, renderProfile, renderSetup } from './account.js';
+import { accountMenu, applyTheme, renderLogin, renderConnect, renderProfile, renderSetup } from './account.js';
 import { renderAddCards, renderAddPacks } from './add.js';
 import { renderScanner } from './scanner.js';
 import { api } from './api.js';
@@ -45,6 +45,9 @@ async function route() {
     if (parts[0] === 'profile') {
       setActiveNav('');
       await renderProfile(root, { user: currentUser, onUserChange: (u) => signedIn(u, { reroute: false }) });
+    } else if (parts[0] === 'connect' && parts[1]) {
+      setActiveNav('');
+      await renderConnect(root, { user: currentUser, code: parts[1] });
     } else if (parts[0] === 'scan-tests') {
       setActiveNav('');
       await renderScanTests(root, { user: currentUser });

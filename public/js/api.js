@@ -50,6 +50,8 @@ export const api = {
   deleteUser: (id) => request('DELETE', `/api/users/${id}`),
   devices: () => request('GET', '/api/devices').then((r) => r.devices),
   addDevice: (name, canEdit = false) => request('POST', '/api/devices', { name, can_edit: canEdit }),
+  pairing: (code) => request('GET', `/api/devices/pairing/${encodeURIComponent(code)}`),
+  answerPairing: (code, allow, canEdit = false) => request('POST', `/api/devices/pairing/${encodeURIComponent(code)}`, { allow, can_edit: canEdit }),
   deleteDevice: (id) => request('DELETE', `/api/devices/${id}`),
   duplicates: (cards) => request('POST', '/api/cards/duplicates', { cards }),
   bulk: (body) => request('POST', '/api/cards/bulk', body),

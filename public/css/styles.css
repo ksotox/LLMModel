@@ -760,6 +760,8 @@ body.signed-out .nav, body.signed-out .account { display: none; }
 .inline-form .field-row { width: 100%; }
 @media (max-width: 560px) { .devices :is(th, td):nth-child(2) { display: none; } } /* (the date it was made: room for Disconnect) */
 .devices [role=status]:not(:empty) { margin-top: 16px; }
+.connect { max-width: 560px; margin-inline: auto; }
+.connect-code { font: 600 2rem ui-monospace, Consolas, monospace; letter-spacing: .08em; }
 .device-key { flex: 1 1 280px; font-family: ui-monospace, Consolas, monospace; }
 .form { display: flex; flex-direction: column; gap: 12px; align-items: stretch; }
 .form > .btn:not(.block) { align-self: flex-start; }
